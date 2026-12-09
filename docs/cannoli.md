@@ -222,6 +222,18 @@ already holds its image is not written twice. If rooted Fire OS does not
 start and nothing shows on USB, run the command again too: it starts the
 Echo in its bootloader and puts TWRP back.
 
+### If `Fastboot reported failure` follows a write
+
+A firebreak from before 2026-12-09 stops with `ERROR: Fastboot reported
+failure` at `write TWRP to slot B` when its fastboot is Google's
+platform-tools 37.0.3, although the Echo took the write. That fastboot reads
+the start of its `super` partition before any flash and prints `FAILED` when
+the Echo's bootloader cannot answer, and firebreak read that word as the
+write's answer. Update firebreak and run the same command again: it goes by
+fastboot's exit status and its last answer now. One reader went past it with
+fastboot 34, from Ubuntu's package. From a firebreak of 2026-12-09 on, that
+message means fastboot itself failed, and it names fastboot's last line.
+
 ### If TWRP does not answer
 
 After the Echo restarts into slot B, firebreak waits up to three minutes for

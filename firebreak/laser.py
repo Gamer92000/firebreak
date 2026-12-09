@@ -18,6 +18,7 @@ import serial
 import serial.tools.list_ports
 
 from firebreak import sparse
+from firebreak.host import fastboot_checked
 from firebreak.mediatek import bl2, fit
 from firebreak.ubi import digest, require
 from firebreak.ui import (
@@ -140,7 +141,7 @@ class Transport:
                 message="Laser fastboot failed; no further writes attempted"
             ) from error
         text = result.stdout.decode()
-        require("FAILED" not in text, "Fastboot reported failure")
+        fastboot_checked(said=text)
         return text
 
     def flash(self, partition: str, image: bytes) -> None:

@@ -20,6 +20,7 @@ from firebreak.host import (
     adb_shell,
     adb_state,
     devices,
+    fastboot_checked,
     in_fastboot,
     usb_serial,
 )
@@ -260,7 +261,7 @@ class Transport:
         try:
             result = subprocess.run(
                 ["fastboot", *self.target, *arguments],
-                check=True,
+                check=False,
                 stderr=subprocess.STDOUT,
                 stdout=subprocess.PIPE,
                 timeout=timeout,
@@ -271,7 +272,15 @@ class Transport:
                 " attempted"
             ) from error
         text = result.stdout.decode()
-        require("FAILED" not in text, "Fastboot reported failure")
+        lines = text.splitlines()
+        if lines[-1:] == ["fastboot: error: Command failed"]:
+            lines.pop()
+        require(
+            result.returncode == 0,
+            f"{nand().product.title()} fastboot failed; no further writes attempted"
+            + (": " + " ".join(lines[-1].split())[-500:] if lines else ""),
+        )
+        fastboot_checked(said=text)
         return text
 
     # Starts an image in the bootloader's USB loader, which keeps it in RAM. The loader

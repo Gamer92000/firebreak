@@ -10,6 +10,7 @@ import zipfile
 from typing import TYPE_CHECKING
 
 import pytest
+from conftest import FASTBOOT_SAID
 
 from firebreak import cannoli, identify, overlay, route, ubi
 from firebreak.devices import BISCUIT, TARGETS
@@ -27,6 +28,7 @@ BUILT = b"the system image, built on the computer"
 CHECKS = {"init.rc": b"on early-init\n\nimport /init.firebreak.rc\n"}
 FIT = b"\xd0\x0d\xfe\xed"
 MADE = ("access", "boot_b", "select-a", "select-b", "uboot_a", "uboot_b")
+NO_IMAGE = "fastboot: error: cannot load '/no/such/twrp.img': No such file or directory"
 OTHER = "BUILT-FOR-ANOTHER-DOT"
 PHONE = identify.UsbDevice(
     manufacturer="Apple",
@@ -345,12 +347,14 @@ def ram_rig(
     return real, echo
 
 
-def ran(monkeypatch: pytest.MonkeyPatch, reply: bytes) -> list[list[str]]:
+def ran(
+    monkeypatch: pytest.MonkeyPatch, reply: bytes, code: int = 0
+) -> list[list[str]]:
     calls: list[list[str]] = []
 
     def run(arguments: list[str], **_kwargs: object) -> subprocess.CompletedProcess:
         calls.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0, stdout=reply)
+        return subprocess.CompletedProcess(arguments, code, stdout=reply)
 
     monkeypatch.setattr(cannoli.subprocess, "run", run)
     return calls
@@ -429,6 +433,17 @@ def test_a_fastboot_variable_is_read_whatever_the_bootloader_prefixes(
     ran(monkeypatch, b"nothing here")
     with pytest.raises(FatalError, match="response was incomplete"):
         real.variable("product")
+
+
+@pytest.mark.parametrize("said", ["37.0.0 took it", "37.0.3 took it"])
+def test_a_flash_goes_on_past_what_the_loader_cannot_answer(
+    monkeypatch: pytest.MonkeyPatch, said: str
+) -> None:
+    output = FASTBOOT_SAID[said][1]
+    ran(monkeypatch, output)
+    real = REAL_TRANSPORT.__new__(REAL_TRANSPORT)
+    real.recovery, real.target = Echo(None), []
+    assert real.fastboot("flash", "boot_b", "x") == output.decode()
 
 
 @pytest.mark.usefixtures("rig", "parts")
@@ -556,6 +571,20 @@ def test_a_unit_upgraded_by_an_older_tool_gets_its_bootloader_during_the_install
     assert echo.written() == ["brhgptlk_2", "system_a", "boot_a", "uboot_a"]
 
 
+def test_a_variable_the_loader_has_not_names_fastboot_s_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran(monkeypatch, FASTBOOT_SAID["37.0.3 getvar unheard"][1])
+    real = REAL_TRANSPORT.__new__(REAL_TRANSPORT)
+    real.recovery, real.target = Echo(None), []
+    with pytest.raises(FatalError) as stopped:
+        real.variable("is-userspace")
+    assert stopped.value.message == (
+        "Fastboot reported failure: getvar:is-userspace FAILED (remote:"
+        " 'Variable not implemented')"
+    )
+
+
 @pytest.mark.parametrize(
     ("file", "content"),
     [
@@ -645,21 +674,74 @@ def test_fastboot_names_the_echo_only_when_the_loader_did(
     ]
 
 
-def test_fastboot_stops_at_a_failure(monkeypatch: pytest.MonkeyPatch) -> None:
-    ran(monkeypatch, b"FAILED (remote: something)")
+@pytest.mark.parametrize(
+    ("said", "last"),
+    [
+        ("37.0.0 image missing", NO_IMAGE),
+        ("37.0.0 write refused", "Writing 'boot_b' FAILED (remote: 'Write failed')"),
+        (
+            "37.0.3 download refused",
+            "Sending 'boot_b' (292 KB) FAILED (remote: 'Write failed')",
+        ),
+        ("37.0.3 image missing", NO_IMAGE),
+        ("37.0.3 write refused", "Writing 'boot_b' FAILED (remote: 'Write failed')"),
+    ],
+)
+def test_fastboot_stops_at_a_failure(
+    monkeypatch: pytest.MonkeyPatch, said: str, last: str
+) -> None:
+    code, output = FASTBOOT_SAID[said]
+    ran(monkeypatch, output, code=code)
     real = REAL_TRANSPORT.__new__(REAL_TRANSPORT)
     real.recovery, real.target = Echo(None), []
-    with pytest.raises(FatalError, match="Fastboot reported failure"):
+    with pytest.raises(FatalError) as stopped:
         real.fastboot("flash", "boot_b", "x")
-    monkeypatch.setattr(
-        cannoli.subprocess,
-        "run",
-        lambda arguments, **_: (_ for _ in ()).throw(
-            subprocess.CalledProcessError(1, arguments)
-        ),
+    assert stopped.value.message == (
+        "Cannoli fastboot failed; no further writes attempted: " + last
     )
-    with pytest.raises(FatalError, match="Cannoli fastboot failed"):
+
+
+def test_fastboot_that_died_before_it_answered_names_no_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def died(arguments: list[str], **_options: object) -> subprocess.CompletedProcess:
+        raise subprocess.TimeoutExpired(arguments, 180)
+
+    monkeypatch.setattr(cannoli.subprocess, "run", died)
+    real = REAL_TRANSPORT.__new__(REAL_TRANSPORT)
+    real.recovery, real.target = Echo(None), []
+    with pytest.raises(FatalError) as stopped:
         real.fastboot("flash", "boot_b", "x")
+    assert (
+        stopped.value.message == "Cannoli fastboot failed; no further writes attempted"
+    )
+
+
+def test_fastboot_that_said_nothing_names_no_line(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran(monkeypatch, b"", code=1)
+    real = REAL_TRANSPORT.__new__(REAL_TRANSPORT)
+    real.recovery, real.target = Echo(None), []
+    with pytest.raises(FatalError) as stopped:
+        real.fastboot("flash", "boot_b", "x")
+    assert (
+        stopped.value.message == "Cannoli fastboot failed; no further writes attempted"
+    )
+
+
+def test_fastboot_whose_last_line_is_long_keeps_its_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ran(monkeypatch, b"fastboot: error: " + b"y" * 600, code=1)
+    real = REAL_TRANSPORT.__new__(REAL_TRANSPORT)
+    real.recovery, real.target = Echo(None), []
+    with pytest.raises(FatalError) as stopped:
+        real.fastboot("flash", "boot_b", "x")
+    said = stopped.value.message
+    assert said.endswith("y" * 500)
+    assert "fastboot: error" not in said
+    assert len(said) < 600
 
 
 def test_in_recovery_the_state_tells_a_2022_unit_from_an_8349_one(

@@ -12,7 +12,7 @@ import types
 from typing import TYPE_CHECKING
 
 import pytest
-from conftest import FIT_KEY, fit_image, fit_stream
+from conftest import FASTBOOT_SAID, FIT_KEY, fit_image, fit_stream
 
 from firebreak import __main__, laser, sparse
 from firebreak.mediatek import bl2
@@ -552,6 +552,19 @@ def test_fastboot_devices_failure_is_fatal(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(laser.subprocess, "run", boom)
     with pytest.raises(FatalError, match="did not answer"):
         laser.fastboot_devices()
+
+
+def test_fastboot_goes_on_past_what_the_loader_cannot_answer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    transport = laser.Transport(SERIAL)
+    said = FASTBOOT_SAID["37.0.3 took it"][1]
+
+    def done(arguments: list[str], **_options: object) -> subprocess.CompletedProcess:
+        return subprocess.CompletedProcess(arguments, 0, stdout=said)
+
+    monkeypatch.setattr(laser.subprocess, "run", done)
+    transport.flash("misc", b"x")
 
 
 @pytest.mark.parametrize("serial", [None, SERIAL])

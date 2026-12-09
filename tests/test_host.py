@@ -10,6 +10,7 @@ import types
 from typing import TYPE_CHECKING
 
 import pytest
+from conftest import FASTBOOT_SAID
 
 from firebreak import host
 from firebreak.ui import FatalError
@@ -260,6 +261,58 @@ def test_devices_without_permission(*, monkeypatch: pytest.MonkeyPatch) -> None:
     ):
         host.devices(arguments=["adb", "devices"])
     assert len(asked) == 5
+
+
+@pytest.mark.parametrize(
+    "said",
+    ["37.0.0 took it", "37.0.3 getvar heard", "37.0.3 rebooted", "37.0.3 took it"],
+)
+def test_fastboot_checked_goes_on(said: str) -> None:
+    host.fastboot_checked(said=FASTBOOT_SAID[said][1].decode())
+
+
+@pytest.mark.parametrize(
+    ("said", "line"),
+    [
+        (
+            "37.0.0 erase refused",
+            "Erasing 'boot_b' FAILED (remote: 'unrecognized command')",
+        ),
+        ("37.0.0 write refused", "Writing 'boot_b' FAILED (remote: 'Write failed')"),
+        (
+            "37.0.3 download refused",
+            "Sending 'boot_b' (292 KB) FAILED (remote: 'Write failed')",
+        ),
+        (
+            "37.0.3 getvar unheard",
+            "getvar:is-userspace FAILED (remote: 'Variable not implemented')",
+        ),
+        ("37.0.3 write refused", "Writing 'boot_b' FAILED (remote: 'Write failed')"),
+    ],
+)
+def test_fastboot_checked_names_the_line(said: str, line: str) -> None:
+    with pytest.raises(expected_exception=FatalError) as stopped:
+        host.fastboot_checked(said=FASTBOOT_SAID[said][1].decode())
+    assert stopped.value.message == "Fastboot reported failure: " + line
+
+
+def test_fastboot_checked_reads_an_answer_alone() -> None:
+    host.fastboot_checked(said="")
+    host.fastboot_checked(
+        said="Failed to fetch first 1048576 bytes of super partition\n"
+    )
+    host.fastboot_checked(said="fastboot: error: cannot load '/x/FAILED.img'\n")
+    host.fastboot_checked(
+        said="FAILED (remote: 'a probe')\nOKAY [  0.001s]\nFinished.\n"
+    )
+    host.fastboot_checked(
+        said=FASTBOOT_SAID["37.0.3 getvar unheard"][1].splitlines()[0].decode()
+        + "\nOKAY [  0.001s]\n"
+    )
+    host.fastboot_checked(said="(bootloader) product: laser \nOKAY\n")
+    with pytest.raises(expected_exception=FatalError) as stopped:
+        host.fastboot_checked(said="FAILED (remote: no)\n")
+    assert stopped.value.message == "Fastboot reported failure: FAILED (remote: no)"
 
 
 def test_getvar(*, monkeypatch: pytest.MonkeyPatch) -> None:

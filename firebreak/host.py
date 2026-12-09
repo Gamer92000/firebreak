@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import os
 import pathlib
+import re
 import shlex
 import subprocess
 import sys
@@ -24,6 +25,7 @@ from firebreak.ui import (
     title,
 )
 
+ANSWERED = re.compile(r"^(?:(\S.*?)\s+)?(OKAY|FAILED)\b")
 AS_ROOT = (
     "run this as your own user, not as root or with sudo: the downloads would"
     " belong to root, and on Linux udev rules let a user open the Echo"
@@ -189,6 +191,18 @@ def devices(*, arguments: list[str]) -> str:
             return output
         time.sleep(1)
     raise FatalError(message=access_error())
+
+
+def fastboot_checked(*, said: str) -> None:
+    for line in reversed(said.splitlines()):
+        found = ANSWERED.match(line)
+        if found is None:
+            continue
+        if found[2] == "FAILED":
+            raise FatalError(
+                message="Fastboot reported failure: " + " ".join(line.split())
+            )
+        return
 
 
 def getvar(*, name: str, strict: bool = False) -> str:

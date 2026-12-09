@@ -154,6 +154,20 @@ This project adheres to [Semantic Versioning](https://semver.org).
   what each loader answers to `fastboot getvar product`, since
   `cannoli-bcb-1`, firebreak's own slot loader, was read as a board revision
   that TWRP lacked a device tree for.
+- A flash the Echo took no longer stops a Cannoli, Brownie or Laser run with
+  `ERROR: Fastboot reported failure`. Google's platform-tools 37.0.3 reads
+  the start of the `super` partition before any flash and prints `FAILED`
+  where the loader cannot answer, then sends and writes the image and exits 0;
+  firebreak stopped at the word: on Cannoli and Brownie right after TWRP had
+  been written to slot B, and on Laser after its first write.
+  That was reported for an install of 2026-11-25, got past with a wrapper
+  that dropped those lines, and on 2026-12-08, got past with fastboot 34. All
+  three routes now go by fastboot's exit status and by its last answer. A
+  non-zero exit on Cannoli and Brownie names fastboot's last line, where
+  Laser's already named its output's end; where fastboot exits 0 and its last
+  answer is `FAILED`, as `getvar` of a name the loader has not, the message
+  quotes that line. Read on 2026-12-09 from platform-tools 37.0.3 and 37.0.0,
+  each against a stand-in for the loader over TCP, and not on an Echo.
 - BL2 upload mismatches now report the expected bytes and the last ones
   received (or `nothing` / `no handshake reply to a0`) so a preloader refusal
   such as `ff f3` is immediately distinguishable from a missed handshake.

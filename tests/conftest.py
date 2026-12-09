@@ -38,6 +38,123 @@ ADB_KEY_E = 3
 ADB_KEY_P = (1 << 1024) - 1
 ADB_KEY_Q = (1 << 1024) - 5
 DEFINED = {(usbdl, "mediatek_ports")}
+# What two fastboots printed on 2026-12-09 for `flash boot_b`, `erase boot_b`,
+# `getvar` and `reboot`, to a stand-in for the Dot's loader on TCP, answering
+# what it does not implement with `Variable not implemented` or `unrecognized
+# command`: Google's platform-tools 37.0.3 and Arch's 37.0.0p1. Each is
+# fastboot's exit status and then its output.
+FASTBOOT_SAID = {
+    "37.0.0 erase refused": (
+        1,
+        (
+            b"Erasing 'boot_b'"
+            b"                                   FAILED (remote:"
+            b" 'unrecognized command')\n"
+            b"fastboot: error: Command failed\n"
+        ),
+    ),
+    "37.0.0 image missing": (
+        1,
+        (
+            b"fastboot: error: cannot load '/no/such/twrp.img': No such"
+            b" file or directory\n"
+        ),
+    ),
+    "37.0.0 took it": (
+        0,
+        (
+            b"Sending 'boot_b' (292 KB)"
+            b"                          OKAY [  0.001s]\n"
+            b"Writing 'boot_b'"
+            b"                                   OKAY [  0.000s]\n"
+            b"Finished. Total time: 0.001s\n"
+        ),
+    ),
+    "37.0.0 write refused": (
+        1,
+        (
+            b"Sending 'boot_b' (292 KB)"
+            b"                          OKAY [  0.001s]\n"
+            b"Writing 'boot_b'"
+            b"                                   FAILED (remote: 'Write"
+            b" failed')\n"
+            b"fastboot: error: Command failed\n"
+        ),
+    ),
+    "37.0.3 download refused": (
+        1,
+        (
+            b"Fetching super (offset=0, size=100000)"
+            b"             FAILED (fetch:super:0x00000000:0x00100000"
+            b" request failed: remote: 'unrecognized command')\n"
+            b"Failed to fetch first 1048576 bytes of super partition\n"
+            b"Sending 'boot_b' (292 KB)"
+            b"                          FAILED (remote: 'Write failed')\n"
+            b"fastboot: error: Command failed\n"
+        ),
+    ),
+    "37.0.3 getvar heard": (
+        0,
+        (b"product: cannoli-bcb-1\nFinished. Total time: 0.000s\n"),
+    ),
+    "37.0.3 getvar unheard": (
+        0,
+        (
+            b"getvar:is-userspace"
+            b"                                FAILED (remote: 'Variable"
+            b" not implemented')\n"
+            b"Finished. Total time: 0.000s\n"
+        ),
+    ),
+    "37.0.3 image missing": (
+        1,
+        (
+            b"Fetching super (offset=0, size=100000)"
+            b"             FAILED (fetch:super:0x00000000:0x00100000"
+            b" request failed: remote: 'unrecognized command')\n"
+            b"Failed to fetch first 1048576 bytes of super partition\n"
+            b"fastboot: error: cannot load '/no/such/twrp.img': No such"
+            b" file or directory\n"
+        ),
+    ),
+    "37.0.3 rebooted": (
+        0,
+        (
+            b"Rebooting"
+            b"                                          OKAY [  0.000s]\n"
+            b"Finished. Total time: 0.000s\n"
+        ),
+    ),
+    "37.0.3 took it": (
+        0,
+        (
+            b"Fetching super (offset=0, size=100000)"
+            b"             FAILED (fetch:super:0x00000000:0x00100000"
+            b" request failed: remote: 'unrecognized command')\n"
+            b"Failed to fetch first 1048576 bytes of super partition\n"
+            b"Sending 'boot_b' (292 KB)"
+            b"                          OKAY [  0.000s]\n"
+            b"Writing 'boot_b'"
+            b"                                   OKAY [  0.000s]\n"
+            b"Finished. Total time: 0.001s\n"
+        ),
+    ),
+    "37.0.3 write refused": (
+        1,
+        (
+            b"Fetching super (offset=0, size=100000)"
+            b"             FAILED (fetch:super:0x00000000:0x00100000"
+            b" request failed: remote: 'unrecognized command')\n"
+            b"Failed to fetch first 1048576 bytes of super partition\n"
+            b"Sending 'boot_b' (292 KB)"
+            b"                          OKAY [  0.000s]\n"
+            b"Writing 'boot_b'"
+            b"                                   FAILED (remote: 'Write"
+            b" failed')\n"
+            b"fastboot: error: Command failed\n"
+        ),
+    ),
+}
 FIT_D = int(
     "83770612396893488838889438817013918313809550743219158826828690993812"
     "92350090659397015507055124710652947017246673198294047459090107605226"

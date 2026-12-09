@@ -4034,6 +4034,38 @@ recovery that did not start, and none is that, or a recovery whose USB did
 not come up. Only slot B is written before the wait, so slot A is stock
 still, and the message says so.
 
+Fastboot's output is read by its exit status and by its last answer, never
+by the word `FAILED` alone. Before any flash, Google's platform-tools 37.0.3
+reads the start of the `super` partition, and where the loader cannot answer
+that prints `Fetching super (offset=0, size=100000) FAILED (...)` and `Failed
+to fetch first 1048576 bytes of super partition`; then it sends and writes
+the image, and exits 0. Arch's 37.0.0p1 makes no such read. The Cannoli and
+Laser transports each stopped at any `FAILED` in the output, so with 37.0.3
+a Cannoli or Brownie run stopped with `ERROR: Fastboot reported failure`
+right after TWRP had been written to slot B, and Laser's after its first
+write: reported for an install of 2026-11-25, got past by a
+wrapper that drops those lines, and on 2026-12-08, got past by fastboot 34.
+Measured on 2026-12-09, with each of those two fastboots run against a
+stand-in for the loader on TCP, which answers what it has not with
+`Variable not implemented` and `unrecognized command`, and not on an Echo. A
+write, a download or an erase the loader refuses ends its own line in
+`FAILED`, followed by `fastboot: error: Command failed`, and exits 1. An
+image fastboot cannot load ends in `fastboot: error: cannot load ...`, and
+exits 1. `getvar` of a name the loader has not prints `FAILED` and exits 0.
+So the Cannoli transport goes by the exit status first, naming fastboot's
+last line that is not `fastboot: error: Command failed`, and then by the
+last answer, which is what catches that `getvar`. Laser's, which already
+named the end of the output when fastboot exited non-zero, now reads the
+last answer the same way. The lines between answers are not read, since
+`Failed to fetch first ...` carries none. A list of lines to ignore would
+have met the next probe: this one came between 37.0.0 and 37.0.3, whose
+release notes list adb alone. What this rule would not take is a probe that
+fails after the last `OKAY` and is printed there: that would be read as the
+work's own `FAILED` again. Neither fastboot prints one; 37.0.3's comes first.
+A report of an install of 2026-11-25, on a Dot, lists `getvar:` lines ending
+in `FAILED` as well, which the stand-in's run did not print: both shapes come
+before the write, and both go by.
+
 The U-Boot FIT construction uses the unsigned `hashed-nodes` mechanism
 recorded as [CVE-2026-46728][cannoli-cve]. Original signed metadata moves
 under an archive node. An `FDT_NOP` boundary preserves the verifier's region
@@ -4268,7 +4300,9 @@ wrote the slot.
 
 **The order.** `boot_b`, `uboot_b`, `system_b`, `misc`. Nothing written
 matters to a boot until `misc` selects slot B, so `misc` is last and the
-route stops at the first failed write. `Transport.flash` refuses any
+route stops at the first failed write, which `Transport.fastboot` reads from
+fastboot's exit status and its last answer, as Cannoli's does; the Cannoli
+section above says what was measured. `Transport.flash` refuses any
 partition outside those four, so slot A, the preloader, `lk`, the TEE
 partitions and `recovery` cannot be reached by the route at all.
 `uboot_b` gets the builder's `verity.img` and not the stock loader because
