@@ -1707,8 +1707,24 @@ def test_waiting_for_twrp_gives_up_rather_than_take_cannoli_s_adb_failure(
     ticks = iter(range(0, 10**6, 100))
     monkeypatch.setattr(cannoli.time, "monotonic", lambda: next(ticks))
     monkeypatch.setattr(cannoli.time, "sleep", lambda _seconds: None)
-    with pytest.raises(FatalError, match="keep slot B selected"):
+    with pytest.raises(FatalError, match="Keep slot B selected"):
         REAL_WAIT(echo)
+
+
+@pytest.mark.usefixtures("rig")
+def test_waiting_for_twrp_says_brownie_s_ring_fills_in_orange(
+    *, capsys: pytest.CaptureFixture[str]
+) -> None:
+    REAL_WAIT(cannoli.Recovery())
+    said = " ".join(capsys.readouterr().out.split())
+    assert (
+        "TWRP has no screen, and fills its ring in orange once its adb is ready" in said
+    )
+    assert (
+        "TWRP is on USB as 18d1:d001, Brownie-TWRP, which is not an Amazon device"
+        in said
+    )
+    assert "keeps turning" not in said
 
 
 def words(change: dict) -> list[int]:

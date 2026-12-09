@@ -3976,8 +3976,12 @@ the complete transfer and checksum, and sends D5 only after verification.
 The first RAM loader changes fastboot enforcement without writing a BCB.
 The host checks product, serial, and B capacities before selecting A and
 installing recovery in B. Slot-selection helpers report `cannoli-bcb-1`
-only after their BCB command succeeds. A normal reboot through BL2 starts
-Linux; direct Linux startup from the tested RAM context failed.
+only after their BCB command succeeds: the marker is `cannoli-bcb-?` until
+the command returns 0, and names the loader and that success, not a board
+revision. It was read as one in a report of 2026-12-08, of a Dot whose TWRP
+was running, so the Cannoli guide now tables what each loader answers to
+`getvar product`. A normal reboot through BL2 starts Linux; direct Linux
+startup from the tested RAM context failed.
 
 On Linux the window is a `/dev/ttyACM*` node, which a user opens only through
 `contrib/73-<device>.rules`. Laser's node could not be opened for its first
@@ -3990,6 +3994,45 @@ nothing else catches a user the rules do not cover. The rules also set
 inside its 1.3 s; a probe can hold the port or send bytes ahead of the
 handshake. That is read from what ModemManager does with a new `ttyACM`, not
 seen on an Echo.
+
+The wait for TWRP after the restart into slot B is three minutes, and
+reads what the computer lists on USB meanwhile, at most every ten seconds,
+since a read starts PowerShell on Windows. TWRP is on USB as Google's
+`18d1:d001`, named `Cannoli-TWRP`: `usb.rc` sets its gadget up so, and it is
+neither an Amazon nor a MediaTek device. The wait says both before it
+starts, and what a running TWRP's ring looks like on Cannoli. The
+trigger of each LED in the recovery's device trees is the kernel's own
+`boot-anim`, as it is in the stock boot image the recovery is built over,
+and the published ramdisk has no file that takes the ring, as Brownie's does.
+Two Dots whose ring turned after that restart, on Windows, were reported on
+2026-12-04 and 2026-12-08, the one as restarting before the kernel and the
+other as a recovery missing its board's device tree; the first finished its
+install from a MacBook on 2026-12-08. What Windows
+had listed was reported neither time. The slot B loader's boot command ends
+in `fastboot usb 0`, so one that failed to read TWRP's image or to start the
+kernel comes up in fastboot, `1949:0660`, and not with a turning ring. That
+is read from the command, and has not been seen on an Echo.
+
+Where two lists in a row have TWRP and the last check failed in adb itself,
+the wait warns once and goes on waiting, since the run continues as soon as
+adb sees the Echo. Two,
+because Windows lists a new device before its driver binds. On Windows the
+warning names the driver. The README's setup installs Google's USB driver
+revision 8 under TP-LINK's name, whose one model matches `0bb4:0c01` and
+installs WinUSB with the Android interface GUID, so nothing of it reaches
+TWRP. Windows has bound a driver to it all the same: two installs run
+natively from Windows on the earlier route had TWRP answering adb
+(2026-11-18 and 2026-11-26), by what is not read. Where it has not, the
+warning says what to choose for the device by hand, Android ADB Interface or
+Android Bootloader Interface. No run has yet done so on a Dot. At the end of
+the wait the message goes by the last list and by what the last check said.
+TWRP listed, with the last check adb's own failure, is the driver on Windows
+and adb itself elsewhere, to be started again with `adb kill-server`. TWRP
+listed with adb answering something else quotes that answer: a recovery that
+is not this route's is no missing driver. Another of the Echo's IDs is a
+recovery that did not start, and none is that, or a recovery whose USB did
+not come up. Only slot B is written before the wait, so slot A is stock
+still, and the message says so.
 
 The U-Boot FIT construction uses the unsigned `hashed-nodes` mechanism
 recorded as [CVE-2026-46728][cannoli-cve]. Original signed metadata moves

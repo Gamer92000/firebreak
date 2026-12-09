@@ -139,6 +139,21 @@ This project adheres to [Semantic Versioning](https://semver.org).
   is now shown only when USB access is actually denied. A Cannoli or Brownie
   run whose user may not open the bootloader's port now says so and names
   the device's rules, where it reported `No preloader appeared`.
+- The wait for TWRP on Cannoli and Brownie no longer stops with "TWRP did
+  not answer". It says first that a Cannoli's ring keeps turning while TWRP
+  runs, which is the kernel's boot animation and no sign of a boot loop, and
+  that TWRP is `18d1:d001` on USB, not an Amazon device. When Windows lists
+  that and `adb devices` does not, on two lists ten seconds apart, it names
+  the driver to give it and keeps waiting, since the run continues once adb
+  sees the Echo; at the end it says which case it was by what the computer
+  listed and by what adb last answered. Two Dots on Windows stopped there
+  with the ring turning and `adb
+  devices` empty, on 2026-12-04 and 2026-12-08, where installs from Windows
+  had had TWRP answering before; one of the two finished from a MacBook. The
+  guides also table
+  what each loader answers to `fastboot getvar product`, since
+  `cannoli-bcb-1`, firebreak's own slot loader, was read as a board revision
+  that TWRP lacked a device tree for.
 - BL2 upload mismatches now report the expected bytes and the last ones
   received (or `nothing` / `no handshake reply to a0`) so a preloader refusal
   such as `ff f3` is immediately distinguishable from a missed handshake.

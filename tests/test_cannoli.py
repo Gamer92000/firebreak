@@ -11,14 +11,15 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from firebreak import cannoli, overlay, route, ubi
+from firebreak import cannoli, identify, overlay, route, ubi
 from firebreak.devices import BISCUIT, TARGETS
 from firebreak.devices import cannoli as declaration
 from firebreak.plugin import Write
 from firebreak.states import State
-from firebreak.ui import FatalError
+from firebreak.ui import FatalError, again, this_command
 
 if TYPE_CHECKING:
+    import collections.abc
     import pathlib
     import threading
 
@@ -27,14 +28,49 @@ CHECKS = {"init.rc": b"on early-init\n\nimport /init.firebreak.rc\n"}
 FIT = b"\xd0\x0d\xfe\xed"
 MADE = ("access", "boot_b", "select-a", "select-b", "uboot_a", "uboot_b")
 OTHER = "BUILT-FOR-ANOTHER-DOT"
+PHONE = identify.UsbDevice(
+    manufacturer="Apple",
+    product="iPhone",
+    product_id=0x12A8,
+    serial="",
+    vendor_id=0x05AC,
+)
+
+
 # Taken before any fixture replaces them: the real things, for their own tests.
 REAL_TRANSPORT = cannoli.Transport
 
 
 REAL_WAIT = cannoli.wait_recovery
-
-
 SERIAL = "TEST1234"
+# What this computer lists on USB: the recovery of a Cannoli, a loader's fastboot,
+# and a phone, which is no Echo.
+CANNOLI_TWRP = identify.UsbDevice(
+    manufacturer="Amazon",
+    product="Cannoli-TWRP",
+    product_id=0xD001,
+    serial=SERIAL,
+    vendor_id=0x18D1,
+)
+FASTBOOT = identify.UsbDevice(
+    manufacturer="",
+    product="cannoli-lgoprb-v4-?",
+    product_id=0x0660,
+    serial=SERIAL,
+    vendor_id=0x1949,
+)
+
+
+class Clock:
+    """The wait's clock: a sleep advances it, and nothing else does."""
+
+    def __init__(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.now = 0.0
+        monkeypatch.setattr(cannoli.time, "monotonic", lambda: self.now)
+        monkeypatch.setattr(cannoli.time, "sleep", self.advance)
+
+    def advance(self, seconds: float) -> None:
+        self.now += seconds
 
 
 class Echo:
@@ -214,6 +250,31 @@ def aimed(module: object, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     monkeypatch.setattr(name="build", target=arguments, value="")
 
 
+# An Echo in TWRP whose adb answers on the `answers`-th check of the wait, or never,
+# on a computer whose USB list is `usb`.
+def deaf(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    answers: int | None = None,
+    usb: collections.abc.Callable[[], list[identify.UsbDevice]],
+) -> Echo:
+    echo = cannoli.Recovery()
+    real_check, checks = echo.check, 0
+
+    def check() -> None:
+        nonlocal checks
+        checks += 1
+        if answers is None or checks < answers:
+            raise FatalError(message=cannoli.ADB_FAILED)
+        real_check()
+
+    monkeypatch.setattr(echo, "check", check)
+    monkeypatch.setattr(cannoli, "devices", lambda **_: "List of devices attached\n")
+    monkeypatch.setattr(identify, "usb_devices", usb)
+    identify.SESSION.usb_read = None
+    return echo
+
+
 def layer(tmp_path: pathlib.Path, name: str) -> overlay.Overlay:
     """Give a layer named `name` with one file, read from a ZIP under `tmp_path`.
 
@@ -385,6 +446,34 @@ def test_a_layer_that_cannot_be_read_stops_before_the_echo_is_touched(
 
 
 @pytest.mark.usefixtures("rig")
+def test_a_listed_twrp_that_adb_answers_as_some_other_recovery_is_no_missing_driver(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cannoli.sys, "platform", "win32")
+    Clock(monkeypatch)
+    echo = cannoli.Recovery()
+
+    def other() -> None:
+        raise FatalError(message="Recovery is not Cannoli")
+
+    monkeypatch.setattr(echo, "check", other)
+    monkeypatch.setattr(identify, "usb_devices", lambda: [CANNOLI_TWRP])
+    identify.SESSION.usb_read = None
+    with pytest.raises(FatalError) as caught:
+        REAL_WAIT(echo)
+    assert caught.value.message == (
+        "TWRP did not answer within 3 minutes, and this computer sees TWRP on USB as"
+        " 18d1:d001, Cannoli-TWRP, but adb does not answer as the TWRP this route"
+        f" wrote: Recovery is not Cannoli. Nothing has been written to slot A. Keep"
+        f" slot B selected and run {this_command()} again, which restarts into TWRP."
+        " If it fails the same way, docs/troubleshooting.md has more."
+    )
+    said = " ".join(capsys.readouterr().out.split())
+    assert "This run goes on by itself" not in said
+    assert "no driver adb can use" not in said
+
+
+@pytest.mark.usefixtures("rig")
 def test_a_loader_left_in_ram_by_an_earlier_run_is_not_started_again(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -422,6 +511,28 @@ def test_a_step_firebreak_cannot_carry_out_stops_the_plan(
     )
     with pytest.raises(FatalError, match="cannot carry out: object"):
         carrying.perform(object())
+
+
+@pytest.mark.usefixtures("rig")
+def test_a_twrp_listed_twice_without_a_driver_is_warned_of_once_and_the_wait_goes_on(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cannoli.sys, "platform", "win32")
+    clock = Clock(monkeypatch)
+    listings = iter([
+        [CANNOLI_TWRP],
+        [CANNOLI_TWRP],
+        [],
+        [CANNOLI_TWRP],
+        [CANNOLI_TWRP],
+    ])
+    echo = deaf(monkeypatch, answers=22, usb=lambda: next(listings, []))
+    REAL_WAIT(echo)
+    said = " ".join(capsys.readouterr().out.split())
+    # Listed on the two first reads, 10 s apart, then gone and back twice over.
+    assert said.count("This run goes on by itself once adb sees the Echo.") == 1
+    assert "Windows has no driver adb can use for it" in said
+    assert clock.now == 42  # adb answered on the 22nd check, two seconds apart
 
 
 @pytest.mark.usefixtures("rig", "parts")
@@ -563,6 +674,18 @@ def test_in_recovery_the_state_tells_a_2022_unit_from_an_8349_one(
     cannoli.STALE.clear()
     assert cannoli.state() == State.STALE_TWRP
     assert echo.actions.count("check") == 2
+
+
+@pytest.mark.usefixtures("rig")
+def test_one_listing_of_twrp_is_not_taken_as_a_missing_driver(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cannoli.sys, "platform", "win32")
+    Clock(monkeypatch)
+    echo = deaf(monkeypatch, answers=5, usb=lambda: [CANNOLI_TWRP])
+    REAL_WAIT(echo)
+    said = capsys.readouterr().out
+    assert "This run goes on by itself" not in said
 
 
 @pytest.mark.usefixtures("rig")
@@ -1019,6 +1142,23 @@ def test_the_upgrade_writes_nine_volumes_in_order_then_only_the_bootloader_that_
 
 
 @pytest.mark.usefixtures("rig")
+def test_the_wait_reads_the_usb_list_no_oftener_than_every_ten_seconds(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Clock(monkeypatch)
+    reads = []
+
+    def listed() -> list[identify.UsbDevice]:
+        reads.append(1)
+        return []
+
+    echo = deaf(monkeypatch, usb=listed)
+    with pytest.raises(FatalError, match="sees nothing from the Echo on USB"):
+        REAL_WAIT(echo)
+    assert len(reads) == cannoli.RECOVERY_WAIT // cannoli.USB_CHECK
+
+
+@pytest.mark.usefixtures("rig")
 def test_waiting_for_twrp_adopts_the_one_recovery_that_answers_by_another_serial(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1046,17 +1186,100 @@ def test_waiting_for_twrp_adopts_the_one_recovery_that_answers_by_another_serial
 
 
 @pytest.mark.usefixtures("rig")
-def test_waiting_for_twrp_gives_up_and_says_to_stay_in_slot_b(
-    monkeypatch: pytest.MonkeyPatch,
+def test_waiting_for_twrp_listed_where_no_driver_is_needed_names_adb_instead(
+    *, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    echo = cannoli.Recovery()
-
-    def never() -> None:
-        raise FatalError(message="Boot Cannoli slot B TWRP first")
-
-    monkeypatch.setattr(echo, "check", never)
-    ticks = iter(range(0, 10**6, 100))
-    monkeypatch.setattr(cannoli.time, "monotonic", lambda: next(ticks))
-    monkeypatch.setattr(cannoli.time, "sleep", lambda _seconds: None)
-    with pytest.raises(FatalError, match="keep slot B selected"):
+    monkeypatch.setattr(cannoli.sys, "platform", "darwin")
+    Clock(monkeypatch)
+    echo = deaf(monkeypatch, usb=lambda: [CANNOLI_TWRP])
+    with pytest.raises(FatalError) as caught:
         REAL_WAIT(echo)
+    assert caught.value.message == (
+        "TWRP is running in slot B and is on USB as 18d1:d001, Cannoli-TWRP, but adb"
+        " does not see it. Run `adb kill-server`, which starts adb again. Nothing is"
+        " written while the Echo waits, so it is safe left as it is. "
+        + again()
+        + " It carries on from TWRP."
+    )
+
+
+@pytest.mark.usefixtures("rig")
+def test_waiting_for_twrp_names_the_driver_when_windows_lists_it_and_adb_does_not(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cannoli.sys, "platform", "win32")
+    Clock(monkeypatch)
+    echo = deaf(monkeypatch, usb=lambda: [PHONE, CANNOLI_TWRP])
+    with pytest.raises(FatalError) as caught:
+        REAL_WAIT(echo)
+    assert caught.value.message == (
+        "TWRP is running in slot B and is on USB as 18d1:d001, Cannoli-TWRP, but adb"
+        " does not see it. Windows has no driver adb can use for it. Where it has"
+        " none at all, Device Manager has it under Other devices, not as an Amazon"
+        " device. Give it the driver you gave the fastboot: Update driver, Browse my"
+        " computer, Let me pick, then Android ADB Interface or Android Bootloader"
+        " Interface. Nothing is written while the Echo waits, so it is safe left as"
+        " it"
+        f" is. {again()} It carries on from TWRP."
+    )
+    said = " ".join(capsys.readouterr().out.split())
+    assert said.count("This run goes on by itself") == 1
+
+
+@pytest.mark.usefixtures("rig")
+@pytest.mark.parametrize(
+    argnames=("platform", "driver"),
+    argvalues=[("darwin", False), ("linux", False), ("win32", True)],
+)
+def test_waiting_for_twrp_says_what_the_ring_shows_and_what_twrp_is_on_usb(
+    *,
+    capsys: pytest.CaptureFixture[str],
+    driver: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    platform: str,
+) -> None:
+    monkeypatch.setattr(cannoli.sys, "platform", platform)
+    REAL_WAIT(cannoli.Recovery())
+    said = " ".join(capsys.readouterr().out.split())
+    assert "Its ring keeps turning for as long as TWRP runs" in said
+    assert "no sign of a boot loop" in said
+    assert (
+        "TWRP is on USB as 18d1:d001, Cannoli-TWRP, which is not an Amazon device"
+        in said
+    )
+    assert ("Windows can need a driver for it" in said) is driver
+
+
+@pytest.mark.usefixtures("rig")
+def test_waiting_for_twrp_that_did_not_start_says_what_is_on_usb_instead(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Clock(monkeypatch)
+    echo = deaf(monkeypatch, usb=lambda: [PHONE, FASTBOOT])
+    with pytest.raises(FatalError) as caught:
+        REAL_WAIT(echo)
+    assert caught.value.message == (
+        "TWRP did not answer within 3 minutes, and this computer sees the Echo on USB"
+        " as 1949:0660, and not as TWRP, so the recovery did not start. Nothing has"
+        f" been written to slot A. Keep slot B selected and run {this_command()} again,"
+        " which restarts into TWRP. If it fails the same way, docs/troubleshooting.md"
+        " has more."
+    )
+
+
+@pytest.mark.usefixtures("rig")
+def test_waiting_for_twrp_that_is_nowhere_on_usb_says_so_and_to_stay_in_slot_b(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    Clock(monkeypatch)
+    echo = deaf(monkeypatch, usb=lambda: [PHONE])
+    with pytest.raises(FatalError) as caught:
+        REAL_WAIT(echo)
+    assert caught.value.message == (
+        "TWRP did not answer within 3 minutes, and this computer sees nothing from the"
+        " Echo on USB, so the recovery did not start, or started without its USB:"
+        " check the soldered wires and try another USB port. Nothing has been written"
+        f" to slot A. Keep slot B selected and run {this_command()} again, which"
+        " restarts into TWRP. If it fails the same way, docs/troubleshooting.md has"
+        " more."
+    )

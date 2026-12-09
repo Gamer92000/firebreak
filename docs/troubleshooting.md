@@ -36,6 +36,74 @@
   `VS2022\MS64\dll\libusb-1.0.dll` from `%TEMP%\libusb.7z` into
   `%LOCALAPPDATA%\Programs\libusb` with 7-Zip, and keep its folders.
 
+## An Echo Dot (5th or 4th Generation) whose TWRP does not answer
+
+`unlock` and `stock` put TWRP in slot B and restart the Echo into it, then
+wait three minutes for its adb. When they give up, they say what this computer
+saw of the Echo on USB and what to do; [the Cannoli
+guide](cannoli.md#if-twrp-does-not-answer) has the cases. What they
+rest on:
+
+- On Cannoli a running TWRP keeps the ring turning, so a turning ring is no
+  sign that the recovery failed. The trigger of each LED in the recovery's
+  device tree is the kernel's own boot animation, and Cannoli's recovery has
+  nothing that takes the ring over, so the animation goes on for as long as
+  TWRP runs. Two Dots whose ring turned, on 2026-12-04 and 2026-12-08, were
+  taken for a boot loop before the kernel and for a recovery missing its
+  board's device tree; the first finished its install from a MacBook. On
+  Brownie, TWRP fills its ring in orange once its adb is ready.
+- TWRP is not an Amazon or a MediaTek device on USB. It is Google's
+  `18d1:d001`, named `Cannoli-TWRP` or `Brownie-TWRP`. A search for an Amazon
+  device in Device Manager finds nothing: on Windows without a driver it is
+  under Other devices, and `adb devices` stays empty.
+- On Windows, TWRP has answered adb: two installs run natively from Windows
+  had it answering (2026-11-18 and 2026-11-26, on the earlier route), and
+  neither report says a driver was chosen for it by hand. The README's setup
+  adds none for it, as that fastboot driver matches `0bb4:0c01` alone.
+  Where Windows lists the Echo and `adb devices` stays empty, choose a driver
+  for it by hand, as the Cannoli guide's [If TWRP does not
+  answer](cannoli.md#if-twrp-does-not-answer) says; that has not yet been
+  done on a Dot. No failing run has said what Windows listed, and firebreak's
+  wait now does.
+- Nothing is written while the Echo waits, and only slot B is written before
+  it, so stock Fire OS is still in slot A.
+
+To look for it on Windows, in PowerShell:
+
+```powershell
+Get-PnpDevice -PresentOnly | Where-Object InstanceId -match 'VID_18D1&PID_D001'
+```
+
+To tell whether the recovery's kernel was started, on a Cannoli with slot B
+still selected: hold the action button from before the power goes on until the
+Echo's bootloader answers in fastboot, as `1949:0660`, and run
+`fastboot getvar product`. [What it answers](cannoli.md#what-fastboot-getvar-product-answers)
+names the program the Echo is running. None of this has run on an Echo in
+this shape: it is read from the loader's command.
+
+- `cannoli-lgoprb-v4-?` is the loader firebreak wrote to slot B. Its boot
+  command ends in `fastboot usb 0`, so had it failed to read TWRP's image or
+  to start the kernel, the Echo would have come up in this fastboot and not
+  in TWRP. The kernel ran, and the recovery's USB is what did not come up:
+  the computer's driver is the first thing to check.
+- `cannoli-lgoprb-v4` is the Echo's own bootloader, with slot B selected. It
+  boots TWRP's image as an ordinary boot, without the ramdisk, which turns
+  the ring the same way. That is a fault in the route.
+- A button that brings up no fastboot at all counts as the first answer.
+
+To go back to stock Fire OS from there, with that fastboot still answering:
+
+```sh
+fastboot set_active a
+fastboot reboot
+```
+
+That started stock Fire OS from slot A on a Cannoli each time it was tried,
+three of three (2026-12-04). `stock` is no help there either: from an Echo
+that shows nothing on USB, it puts TWRP in slot B and waits for it as well.
+TWRP takes adb from any computer, so another computer, a Mac or one on Linux,
+finishes the install as well.
+
 ## An Echo Dot (2nd Generation) or Echo (2nd Generation) with no light
 
 Use `firebreak short` when the Echo shows no light and gives no fastboot, or

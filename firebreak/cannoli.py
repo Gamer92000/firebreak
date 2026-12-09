@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from firebreak import cannoli_build, cannoli_repack, overlay, updates
+from firebreak import cannoli_build, cannoli_repack, identify, overlay, updates
 from firebreak.android.ota import extract
 from firebreak.cache import CACHE, fetch, unpack
 from firebreak.devices import BUILDS, LOADER_UNLOCKS, brownie
@@ -32,9 +32,12 @@ from firebreak.ui import (
     PROGRESS,
     SESSION,
     FatalError,
+    again,
     confirm,
     passed,
     say,
+    this_command,
+    warn,
 )
 
 ADB_FAILED = "Cannoli " + FAILED
@@ -59,10 +62,15 @@ LIMITS = {
     "uboot_a": 0xFC000,
     "uboot_b": 0xFC000,
 }
+# TWRP is taken as on USB without its driver on this many lists in a row, no fewer:
+# Windows lists a new device before its driver binds.
+LISTED = 2
 LISTENING = "listening: connect the Echo's power now"  # the progress line while it does
 MADE = CACHE / "cannoli-made"
 NO_PRELOADER = "No preloader appeared; power on after the listener starts"
 PARTS = CACHE / "cannoli-parts"
+# How long the wait for TWRP's adb lasts, in seconds.
+RECOVERY_WAIT = 180
 STALE: dict[str | None, bool] = {}
 # What the pinned OTA holds, by volume: the size and SHA-256 of each 8349 image.
 # The four brhgptlk partitions take one bootloader image, which starts with
@@ -126,6 +134,9 @@ UPGRADE_PARTS = {
     "tee2": "tee2.img",
     "uboot_a": "uboot.img",
 }
+# Seconds between the wait's reads of what this computer lists on USB: a read may
+# start PowerShell.
+USB_CHECK = 10
 
 
 # Carries this unlock's plan out, one step at a time, on the Echo in front of it.
@@ -367,6 +378,19 @@ def backup_root() -> pathlib.Path:
     return pathlib.Path(base) / "firebreak-backups"
 
 
+# What to do about a TWRP this computer lists on USB and adb does not see. TWRP is
+# 18d1:d001 on USB, and the README's Windows setup binds a driver to 0bb4:0c01 alone.
+def blind() -> str:
+    if sys.platform != "win32":
+        return "Run `adb kill-server`, which starts adb again."
+    return (
+        "Windows has no driver adb can use for it. Where it has none at all, Device"
+        " Manager has it under Other devices, not as an Amazon device. Give it the"
+        " driver you gave the fastboot: Update driver, Browse my computer, Let me"
+        " pick, then Android ADB Interface or Android Bootloader Interface."
+    )
+
+
 # Writes the 8349 bootloader's four raw partitions, and only where the Echo's differs
 # from it. A launch unit's bootloader does not start the 8349 SCP, and its LED ring
 # stays dark until it is written. Nothing here is one-way.
@@ -516,6 +540,20 @@ def repacked(
         recovery=recovery,
         stock=Parts(nand().parts, nand().images).image("system"),
         tools=tools,
+    )
+
+
+# What the light ring shows for as long as TWRP runs. The recovery's device trees
+# name boot-anim as the trigger of each LED. A recovery with a script for the ring, as
+# Brownie's has, takes it over; Cannoli's has none, and the kernel's animation goes on
+# turning.
+def ring() -> str:
+    if (nand().assets / "leds.sh").is_file():
+        return "TWRP has no screen, and fills its ring in orange once its adb is ready."
+    return (
+        "Its ring keeps turning for as long as TWRP runs: that is the kernel's own"
+        " boot animation, which nothing in this recovery turns off. It is what TWRP"
+        " looks like on this Echo, and no sign of a boot loop."
     )
 
 
@@ -707,6 +745,47 @@ def twrp() -> State:
     return State.STALE_TWRP if stale(recovery) else State.UNLOCKED_TWRP
 
 
+# What to say when TWRP has not answered: by what this computer last listed of the Echo
+# on USB, and by what the last check said, which is adb's own failure when adb could
+# not run on the Echo at all. Slot A is untouched where the route waits: only TWRP and
+# its bootloader are written before it.
+def unanswered(*, ids: frozenset[tuple[int, int]], last: str) -> str:
+    product = nand().product
+    title = product.title()
+    twrp = f"{title}-TWRP"
+    if identify.TWRP_ID in ids and last == f"{title} {FAILED}":
+        return (
+            f"TWRP is running in slot B and is on USB as {usb_id(identify.TWRP_ID)},"
+            f" {twrp}, but adb does not see it. {blind()} Nothing is written"
+            " while the Echo waits, so it is safe left as it is. "
+            + again()
+            + " It carries on from TWRP."
+        )
+    if identify.TWRP_ID in ids:
+        seen = (
+            f"sees TWRP on USB as {usb_id(identify.TWRP_ID)}, {twrp}, but adb does not"
+            f" answer as the TWRP this route wrote: {last}"
+        )
+    elif ids:
+        seen = (
+            "sees the Echo on USB as "
+            + " and ".join(map(usb_id, sorted(ids)))
+            + ", and not as TWRP, so the recovery did not start"
+        )
+    else:
+        seen = (
+            "sees nothing from the Echo on USB, so the recovery did not start, or"
+            " started without its USB: check the soldered wires and try another USB"
+            " port"
+        )
+    return (
+        f"TWRP did not answer within {RECOVERY_WAIT // 60} minutes, and this computer"
+        f" {seen}. Nothing has been written to slot A. Keep slot B selected and run"
+        f" {this_command()} again, which restarts into TWRP. If it fails the same way,"
+        " docs/troubleshooting.md has more."
+    )
+
+
 def upgrade(*, parts: Parts, recovery: Recovery) -> None:
     """Write the nine 8349 volumes a 2022 unit needs, then the bootloader."""
     volumes = recovery.volumes()
@@ -723,6 +802,10 @@ def upgrade(*, parts: Parts, recovery: Recovery) -> None:
             "Prerequisite volume still differs: " + name,
         )
     bootloader(ask=False, parts=parts, recovery=recovery)
+
+
+def usb_id(ids: tuple[int, int]) -> str:
+    return f"{ids[0]:04x}:{ids[1]:04x}"
 
 
 def verify_parts(parts: Parts) -> None:
@@ -746,16 +829,46 @@ def verify_parts(parts: Parts) -> None:
 
 
 def wait_recovery(recovery: Recovery) -> None:
-    deadline = time.monotonic() + 180
+    product = nand().product
+    say(
+        text=f"The {product.title()} is restarting into TWRP in slot B. {ring()}"
+        f" TWRP is on USB as {usb_id(identify.TWRP_ID)}, {product.title()}-TWRP,"
+        " which is not an Amazon device."
+        + (
+            " Windows can need a driver for it, as it did for the fastboot: where"
+            " `adb devices` stays empty, this wait says so."
+            if sys.platform == "win32"
+            else ""
+        )
+    )
+    checked, ids, last, listed, warned = float("-inf"), frozenset(), "", 0, False
+    deadline = time.monotonic() + RECOVERY_WAIT
     while time.monotonic() < deadline:
         try:
             recovery.check()
         except FatalError as error:
-            if error.message == f"{nand().product.title()} {FAILED}":
+            last = error.message
+            if last == f"{product.title()} {FAILED}":
                 adopt(recovery)
-            time.sleep(2)
         else:
             return
-    raise FatalError(
-        message="TWRP did not answer; keep slot B selected and retry the recovery boot"
-    )
+        now = time.monotonic()
+        if now - checked >= USB_CHECK:
+            checked = now
+            ids = frozenset(
+                (usb.vendor_id, usb.product_id) for usb in identify.echo_devices()
+            )
+            listed = listed + 1 if identify.TWRP_ID in ids else 0
+            if (
+                listed == LISTED
+                and last == f"{product.title()} {FAILED}"
+                and not warned
+            ):
+                warned = True
+                warn(
+                    text=f"This computer sees the Echo as {usb_id(identify.TWRP_ID)},"
+                    f" {product.title()}-TWRP, but adb does not: TWRP is running."
+                    f" {blind()} This run goes on by itself once adb sees the Echo."
+                )
+        time.sleep(2)
+    raise FatalError(message=unanswered(ids=ids, last=last))

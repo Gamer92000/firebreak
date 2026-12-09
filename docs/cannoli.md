@@ -2,7 +2,9 @@
 
 Use this guide for **Cannoli, NS6575/build 8349**. firebreak puts rooted
 stock Fire OS in slot A and headless TWRP in slot B, and keeps userdata.
-Hold Volume Up during power-on to enter the recovery afterwards. There is
+Once the install has finished, hold Volume Up during power-on to enter the
+recovery. The bootloader that holds Volume Up is the one firebreak writes to
+slot A at the end, so the button does nothing until then. There is
 nothing to build: firebreak downloads the few pieces it needs, each pinned
 by hash, and makes the rooted system image itself, on this computer. Run it
 from a checkout of this repository, as `uv run firebreak`: the firebreak on
@@ -69,8 +71,14 @@ On Windows, running `uv run firebreak` natively rather than in WSL is reported
 to be what catches the bootloader's short USB window: pyserial sees it as a
 COM port at once, where a USB bridge in WSL does not attach in time. Fastboot
 there needs Amazon's vendor ID in `%USERPROFILE%\.android\adb_usb.ini`
-(`0x1949`) and Android's bootloader driver. Keep the Echo off Wi-Fi until it
-is rooted, so an update cannot replace the supported firmware.
+(`0x1949`) and Android's bootloader driver.
+
+TWRP does not come up as an Amazon or a MediaTek device: it is Google's
+`18d1:d001`, named `Cannoli-TWRP`. Installs have run from native Windows
+with it answering adb, and installs have stopped there without it answering:
+[If TWRP does not answer](#if-twrp-does-not-answer) says what firebreak
+reports in each case. Keep the Echo off Wi-Fi until it is rooted, so an
+update cannot replace the supported firmware.
 
 ## What firebreak downloads
 
@@ -125,6 +133,12 @@ Then, by itself:
    each read back and compared, and the bootloader selects slot A. Then
    firebreak waits for the new system's adb, for up to 10 minutes: a first
    boot after a new image is slow.
+
+> [!NOTE]
+> A running TWRP keeps this Echo's ring turning: that is the kernel's own
+> boot animation, which nothing in this recovery turns off, and no sign that
+> TWRP failed. TWRP is on USB as `18d1:d001`, `Cannoli-TWRP`, and nothing is
+> written while firebreak waits for it.
 
 Every write is read back and compared, and slot B is checked unchanged
 before slot A is ever selected. `--force` skips the questions. With another
@@ -208,6 +222,51 @@ already holds its image is not written twice. If rooted Fire OS does not
 start and nothing shows on USB, run the command again too: it starts the
 Echo in its bootloader and puts TWRP back.
 
+### If TWRP does not answer
+
+After the Echo restarts into slot B, firebreak waits up to three minutes for
+TWRP's adb. When it gives up, it says which case this computer sees:
+
+- **The Echo is on USB as `18d1:d001`, and adb does not see it.** TWRP is
+  running, and firebreak says so during the wait as well. On Windows, adb
+  has no driver it can use: give the Echo the driver you gave the fastboot,
+  in Device Manager: Update driver, Browse my computer, Let me pick, then
+  Android ADB Interface or Android Bootloader Interface. That has not yet
+  been done on a Dot. TWRP takes adb from any computer, so another computer
+  finishes the install too. Leave the Echo as it is and run the same command
+  again: it carries on from TWRP.
+- **The Echo is on USB as `18d1:d001`, and adb answers, but not as the TWRP
+  firebreak wrote.** The message says what adb answered.
+- **The Echo is on USB as something else, `1949:0660` for one.** That is a
+  bootloader's fastboot: the recovery did not start.
+- **Nothing from the Echo is on USB.** The recovery did not start, or it
+  started without its USB: check the soldered wires and try another USB
+  port.
+
+In the last three cases nothing has been written to slot A. Keep slot B
+selected and run the command again, which restarts into TWRP. If it fails the
+same way, [the troubleshooting guide](troubleshooting.md#an-echo-dot-5th-or-4th-generation-whose-twrp-does-not-answer)
+has more: how to tell which bootloader answered on a Cannoli, and the way
+back to stock Fire OS.
+
+### What `fastboot getvar product` answers
+
+It names the program the Echo is running, not its board. The recovery is
+Amazon's own kernel over the device tree that stock's own configuration
+boots, with TWRP's ramdisk in place of Amazon's: no board revision is
+missing from it.
+
+| Answer | What is running |
+| --- | --- |
+| `cannoli` | firebreak's `access` loader, started in the Echo's RAM |
+| `cannoli-bcb-1` | firebreak's slot loader, started in the RAM, once its write of the selected slot has succeeded: the BCB is the bootloader control block |
+| `cannoli-lgoprb-v4` | the Echo's own bootloader |
+| `cannoli-lgoprb-v4-?` | the slot B loader firebreak wrote, which starts the recovery |
+| `cannoli-keys-…` | the rooted slot A bootloader firebreak wrote |
+
+So an Echo that answers `cannoli-bcb-1` in fastboot is one firebreak
+supports, with its slot loader running. That is no board revision.
+
 Do not use TWRP's generic wipe, format, or ZIP installation on this Echo.
 Those operations have not been validated for Cannoli's NAND layout.
 
@@ -258,7 +317,14 @@ Not yet run on an Echo:
 - `stock` writing slot B: slot A's images were compared with the OTA's after
   that run, slot B's not, since `unlock` wrote TWRP there next;
 - the firmware upgrade and the bootloader step, on a unit that needs them;
-- any Dot but that one.
+- any Dot but that one;
+- Windows with this recovery. Two installs ran end to end from native
+  Windows on the earlier route, with TWRP answering adb (2026-11-18 and
+  2026-11-26). On this one, two Dots on Windows stopped after the restart
+  into TWRP, with the ring turning and `adb devices` empty (2026-12-04 and
+  2026-12-08), and the first finished from a MacBook. Neither report said
+  what Windows had listed, which is what tells a driver adb cannot use from
+  a recovery that did not start: firebreak's wait says so now.
 
 Until each has, treat a first run as a test: keep the soldered connection,
 and expect to run the command again rather than lose the Echo.
