@@ -8,6 +8,7 @@ import re
 import secrets
 import shlex
 import subprocess
+import time
 from typing import TYPE_CHECKING
 
 from firebreak.ui import FatalError, passed, say
@@ -15,9 +16,12 @@ from firebreak.ui import FatalError, passed, say
 if TYPE_CHECKING:
     import pathlib
 
+ADB_DROP_RETRIES = 8
 A_VOLUMES = ("system_a", "boot_a", "uboot_a")
+BIG_IO_TIMEOUT = 900
 B_VOLUMES = ("boot_b", "uboot_b")
 BACKUP_VOLUMES = (*A_VOLUMES, *B_VOLUMES, "misc")
+DEVICE_RETURN_POLLS = 80
 ERRORS = "/tmp/firebreak-stderr"  # ruff: ignore[hardcoded-temp-file]
 FAILED = "ADB operation failed; inspect the device before retrying"
 MAX_VOLUME = 512 * 1024 * 1024
@@ -25,6 +29,7 @@ MOUNT = "/mnt/firebreak"
 REMOTE_HELPER = "/tmp/firebreak-ubivol"  # ruff: ignore[hardcoded-temp-file]
 REMOTE_IMAGE = "/tmp/firebreak-image"  # ruff: ignore[hardcoded-temp-file]
 REMOTE_RAW = "/tmp/firebreak-raw"  # ruff: ignore[hardcoded-temp-file]
+SETTLE_SECS = 3
 
 
 class Recovery:
@@ -66,17 +71,22 @@ class Recovery:
             )
             say(text=f"Backing up {name} to the host")
             path = directory / (name + ".bin")
-            with path.open("xb") as target:
-                path.chmod(0o600)
-                result = subprocess.run(
-                    [*self.adb, "exec-out", "cat " + volume.node],
-                    check=False,
-                    stderr=subprocess.PIPE,
-                    stdout=target,
-                    timeout=300,
-                )
-                target.flush()
-                os.fsync(target.fileno())
+            for _attempt in range(ADB_DROP_RETRIES):
+                with path.open("wb") as target:
+                    path.chmod(0o600)
+                    result = subprocess.run(
+                        [*self.adb, "exec-out", "cat " + volume.node],
+                        check=False,
+                        stderr=subprocess.PIPE,
+                        stdout=target,
+                        timeout=BIG_IO_TIMEOUT,
+                    )
+                    target.flush()
+                    os.fsync(target.fileno())
+                if result.returncode == 0 and path.stat().st_size == volume.used:
+                    break
+                if not self.recover():
+                    break
             require(
                 result.returncode == 0 and path.stat().st_size == volume.used,
                 "Backup read failed or was truncated",
@@ -115,16 +125,36 @@ class Recovery:
         )
 
     def command(self, *arguments: str, timeout: int = 180) -> bytes:
+        for attempt in range(ADB_DROP_RETRIES):
+            try:
+                result = subprocess.run(
+                    [*self.adb, *arguments],
+                    capture_output=True,
+                    check=True,
+                    timeout=timeout,
+                )
+            except (subprocess.SubprocessError, OSError) as error:
+                if attempt + 1 < ADB_DROP_RETRIES and self.recover():
+                    continue
+                raise FatalError(message=f"{self.title} {FAILED}") from error
+            else:
+                return result.stdout
+        raise FatalError(message=f"{self.title} {FAILED}")
+
+    def present(self) -> bool:
         try:
-            result = subprocess.run(
-                [*self.adb, *arguments],
+            probe = subprocess.run(
+                [*self.adb, "get-state"],
                 capture_output=True,
-                check=True,
-                timeout=timeout,
+                check=False,
+                timeout=15,
             )
-        except (subprocess.SubprocessError, OSError) as error:
-            raise FatalError(message=f"{self.title} {FAILED}") from error
-        return result.stdout
+        except (subprocess.SubprocessError, OSError):
+            return False
+        return probe.returncode == 0 and probe.stdout.strip() in {
+            b"recovery",
+            b"device",
+        }
 
     def push(self, path: pathlib.Path, remote: str) -> None:
         self.command("push", str(path), remote)
@@ -166,6 +196,22 @@ class Recovery:
             # loop device clears itself once unmounted, and then cannot be detached.
             self.shell(f"umount {MOUNT} 2>/dev/null || true; losetup -d {loop} || true")
 
+    def recover(self) -> bool:
+        announced = False
+        for poll in range(DEVICE_RETURN_POLLS):
+            if self.present():
+                if poll:
+                    time.sleep(SETTLE_SECS)
+                return True
+            if not announced:
+                announced = True
+                say(
+                    text=f"The {self.title} dropped off USB during NAND I/O;"
+                    " waiting for it to re-enumerate"
+                )
+            time.sleep(SETTLE_SECS)
+        return False
+
     def remote_digest(self, volume: Volume, size: int | None = None) -> str:
         count = volume.used if size is None else size
         require(
@@ -175,7 +221,8 @@ class Recovery:
         output = self.shell(
             "set -o pipefail; "
             f"head -c {count} {volume.node} | wc -c; "
-            f"head -c {count} {volume.node} | sha256sum"
+            f"head -c {count} {volume.node} | sha256sum",
+            timeout=BIG_IO_TIMEOUT,
         )
         counted, found, hashed = output.partition("\n")
         require(found and counted.strip() == str(count), "Truncated UBI read")
@@ -297,7 +344,7 @@ class Recovery:
             self.readable(squashfs)
         args = f"{volume.node} {volume.name} /tmp/firebreak-image"
         self.shell(REMOTE_HELPER + " check " + args)
-        self.shell(REMOTE_HELPER + " write " + args)
+        self.shell(REMOTE_HELPER + " write " + args, timeout=BIG_IO_TIMEOUT)
         current = self.volumes()[volume.name]
         require(
             self.remote_digest(current, image.stat().st_size) == digest(image),

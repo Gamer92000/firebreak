@@ -57,7 +57,7 @@ def listening(
     monkeypatch.setattr(
         recovery,
         "shell",
-        lambda command: (
+        lambda command, **_kwargs: (
             calls.append(command)
             or (
                 "/dev/block/loop3"
@@ -93,6 +93,7 @@ def test_adb_serial_and_command_failure(
     def fails(*_args: object, **_kwargs: object) -> None:
         raise OSError
 
+    monkeypatch.setattr(name="sleep", target=ubi.time, value=lambda _: None)
     monkeypatch.setattr(subprocess, "run", fails)
     with pytest.raises(FatalError, match="ADB operation failed"):
         recovery.command("get-state")
@@ -141,6 +142,29 @@ def test_backup_records_the_serial_it_was_taught(
     assert written["serial"] == (serial or "")
 
 
+def test_backup_retries_a_dropped_read(
+    recovery: ubi.Recovery, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recovery, "recover", lambda: True)
+    monkeypatch.setattr(
+        recovery, "remote_digest", lambda _v: hashlib.sha256(b"data").hexdigest()
+    )
+    state = {"n": 0}
+
+    def read(*_args: object, **kwargs: object) -> types.SimpleNamespace:
+        state["n"] += 1
+        if state["n"] == 1:
+            return types.SimpleNamespace(returncode=1)
+        kwargs["stdout"].write(b"data")
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(subprocess, "run", read)
+    directory = tmp_path / "backup"
+    report = recovery.backup(directory, inventory(), "bundle-hash")
+    assert report["volumes"]["system_a"]["size"] == 4
+    assert state["n"] >= 2
+
+
 def test_backup_with_no_serial_suits_any_dot(saved: pathlib.Path) -> None:
     path = saved / "backup.json"
     report = json.loads(path.read_text())
@@ -148,6 +172,23 @@ def test_backup_with_no_serial_suits_any_dot(saved: pathlib.Path) -> None:
     path.write_text(json.dumps(report))
     for serial in (None, "ANOTHER-DOT"):
         assert ubi.load_backup(saved, serial, "bundle-hash")["serial"] == ""
+
+
+def test_command_retries_after_a_transport_drop(
+    recovery: ubi.Recovery, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(recovery, "recover", lambda: True)
+    state = {"n": 0}
+
+    def run(_args: object, **_kwargs: object) -> types.SimpleNamespace:
+        state["n"] += 1
+        if state["n"] == 1:
+            raise subprocess.TimeoutExpired(cmd="adb", timeout=1)
+        return types.SimpleNamespace(stdout=b"ok")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert recovery.command("shell", "true") == b"ok"
+    assert state["n"] == 2
 
 
 @pytest.mark.parametrize(
@@ -216,6 +257,29 @@ def test_partial_backup_is_never_overwritten(
     assert not (directory / "backup.json").exists()
 
 
+def test_present_reads_adb_state(
+    recovery: ubi.Recovery, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_a, **_k: types.SimpleNamespace(returncode=0, stdout=b"recovery\n"),
+    )
+    assert recovery.present() is True
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *_a, **_k: types.SimpleNamespace(returncode=1, stdout=b""),
+    )
+    assert recovery.present() is False
+
+    def raises(*_a: object, **_k: object) -> None:
+        raise subprocess.TimeoutExpired(cmd="adb", timeout=15)
+
+    monkeypatch.setattr(subprocess, "run", raises)
+    assert recovery.present() is False
+
+
 def test_raw_partition_is_written_with_twrp_s_tools_and_read_back(
     recovery: ubi.Recovery, tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -278,6 +342,23 @@ def test_raw_partition_that_did_not_take_stops_and_keeps_the_image_for_a_look(
     assert said[-1].startswith("dump_image")
 
 
+def test_recover_gives_up_when_the_device_stays_gone(
+    recovery: ubi.Recovery, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(name="sleep", target=ubi.time, value=lambda _: None)
+    monkeypatch.setattr(recovery, "present", lambda: False)
+    assert recovery.recover() is False
+
+
+def test_recover_returns_once_the_device_is_back(
+    recovery: ubi.Recovery, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(name="sleep", target=ubi.time, value=lambda _: None)
+    polls = iter([False, False, True])
+    monkeypatch.setattr(recovery, "present", lambda: next(polls))
+    assert recovery.recover() is True
+
+
 @pytest.mark.parametrize(
     "wrong", [None, "state", "product", "uid", "cmdline", "version"]
 )
@@ -315,7 +396,7 @@ def test_remote_hash_checks_count_and_update_marker(
     monkeypatch.setattr(
         recovery,
         "shell",
-        lambda command: commands.append(command) or f"4\n{'a' * 64}  -",
+        lambda command, **_kwargs: commands.append(command) or f"4\n{'a' * 64}  -",
     )
     assert recovery.remote_digest(volume) == "a" * 64
     assert len(commands) == 1
@@ -324,13 +405,13 @@ def test_remote_hash_checks_count_and_update_marker(
     assert "pipefail" in commands[0]
     with pytest.raises(FatalError):
         recovery.remote_digest(volume, 101)
-    monkeypatch.setattr(recovery, "shell", lambda _: "3\nbad")
+    monkeypatch.setattr(recovery, "shell", lambda _, **_kwargs: "3\nbad")
     with pytest.raises(FatalError, match="Truncated"):
         recovery.remote_digest(volume)
-    monkeypatch.setattr(recovery, "shell", lambda _: "4")
+    monkeypatch.setattr(recovery, "shell", lambda _, **_kwargs: "4")
     with pytest.raises(FatalError, match="Truncated"):
         recovery.remote_digest(volume)
-    monkeypatch.setattr(recovery, "shell", lambda _: "4\nnot-a-hash")
+    monkeypatch.setattr(recovery, "shell", lambda _, **_kwargs: "4\nnot-a-hash")
     with pytest.raises(FatalError, match="checksum"):
         recovery.remote_digest(volume)
 
@@ -507,7 +588,7 @@ def test_write_stages_and_verifies_image(
     monkeypatch.setattr(
         recovery,
         "shell",
-        lambda command: (
+        lambda command, **_kwargs: (
             calls.append(command)
             or (ubi.digest(image) if "sha256sum" in command else "")
         ),

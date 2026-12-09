@@ -4201,6 +4201,19 @@ contents as a new backup. A failure stops subsequent writes and does not
 select A. The bootstrap replaces B before a host backup is possible; it
 cannot offer a complete return to the original factory state.
 
+A Cannoli resets its USB and drops adb under sustained NAND traffic: the
+kernel's write of a 131 MB volume and the two reads the image-length hash
+takes each parted adb mid-command on the unit of 2026-12-07, the process
+ending with no output. So every adb call goes through one place that, when
+the call fails, waits for the Dot to come back — it re-enumerates in the same
+recovery within seconds, seen through `adb get-state` — and runs the call
+again, up to eight times; a call that fails while the Dot still answers is a
+real failure and is raised at once. The volume write and the hash read are
+idempotent, so a repeat completes the interrupted UBI update or re-reads the
+volume, and the streamed volume backup re-truncates its file and reads again.
+The write and the readback are each given fifteen minutes, so a transfer that
+is slow but alive is not taken for a drop.
+
 TeamWin, OmniROM, AOSP, and [minimal-manifest-twrp][cannoli-manifest] provide
 recovery sources and build infrastructure. Google provides the NDK;
 topjohnwu's Magisk provides `magiskpolicy`, the one program the tools
