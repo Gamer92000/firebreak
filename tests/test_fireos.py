@@ -1860,6 +1860,23 @@ def test_root_adb_stops_when_the_build_read_is_cut(*, adb: FakeAdb) -> None:
         fireos.stage_install_root_adb()
 
 
+def test_root_adb_with_a_factory_reset_under_a_cover_formats_without_twrp(
+    *,
+    adb: FakeAdb,
+    monkeypatch: pytest.MonkeyPatch,
+    root_adb: dict[str, list[object]],
+) -> None:
+    monkeypatch.setattr(name="factory_reset", target=fireos.ARGUMENTS, value=True)
+    monkeypatch.setattr(name="screen", target=fireos.SESSION, value=lambda **_: None)
+    fireos.stage_install_root_adb()
+    assert adb.commands(holding="twrp ") == []
+    wiped = adb.commands(holding="wiped-ok")
+    assert len(wiped) == 1
+    assert "e2fsdroid -e -S /file_contexts -a $m $b" in wiped[0]
+    assert f"{fireos.BY_NAME}/$p" in wiped[0]
+    assert root_adb["system"] == ["/dev/block/mmcblk0p11"]
+
+
 def test_root_adb_with_a_factory_reset_wipes_and_writes_system(
     *,
     adb: FakeAdb,

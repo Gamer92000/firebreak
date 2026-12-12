@@ -18,7 +18,7 @@ import sys
 import textwrap
 from typing import TYPE_CHECKING
 
-from firebreak import __version__
+from firebreak import __version__, screen
 from firebreak.backup import backup
 from firebreak.cache import make_cache
 from firebreak.devices import (
@@ -640,6 +640,8 @@ def reported() -> None:
                 f" {error.timeout:.0f} seconds"
             )
         )
+    finally:
+        screen.release()
 
 
 def stock_build(*, device: Device, force: bool, wanted: str) -> None:

@@ -20,7 +20,9 @@ it out.
 slots, a boot0 and an RPMB. radar, the Echo (2nd Generation), has the same features.
 crown, the Echo Show 8 (1st Generation), has a boot0 and an RPMB, but one slot.
 rook, the Echo Spot (1st Generation), has a boot0, an RPMB and a screen, on
-which a backup or a restore in TWRP shows its progress.
+which a run shows its progress while it works in TWRP. Its `backup_rate`,
+15 MiB/s, sets how fast `backup` expects it to read; every other device reads
+at the 5.5 MiB/s a biscuit measured.
 An unlock lists the features it requires, and resolution refuses a pairing that
 lacks one before anything is written.
 

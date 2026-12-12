@@ -35,6 +35,7 @@ class Device:
     name: str
     product: str
     title: str
+    backup_rate: int = 11 << 19
     device_type_id: str = ""
     fastboot_command: bytes = b""
     fastboot_mode: str = ""

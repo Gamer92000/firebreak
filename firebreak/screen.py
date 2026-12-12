@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import dataclasses
 import functools
-import math
 import pathlib
 import struct
 import subprocess
@@ -13,25 +12,42 @@ from typing import TYPE_CHECKING
 
 from firebreak.host import adb_shell, run
 from firebreak.plugin import Feature
-from firebreak.ui import SESSION
+from firebreak.ui import PROGRESS, SESSION
 
 if TYPE_CHECKING:
     from firebreak.plugin import Device
 
-ARC = (0xFF, 0xFF, 0xFF)
 BUTTONS = "/dev/input/event4"
 CAPPED = 90
 COUNTDOWN_POSITIONS = 200
+COVERED = "screen-covered"
+DELTA = struct.Struct("<HI")
 DEVICES = pathlib.Path(__file__).parent / "devices"
 EVENT = struct.Struct("<qqHHi")
 FLOOD = 512
+KEYFRAMES = 50
 POSITIONS = 500
-RADIUS = 231
 REMOTE = "/tmp/firebreak-screen"  # ruff: ignore[hardcoded-temp-file]
+FRAMES = f"{REMOTE}/frames"
+HALT = (
+    f"[ -e {REMOTE}/target ] && echo stop > {REMOTE}/target; n=0;"
+    f" while [ -e {REMOTE}/target ] && [ ! -e {REMOTE}/done ] && [ $n -lt 30 ]; do"
+    f" sleep 0.1; n=$((n + 1)); done;"
+    f" [ -e {REMOTE}/done ] || kill $(cat {REMOTE}/pid 2>/dev/null) 2>/dev/null;"
+    f" rm -f {REMOTE}/done {REMOTE}/pid"
+)
+LIVE = (
+    f'[ "$(cat {REMOTE}/frame 2>/dev/null)" = running ]'
+    f" && kill -0 $(cat {REMOTE}/pid 2>/dev/null) 2>/dev/null"
+    f' && [ "$(cat {REMOTE}/target)" != stop ] && echo {COVERED}'
+)
 ROW = 480 * 4
 LOOP = f"""cur=0
 last=
+was=0
 start=0
+echo $$ > {REMOTE}/pid
+echo $frame > {REMOTE}/frame
 now() {{
     read up rest < /proc/uptime
     echo $((${{up%.*}} * 100 + 1${{up#*.}} - 100))
@@ -48,17 +64,27 @@ while [ -e {REMOTE}/target ]; do
     b=${{2:-0}}
     n=${{3:-0}}
     c=${{4:-{CAPPED}}}
+    if [ $a -lt $was ]; then
+        dd if={FRAMES}/$frame/base of=/dev/graphics/fb0 bs={ROW} 2>/dev/null
+        cur=0
+    fi
+    was=$a
     goal=$a
     if [ "$n" -gt 0 ] && [ "$b" -gt "$a" ]; then
         el=$(($(now) - start))
         [ $el -gt $n ] && el=$n
         goal=$((a + (b - a) * el / n * c / 100))
     fi
+    if [ $((goal - cur)) -gt {KEYFRAMES} ]; then
+        cur=$((goal / {KEYFRAMES} * {KEYFRAMES}))
+        k={FRAMES}/$frame/k/$(printf %04d $cur)
+        dd if=$k of=/dev/graphics/fb0 bs={ROW} 2>/dev/null
+    fi
     if [ $cur -lt $goal ]; then
         step=$(((goal - cur + 9) / 10))
         while [ $step -gt 0 ]; do
             cur=$((cur + 1))
-            for f in {REMOTE}/d/$(printf %04d $cur).*; do
+            for f in {FRAMES}/$frame/d/$(printf %04d $cur).*; do
                 [ -e "$f" ] || continue
                 dd if=$f of=/dev/graphics/fb0 bs={ROW} seek=${{f##*.}} 2>/dev/null
             done
@@ -70,61 +96,81 @@ while [ -e {REMOTE}/target ]; do
 done
 touch {REMOTE}/done 2>/dev/null
 """
-SAMPLES = 4
 SIZE = 480
 STARTED = "screen-started"
-START = (
+BLANKED = (
     "kill -STOP $(pidof recovery)"
     f" && dd if={REMOTE}/base of=/dev/graphics/fb0 bs={ROW} 2>/dev/null"
     " && echo 0,0 > /sys/class/graphics/fb0/pan"
-    f" && (nohup sh {REMOTE}/loop.sh </dev/null >/dev/null 2>&1 &)"
+    f" && echo {STARTED}"
+)
+START = (
+    "kill -STOP $(pidof recovery)"
+    f" && dd if={FRAMES}/{{name}}/base of=/dev/graphics/fb0 bs={ROW} 2>/dev/null"
+    " && echo 0,0 > /sys/class/graphics/fb0/pan"
+    f" && echo '{{target}}' > {REMOTE}/target"
+    f" && (frame={{name}} nohup sh {FRAMES}/loop.sh </dev/null >/dev/null 2>&1 &)"
     f" && echo {STARTED}"
 )
 TIMEOUT = 20
 TOUCHED = "screen-touched"
 TOUCHSCREEN = "/dev/input/event5"
-STOP = (
-    f"echo stop > {REMOTE}/target; n=0;"
-    f" while [ ! -e {REMOTE}/done ] && [ $n -lt 30 ]; do sleep 0.1; n=$((n + 1)); done;"
+RELEASE = (
+    f"[ -d {REMOTE} ] || exit 0; {HALT};"
     f" dd if={REMOTE}/flood-touch of={TOUCHSCREEN} bs=4080 2>/dev/null;"
     f" dd if={REMOTE}/flood-buttons of={BUTTONS} bs=4080 2>/dev/null;"
     " kill -CONT $(pidof recovery);"
     f" twrp print ' ' >/dev/null; rm -rf {REMOTE}"
 )
-TRACK = (0x30, 0x30, 0x30)
 WATCH = (
     "for e in {buttons} {touchscreen}; do"
     " (exec </dev/null >/dev/null 2>&1; getevent -c 1 $e && touch {remote}/touched) &"
     " done; n=0; while [ ! -e {remote}/touched ] && [ $n -lt {ticks} ]; do"
     " sleep 0.1; n=$((n + 1)); done; [ -e {remote}/touched ] && echo {touched}"
 )
-WIDTH = 6
 
 
 @dataclasses.dataclass
 class Ring:
+    covered: bool = False
     done: int = 0
-    positions: int = POSITIONS
-    total: int = 0
+    first: int = 0
+    reached: int = 0
+    seconds: int = 0
+    steps: int = 0
 
 
 RING = Ring()
 
 
-def advance(*, capped: int = CAPPED, estimate: int) -> None:
-    start = position(seconds=RING.done)
-    RING.done += estimate
-    told(
-        command=f"echo {start} {position(seconds=RING.done)} {estimate * 100}"
-        f" {capped} > {REMOTE}/target"
+def advance(*, estimate: int) -> None:
+    scale = RING.seconds or 1
+    step = PROGRESS.step
+    weighed = RING.first <= step < RING.first + RING.steps
+    before = (
+        (RING.first - 1) * scale + RING.steps * RING.done
+        if weighed
+        else (step - 1) * scale
     )
+    if weighed:
+        RING.done = min(RING.seconds, RING.done + estimate)
+    after = (
+        (RING.first - 1) * scale + RING.steps * RING.done if weighed else step * scale
+    )
+    start, end = (position(units=units) for units in (before, after))
+    RING.reached = start
+    told(command=f"echo {start} {end} {estimate * 100} {CAPPED} > {REMOTE}/target")
 
 
-def countdown(*, device: Device, seconds: int) -> threading.Event:
+def countdown(*, seconds: int) -> threading.Event:
     touched = threading.Event()
-    if not start(device=device, name="starting", seconds=seconds):
+    if SESSION.screen is None or seconds <= 0:
         return touched
-    advance(capped=100, estimate=seconds)
+    told(command=f"{HALT}; rm -f {REMOTE}/touched")
+    if not drawn(
+        name="starting", target=f"0 {COUNTDOWN_POSITIONS} {seconds * 100} 100"
+    ):
+        return touched
 
     def watched() -> None:
         if told(
@@ -143,6 +189,56 @@ def countdown(*, device: Device, seconds: int) -> threading.Event:
     return touched
 
 
+def cover(*, device: Device) -> None:
+    if Feature.SCREEN not in device.features:
+        return
+    if told(command=LIVE).endswith(COVERED):
+        RING.covered = True
+        SESSION.screen = advance
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        local = pathlib.Path(folder)
+        blank = local / "blank"
+        blank.mkdir()
+        (blank / "base").write_bytes(frames(name="running")[0])
+        (blank / "flood-buttons").write_bytes(
+            flooded(events=((1, 114, 1), (0, 0, 0), (1, 114, 0), (0, 0, 0)))
+        )
+        (blank / "flood-touch").write_bytes(
+            flooded(events=((3, 0x35, 1), (0, 0, 0), (3, 0x35, 2), (0, 0, 0)))
+        )
+        told(command=f"{HALT}; rm -rf {REMOTE}")
+        if not pushed(local=blank, remote=REMOTE):
+            return
+        RING.covered = True
+        SESSION.screen = advance
+        if not told(command=BLANKED).endswith(STARTED):
+            release()
+            return
+        rest = local / "frames"
+        for name in ("running", "starting"):
+            base, deltas = frames(name=name)
+            (rest / name / "d").mkdir(parents=True)
+            (rest / name / "k").mkdir()
+            (rest / name / "base").write_bytes(base)
+            whole = bytearray(base)
+            for step, (row, data) in enumerate(deltas, start=1):
+                (rest / name / "d" / f"{step:04d}.{row}").write_bytes(data)
+                whole[row * ROW : row * ROW + len(data)] = data
+                if step % KEYFRAMES == 0:
+                    (rest / name / "k" / f"{step:04d}").write_bytes(whole)
+        (rest / "loop.sh").write_text(LOOP)
+        if not pushed(local=rest, remote=FRAMES):
+            release()
+            return
+    if not drawn(name="running", target=f"{RING.reached} {RING.reached} 0"):
+        release()
+
+
+def drawn(*, name: str, target: str) -> bool:
+    return told(command=START.format(name=name, target=target)).endswith(STARTED)
+
+
 def flooded(*, events: tuple[tuple[int, int, int], ...]) -> bytes:
     return b"".join(
         EVENT.pack(0, 0, kind, code, value)
@@ -151,113 +247,52 @@ def flooded(*, events: tuple[tuple[int, int, int], ...]) -> bytes:
     )
 
 
+def forget() -> None:
+    SESSION.screen = None
+
+
 @functools.cache
-def frames(*, name: str, positions: int) -> tuple[bytes, tuple[tuple[int, bytes], ...]]:
-    frame = bytearray(
-        zlib.decompress((DEVICES / f"rook-screen-{name}.rgba.z").read_bytes())
-    )
-    under = bytes(frame)
-    inside: dict[int, int] = {}
-    reached: dict[int, list[int]] = {}
-    middle = SIZE / 2
-    for y in range(SIZE):
-        for x in range(SIZE):
-            if abs(math.hypot(x + 0.5 - middle, y + 0.5 - middle) - RADIUS) > WIDTH:
-                continue
-            offset = (y * SIZE + x) * 4
-            for sample in range(SAMPLES * SAMPLES):
-                across = x + (sample % SAMPLES + 0.5) / SAMPLES - middle
-                down = y + (sample // SAMPLES + 0.5) / SAMPLES - middle
-                if abs(math.hypot(across, down) - RADIUS) >= WIDTH / 2:
-                    continue
-                inside[offset] = inside.get(offset, 0) + 1
-                turn = math.atan2(across, -down) % math.tau
-                reached.setdefault(int(turn / math.tau * positions) + 1, []).append(
-                    offset
-                )
-    covered = dict.fromkeys(inside, 0)
-    for offset in inside:
-        painted(covered=covered, frame=frame, inside=inside, offset=offset, under=under)
-    base = bytes(frame)
+def frames(*, name: str) -> tuple[bytes, tuple[tuple[int, bytes], ...]]:
+    data = zlib.decompress((DEVICES / f"rook-screen-{name}.z").read_bytes())
+    at = SIZE * ROW
     deltas = []
-    for step in range(1, positions + 1):
-        offsets = reached.get(step, [])
-        for offset in offsets:
-            covered[offset] += 1
-        for offset in set(offsets):
-            painted(
-                covered=covered, frame=frame, inside=inside, offset=offset, under=under
-            )
-        rows = [offset // ROW for offset in offsets] or [0]
-        first, last = min(rows), max(rows)
-        deltas.append((first, bytes(frame[first * ROW : (last + 1) * ROW])))
-    return base, tuple(deltas)
+    while at < len(data):
+        row, length = DELTA.unpack_from(data, at)
+        at += DELTA.size
+        deltas.append((row, data[at : at + length]))
+        at += length
+    return data[: SIZE * ROW], tuple(deltas)
 
 
-def painted(
-    *,
-    covered: dict[int, int],
-    frame: bytearray,
-    inside: dict[int, int],
-    offset: int,
-    under: bytes,
-) -> None:
-    whole = SAMPLES * SAMPLES
-    arc, ring = covered[offset], inside[offset]
-    for channel in range(3):
-        frame[offset + channel] = round(
-            (
-                ARC[channel] * arc
-                + TRACK[channel] * (ring - arc)
-                + under[offset + channel] * (whole - ring)
-            )
-            / whole
+def position(*, units: int) -> int:
+    if not PROGRESS.steps:
+        return RING.reached
+    return min(POSITIONS, POSITIONS * units // (PROGRESS.steps * (RING.seconds or 1)))
+
+
+def pushed(*, local: pathlib.Path, remote: str) -> bool:
+    try:
+        return (
+            run(arguments=["adb", "push", local, remote], timeout=120).returncode == 0
         )
-
-
-def position(*, seconds: int) -> int:
-    return min(RING.positions, RING.positions * seconds // RING.total)
-
-
-def start(*, device: Device, name: str = "running", seconds: int) -> bool:
-    if Feature.SCREEN not in device.features or seconds <= 0:
+    except subprocess.TimeoutExpired:
         return False
-    positions = COUNTDOWN_POSITIONS if name == "starting" else POSITIONS
-    base, deltas = frames(name=name, positions=positions)
-    with tempfile.TemporaryDirectory() as folder:
-        local = pathlib.Path(folder)
-        (local / "base").write_bytes(base)
-        (local / "flood-buttons").write_bytes(
-            flooded(events=((1, 114, 1), (0, 0, 0), (1, 114, 0), (0, 0, 0)))
-        )
-        (local / "flood-touch").write_bytes(
-            flooded(events=((3, 0x35, 1), (0, 0, 0), (3, 0x35, 2), (0, 0, 0)))
-        )
-        (local / "loop.sh").write_text(LOOP)
-        (local / "target").write_text("0 0 0\n")
-        (local / "d").mkdir()
-        for step, (row, data) in enumerate(deltas, start=1):
-            (local / "d" / f"{step:04d}.{row}").write_bytes(data)
-        told(command=f"rm -rf {REMOTE}")
-        try:
-            pushed = run(arguments=["adb", "push", local, REMOTE], timeout=120)
-        except subprocess.TimeoutExpired:
-            return False
-    if pushed.returncode != 0:
-        return False
-    RING.done, RING.positions, RING.total = 0, positions, seconds
-    SESSION.screen = advance
-    if told(command=START).endswith(STARTED):
-        return True
-    stop()
-    return False
 
 
-def stop() -> None:
+def release() -> None:
+    if not RING.covered:
+        return
+    RING.covered = False
+    SESSION.screen = None
+    told(command=RELEASE)
+
+
+def resume() -> None:
     if SESSION.screen is None:
         return
-    SESSION.screen = None
-    told(command=STOP)
+    told(command=HALT)
+    if not drawn(name="running", target=f"{RING.reached} {RING.reached} 0"):
+        release()
 
 
 def tapped() -> bool:
@@ -271,3 +306,12 @@ def told(*, command: str, timeout: float = TIMEOUT) -> str:
         return adb_shell(command=command, timeout=timeout)
     except (OSError, subprocess.TimeoutExpired):
         return ""
+
+
+def weigh(*, seconds: int, steps: int) -> None:
+    RING.done, RING.first, RING.seconds, RING.steps = (
+        0,
+        PROGRESS.step + 1,
+        seconds,
+        steps,
+    )

@@ -7,10 +7,17 @@ This project adheres to [Semantic Versioning](https://semver.org).
 ### Added
 
 - An Echo Spot (1st Generation) shows "Running firebreak" and a ring that
-  fills with the run on its screen while `backup` and the `stock` restore run
-  in TWRP. Each step fills the ring by its share of the estimated time. Before
-  the `stock` restore writes, a tap on the screen or a volume button cancels it
-  during its 10-second countdown.
+  fills with the run on its screen for as long as a run works in TWRP, in
+  place of TWRP's own screen. TWRP's screen comes back only where a run ends
+  in TWRP. Within `backup`, `restore` and the `stock` writes, each step fills
+  the ring by its share of the estimated time. Before the `stock` restore
+  writes, a tap on the screen or a volume button cancels it during its
+  10-second countdown.
+
+### Fixed
+
+- `backup` on an Echo Spot (1st Generation) estimated each partition at an
+  Echo Dot (2nd Generation)'s speed, about three times the time it takes.
 
 ## 1.10.1 - 2026-12-11
 

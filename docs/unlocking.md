@@ -936,6 +936,13 @@ unlock's, not the stock bytes.
   3,600 MiB over its eight largest partitions took 648 s, 5.6 MiB/s, and each
   ran at 4.6 to 6.9 MiB/s. None matched an OTA, so all were compressed. The
   whole backup took 11 min 05 s.
+- An Echo Spot reads about three times as fast, so its estimate uses 15
+  MiB/s. Measured on a Spot with rooted Fire OS 690918120 on macOS,
+  2026-12-12: `system`, 1,664 MiB, took 111 s, 15.0 MiB/s; `cache` 25.6
+  MiB/s, and `userdata`, 5,476 MiB on a userdata wiped that day, 19.6
+  MiB/s. At 5.5
+  MiB/s its `userdata` showed ~995 s and took 279 s. The whole backup took 7
+  min 12 s.
 
 ### Restoring a backup
 
@@ -4240,10 +4247,36 @@ setup kept unless `--factory-reset` asks for an erase.
 
 #### Its screen
 
-- While a backup or the stock restore runs in TWRP, the Spot's screen shows
-  "Running firebreak" in a ring that fills with the run.
-  `scripts/screen_frame.py` draws the text into `rook-screen-running.rgba.z`
-  and `rook-screen-starting.rgba.z`.
+- While a run works in TWRP, the Spot's screen shows "Running firebreak" in a
+  ring that fills with the run, in place of TWRP's own screen.
+  `scripts/screen_frame.py` draws each frame, its text and every position of
+  its ring, into `rook-screen-running.z` and `rook-screen-starting.z`.
+- The run covers the screen as soon as it reaches TWRP: `backup` and `restore`
+  once TWRP names the device, and every other command before each stage it
+  runs from TWRP. A cover whose loop still runs on the running frame is left
+  alone; any other cover is ended and drawn again. The loop writes its pid
+  and frame for that check. TWRP's `/tmp` goes with each restart, so a TWRP
+  that restarted gets a new cover. When the run sees the Spot anywhere but
+  TWRP, it stops writing to the ring. When the run ends, finished, failed or
+  stopped with Ctrl-C, it gives the screen back to TWRP if it covered the
+  screen at all, because a brief drop off USB also reads as no Echo. The
+  release does nothing where no cover's folder is left. So TWRP's screen
+  shows only where a run leaves the Spot in TWRP or someone starts TWRP by
+  hand. A host killed
+  outright never gives it back; a restart of TWRP or of the Spot does.
+- The cover pushes the empty ring and the input floods first, 0.9 MB, stops
+  TWRP and draws the ring, then pushes the 17 MB of positions and starts the
+  loop. Measured on the Spot, 2026-12-12: TWRP's page showed 2 to 3 s past
+  the run's first answer from TWRP when the cover pushed everything first,
+  and the empty ring drew 0.4 s after the cover started with the split.
+- TWRP's own pages still show for about 4 s at each start. Its kernel log on
+  the Spot, 2026-12-12: TWRP draws at 8.2 s of uptime and sets
+  `sys.usb.config` to `mtp,adb` at once, and its `init.recovery.usb.rc`
+  answers with `restart adbd`. adbd started again at 11.9 s, and USB was
+  configured at 12.3 s, so nothing on the host reaches the Spot in between.
+  A video of a whole backup, stock, unlock and restore the same day showed
+  TWRP's agree page for 9 to 10 s at each start, 2 to 3 s of it the cover's
+  own push.
 - firebreak writes the frame to `/dev/graphics/fb0` itself. fb0 is 480 by 480,
   RGBA, with two frames; the run writes frame 0 and pans to it. TWRP draws over
   anything written while it runs, so the run stops the recovery process with
@@ -4269,38 +4302,65 @@ setup kept unless `--factory-reset` asks for an erase.
   `getevent -c 1` waits on each device, and the run polls for the file the
   first one to finish writes. Each waits in a subshell that redirects its own
   input and output with `exec`. With the redirections on the subshell, as in
-  `(a && b) >/dev/null &`, `adb shell` waited for it to end. The flood at the
-  stop ends the one still waiting. When the host's 10 seconds end, the run
-  reads the touched file once more, so a tap in the last moment still cancels.
-  Mute is a switch that cuts the microphones
-  and sends no input event, so it cannot cancel. The countdown ring has 200
-  positions, because one write takes about 40 ms and 500 would fall behind in
-  10 seconds. Measured on the Spot, 2026-12-12: a tap and a volume button each
-  canceled, and with no input the countdown ran its whole 10 seconds.
+  `(a && b) >/dev/null &`, `adb shell` waited for it to end. A `getevent`
+  still waiting after the countdown touches a file that nothing reads, and the
+  flood when TWRP gets its screen back ends it. Each countdown first deletes
+  the touched file, which such a `getevent` can leave after a later tap. When
+  the host's 10 seconds end, the run reads the touched file once more, so a
+  tap in the last moment still cancels. Mute is a switch that cuts the
+  microphones and sends no input event, so it cannot cancel. The countdown
+  ring has 200 positions, because one write takes about 40 ms and 500 would
+  fall behind in 10 seconds. Measured on the Spot, 2026-12-12: a tap and a
+  volume button each canceled, and with no input the countdown ran its whole
+  10 seconds. After the countdown, the run's ring comes back at the step the
+  run had reached.
 - TWRP's own objects were tried first, on 2026-12-12. A progress bar added to
   its main page and driven by `twrp set` works, but every `twrp set` shows the
   action page for a frame, and the ring flickered at each update. A zip whose
   updater feeds `ui_print` and `set_progress` holds the install page without
-  flicker, but it holds OpenRecoveryScript too, and the restore's `twrp wipe`
+  flicker, but it holds OpenRecoveryScript too, and the wipe's `twrp wipe`
   waits behind it.
 - TWRP's `dd` refuses `conv=`, so every write is plain `dd` with `seek`.
 - The ring has 500 positions; at 100 and 250 the steps showed as jumps. Each
-  position's write is the rows it changes, about 7 MB for all 500, built in
-  Python when the run starts and pushed once. A shell loop on the Spot does the
-  drawing. At each step the run writes three numbers to a file: where the step
-  starts, where it ends, and its estimate. The loop moves the arc toward 90% of
-  the step over the estimate, and moves it on to the next step's start when the
-  run gets there. One write takes about 40 ms on the Spot.
-- Each step's share of the ring is its estimate's share of the stage's
-  estimates, so a 300-second `/system` takes far more of the ring than a
-  1-second partition. The ring spans one stage only: the run knows every
-  estimate of a backup or a restore when the stage starts, and of no other
-  stage.
-- To stop, the run asks the loop to end and waits up to 3 seconds for it, so
-  no ring write lands after TWRP resumes. The loop works in integers, so it
-  divides by the estimate before it scales by 90%, and a long step cannot
+  position's write is the rows it changes, about 7 MB for all 500, pushed with
+  the countdown's 200. The positions ship built, 141 KB compressed for both
+  frames: built in Python while the cover started, they took 17 s in a stock
+  run on the Spot, 2026-12-12, behind the OTA's checks on other threads, and
+  about 1 s alone. A shell loop on the Spot does the drawing. At each step the
+  run writes three numbers to a file: where the step starts, where it ends,
+  and its estimate. The loop moves the arc toward 90% of the step over the
+  estimate, and moves it on to the next step's start when the run gets there.
+  One write takes about 40 ms on the Spot.
+- A run that covers the screen part way through jumps the arc. The unlock's
+  TWRP stage on the Spot, 2026-12-12, started at step 4 of 6 and rebooted 4
+  seconds later, with the arc drawn one position at a time to about 30% of
+  the ring. So every 50th position also goes as a whole frame, and the loop
+  writes the last whole frame short of a jump of more than 50 positions,
+  then draws the rest. The same jump then reached its step at once.
+- The ring spans the run, one share for each step the run counts. The run
+  knows every estimate of only a backup, a backup's whole restore and the
+  stock restore's writes before they start, so within those steps each one's
+  share is its estimate's share of theirs: a 300-second `/system` takes far
+  more of the ring than a 1-second partition. Where a run starts its count
+  again, the loop draws the empty ring and fills it from there. Where the run
+  does not know its count, the ring holds.
+- To end the ring, the run asks the loop to end and waits up to 3 seconds for
+  it, so no ring write lands after TWRP resumes. A loop that has not ended by
+  then is killed, so a countdown or a resume never starts a second loop
+  beside it. The loop works in integers, so
+  it divides by the estimate before it scales by 90%, and a long step cannot
   overflow 32 bits.
-- The restore starts the ring after its `twrp wipe`, and stops it before the
-  reboot. Any error, and Ctrl-C, stops it too, so TWRP never stays stopped
-  after a run. The install runs `twrp install`, which needs TWRP running, so it
-  shows no ring.
+- TWRP's `wipe cache` and `format data` run in the recovery process, and a
+  stopped one never answers them. So under the cover the wipe formats with
+  the same commands TWRP ran on the Spot, read from its `recovery.log`,
+  2026-12-12: for `cache` and then `userdata`, `mke2fs -t ext4 -b 4096` over
+  the whole partition and `e2fsdroid -e -S /file_contexts -a` with the mount
+  point, then a mount with the fstab's options. Then `/data/media/0`, owned by
+  media_rw, 770, labeled with `restorecon`, and `/sdcard` bound on it. The
+  fstab keeps the encryption key in `metadata`, so TWRP keeps no footer at
+  the end of `userdata`. The block count is the sector count over 8:
+  `userdata`'s byte count, 5,742,313,984, overflows the Spot's 32-bit shell.
+  TWRP's own bookkeeping in `/cache/recovery` is left out; Fire OS makes that
+  folder itself. With TWRP stopped, both filesystems came out new, with the
+  block counts TWRP's own format gave them, in 3 s.
+- `twrp install` needs TWRP running too, and no Spot route runs it.

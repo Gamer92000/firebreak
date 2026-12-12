@@ -181,6 +181,22 @@ grep -q 'if true; then' "$f"
 grep -q '^ *unset_adb_persistent_property$' "$f" && exit 1
 sync; umount $m
 """
+    FORMATTED = """\
+umount /sdcard 2>/dev/null; umount /data 2>/dev/null; umount /cache 2>/dev/null
+grep -q -E " /(cache|data|sdcard) " /proc/mounts && exit 1
+for p in cache userdata; do
+m=/$p
+[ $p = userdata ] && m=/data
+b={by_name}/$p
+mke2fs -t ext4 -b 4096 $b $(( $(blockdev --getsz $b) / 8 )) >/dev/null 2>&1 || exit 1
+e2fsdroid -e -S /file_contexts -a $m $b >/dev/null 2>&1 || exit 1
+mount -t ext4 -o noatime,nosuid,nodev,noauto_da_alloc,discard $b $m || exit 1
+done
+mkdir -p /data/media/0 || exit 1
+chown 1023:1023 /data/media /data/media/0 || exit 1
+chmod 770 /data/media /data/media/0 || exit 1
+restorecon -R /data/media || exit 1
+mount -o bind /data/media/0 /sdcard || exit 1"""
     WIPED = """\
 d={by_name}/userdata
 n=$(( $(blockdev --getsize64 "$d") / 4096 - 512 ))
@@ -189,7 +205,7 @@ touch /data/.firebreak-wipe || exit 1
 dd if=/dev/urandom of="$d" bs=4096 seek=$n count=256 2>/tmp/firebreak-write
 grep -q "^256+0 records out" /tmp/firebreak-write || exit 1
 sync
-twrp format data
+{format}
 [ -e /data/.firebreak-wipe ] && exit 1
 grep -q " /sdcard " /proc/mounts || exit 1
 echo 3 > /proc/sys/vm/drop_caches; blockdev --flushbufs "$d"
@@ -1293,10 +1309,16 @@ def wait_staged() -> None:
 
 def wipe_userdata() -> None:
     PROGRESS.begin(estimate=10, label="wiping cache and data")
-    adb_shell(command="twrp wipe cache", timeout=120)
+    if SESSION.screen is None:
+        adb_shell(command="twrp wipe cache", timeout=120)
     said = adb_shell(
         command=Shell.WIPED.value.format(
-            by_name=BY_NAME, kept=DISCARD_KEPT, ok=WIPED_OK
+            by_name=BY_NAME,
+            format="twrp format data"
+            if SESSION.screen is None
+            else Shell.FORMATTED.value.format(by_name=BY_NAME),
+            kept=DISCARD_KEPT,
+            ok=WIPED_OK,
         ),
         timeout=300,
     )

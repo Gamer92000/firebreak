@@ -177,16 +177,13 @@ def restore(
 ) -> None:
     unmount()
     wipe_userdata()
-    try:
-        screen.start(
-            device=ARGUMENTS.target.device,
-            seconds=SYSTEM_SECONDS
-            + WRITE_SECONDS * len(WRITES)
-            + BOOT0_SECONDS * len(PAIRS),
-        )
-        written(headers=headers, part=part, preloader=preloader, work=work)
-    finally:
-        screen.stop()
+    screen.weigh(
+        seconds=SYSTEM_SECONDS
+        + WRITE_SECONDS * len(WRITES)
+        + BOOT0_SECONDS * len(PAIRS),
+        steps=1 + len(WRITES) + len(PAIRS),
+    )
+    written(headers=headers, part=part, preloader=preloader, work=work)
     if ends_in_fastboot():
         reboot_into_fastboot()
         return

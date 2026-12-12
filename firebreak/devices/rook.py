@@ -79,6 +79,7 @@ BUILDS = {
     ),
 }
 ROOK = Device(
+    backup_rate=15 << 20,
     fastboot_mode=(
         "Unplug the USB cable and the power cable. Plug the power cable back in"
         " while you hold all three buttons on top: volume up, volume down and"

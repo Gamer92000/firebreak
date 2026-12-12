@@ -10,6 +10,7 @@ import subprocess
 import zlib
 from typing import TYPE_CHECKING, BinaryIO
 
+from firebreak import screen
 from firebreak.android.ota import extract
 from firebreak.backup import CHUNK, FORMAT, MANIFEST, READ_OK, identity
 from firebreak.cache import CACHE, Download, digest, fetch
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
     from firebreak.plugin import Device
 
 AREA_KEYS = ("extents", "first", "md5", "name", "node", "sha256", "size")
+BOOT0_SECONDS = 5
 BOOTCOUNT = b"bootcount\0"
 IDME = "boot1"
 IDME_SIZE_AT = 16
@@ -142,6 +144,10 @@ def counted_on(*, area: dict, path: pathlib.Path) -> dict:
     return {**area, "md5": hashlib.md5(image, usedforsecurity=False).hexdigest()}
 
 
+def estimated(*, area: dict) -> int:
+    return max(1, area["size"] >> 24)
+
+
 def every_written(
     *, areas: list[dict], folder: pathlib.Path, force: bool, images: dict
 ) -> None:
@@ -152,7 +158,11 @@ def every_written(
     )
     unmount()
     PROGRESS.step, PROGRESS.steps = 0, len(areas) + 1
-    PROGRESS.begin(estimate=5, label="clear the preloader header (boot0)")
+    screen.weigh(
+        seconds=BOOT0_SECONDS + sum(estimated(area=area) for area in areas),
+        steps=len(areas) + 1,
+    )
+    PROGRESS.begin(estimate=BOOT0_SECONDS, label="clear the preloader header (boot0)")
     SESSION.boot0_erased = True
     clear_boot0()
     order = sorted(
@@ -342,6 +352,7 @@ def restored(
     )
     wait_for_twrp_start()
     device = known_device()
+    screen.cover(device=device)
     if manifest["device"] != device.name:
         raise FatalError(
             message=f"the backup is of a {manifest['device']}, and this is a"
@@ -448,7 +459,7 @@ def userdata_written(
 
 def written(*, area: dict, path: pathlib.Path) -> None:
     label = f"write {area['name']}"
-    estimate = max(1, area["size"] >> 24)
+    estimate = estimated(area=area)
     node = area["node"]
     if node == DISK:
         write(estimate=estimate, label=label, path=path, sector=area["first"])

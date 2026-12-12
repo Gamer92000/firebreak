@@ -7,7 +7,7 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from firebreak import recovery, stock_one_slot, updates
+from firebreak import recovery, screen, stock_one_slot, updates
 from firebreak.bootrom_step import bootrom_step
 from firebreak.cache import (
     MAGISK,
@@ -530,6 +530,8 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
     upgrading = False
     while True:
         current = state()
+        if current not in TWRPS:
+            screen.forget()
         if current in LOCKED_FASTBOOTS:
             SESSION.stock_seen = True
         stranded = current == State.STOCK_FASTBOOT and current not in table
@@ -873,6 +875,8 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
             awaiting = stage.then
             left = remaining(start=current, table=table)
             PROGRESS.steps = 0 if left is None else PROGRESS.step + left
+            if current in TWRPS:
+                screen.cover(device=target.device)
             if stage.run() is not False:
                 done.update(stage.passes)
         seen = None

@@ -27,7 +27,6 @@ if TYPE_CHECKING:
     from firebreak.cache import Download
     from firebreak.plugin import Device
 
-BACKUP_RATE = 11 << 19
 BOOT_AREAS = ("boot0", "boot1")
 CATALOGS = pathlib.Path(__file__).parent / "devices"
 CHUNK = 1 << 20
@@ -103,6 +102,7 @@ def backup(*, directory: str, force: bool) -> None:
     twrp_entry(force=force)
     wait_for_twrp_start()
     device = known_device()
+    screen.cover(device=device)
     detect_dd(asked=adb_shell)
     serial, cid = identity()
     now = datetime.datetime.now(tz=datetime.UTC).astimezone()
@@ -116,14 +116,17 @@ def backup(*, directory: str, force: bool) -> None:
     areas, gaps = areas_of(raw=read_sectors(count=TABLE_SECTORS, start=0))
     images = catalog(device=device)
     PROGRESS.step, PROGRESS.steps = 0, len(areas)
-    try:
-        screen.start(device=device, seconds=sum(estimated(area=area) for area in areas))
-        recorded = named(
-            builds=BUILDS.get(device, {}),
-            found=[stored(area=area, folder=folder, images=images) for area in areas],
-        )
-    finally:
-        screen.stop()
+    screen.weigh(
+        seconds=sum(estimated(area=area, rate=device.backup_rate) for area in areas),
+        steps=len(areas),
+    )
+    recorded = named(
+        builds=BUILDS.get(device, {}),
+        found=[
+            stored(area=area, folder=folder, images=images, rate=device.backup_rate)
+            for area in areas
+        ],
+    )
     PROGRESS.end()
     (folder / MANIFEST).write_text(
         json.dumps(
@@ -225,8 +228,8 @@ def emptied(*, folder: pathlib.Path) -> None:
         )
 
 
-def estimated(*, area: Area) -> int:
-    return max(1, area.size // BACKUP_RATE) if area.size else 0
+def estimated(*, area: Area, rate: int) -> int:
+    return max(1, area.size // rate) if area.size else 0
 
 
 def identity() -> tuple[str, str]:
@@ -333,9 +336,11 @@ def scanned(*, images: list[Image], path: pathlib.Path) -> tuple[list[Image], st
 
 
 def stored(
-    *, area: Area, folder: pathlib.Path, images: list[Image]
+    *, area: Area, folder: pathlib.Path, images: list[Image], rate: int
 ) -> tuple[dict, list[Image]]:
-    PROGRESS.begin(estimate=estimated(area=area), label=f"record {area.name}")
+    PROGRESS.begin(
+        estimate=estimated(area=area, rate=rate), label=f"record {area.name}"
+    )
     local = folder / f"{area.name}.img.part"
     size, md5, sha256, matches = checked_read(area=area, images=images, local=local)
     extents: list[dict[str, object]] = []

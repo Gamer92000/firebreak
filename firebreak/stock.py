@@ -253,7 +253,7 @@ def confirm(*, build: str, table: bool = True) -> None:
     warn(text="Root is gone afterwards; firebreak puts it back.")
     seconds = 0 if SESSION.no_wait else COUNTDOWN
     try:
-        touched = screen.countdown(device=ARGUMENTS.target.device, seconds=seconds)
+        touched = screen.countdown(seconds=seconds)
         stopped = (
             any(counted(left=left, touched=touched) for left in range(seconds, 0, -1))
             or screen.tapped()
@@ -261,7 +261,7 @@ def confirm(*, build: str, table: bool = True) -> None:
     except KeyboardInterrupt:
         stopped = True
     finally:
-        screen.stop()
+        screen.resume()
     if stopped:
         print()
         raise FatalError(message="stopped; nothing was written", prefix="")
