@@ -290,6 +290,13 @@ in place of the old one. On the Echo Dot (2nd Generation)'s Fire OS 5 that
 install needs `--factory-reset`, which erases the Echo's setup: the move that
 keeps it starts only from a Fire OS 5 that lets in the computer's key.
 
+`unlock --insecure-adb` lets in any computer instead, with no key, over USB
+and over Wi-Fi on port 5555, Fire OS 5 included. Anyone on the Echo's network
+then gets a root shell, so use it only where something else guards that port.
+A later `unlock` without it locks the Echo again, from TWRP. On the Echo Dot
+(2nd Generation)'s Fire OS 5, either change erases the Echo, and the run asks
+first.
+
 ## Documentation
 
 - [docs/troubleshooting.md][troubleshooting]: USB and cable problems, Windows

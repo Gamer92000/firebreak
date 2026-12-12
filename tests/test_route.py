@@ -26,7 +26,7 @@ class Run:
         self.prefetched: list[list[object]] = []
         self.said: dict[str, str] = {
             "getenforce": "Permissive",
-            "getprop ro.adb.secure": "1",
+            "getprop ro.adb.secure; echo prop-read": "1\nprop-read",
             "getprop ro.build.version.name": "Fire OS 5.5.5.4",
         }
         self.started = 0
@@ -362,20 +362,6 @@ def test_a_dot_away_from_twrp_ends_the_cover_only_where_it_is_seen(
     ]
     route.root()
     assert left == [False, False, True]
-
-
-def test_a_dot_rooted_before_the_lock_says_only_that_it_has_root_adb(
-    *, capsys: pytest.CaptureFixture[str], run: Run
-) -> None:
-    run.target(name="fireos6")
-    run.said["getprop ro.adb.secure"] = "0"
-    run.said["getprop ro.build.version.name"] = "Fire OS 6.5.7.4"
-    run.states = [route.State.UNLOCKED_BOOTED]
-    route.root()
-    out = said(capsys=capsys)
-    assert "rooted: Fire OS 6.5.7.4, with root adb." in out
-    assert "locked" not in out
-    assert BISCUIT.thread not in out
 
 
 def test_a_dot_that_reaches_fire_os_5_names_its_unlock_s_thread(
@@ -727,6 +713,21 @@ def test_a_rooted_dot_given_factory_reset_reinstalls_from_twrp(
     ) in out
 
 
+def test_a_rooted_dot_on_a_build_it_does_not_know_keeps_its_adb(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    run.target(name="fireos6")
+    monkeypatch.setattr(name="insecure_adb", target=route.ARGUMENTS, value=True)
+    run.said["getprop ro.build.version.name"] = "Fire OS 6575.1 (NS65751/9999)"
+    run.states = [route.State.UNLOCKED_BOOTED]
+    route.root()
+    out = said(capsys=capsys)
+    assert "does not patch the build this" in out
+    assert "with root adb, locked to this computer's adb key." in out
+    assert "Rebooting" not in out
+
+
+@pytest.mark.parametrize("insecure", [False, True])
 @pytest.mark.parametrize(
     ("device", "version"),
     [
@@ -738,15 +739,17 @@ def test_a_rooted_dot_given_factory_reset_reinstalls_from_twrp(
         (DONUT, "Fire OS 6.5.7.5 (NS6575/8349)"),
     ],
 )
-def test_a_rooted_dot_on_an_older_build_installs_the_default_from_twrp(
+def test_a_rooted_dot_on_an_older_build_installs_the_default_from_twrp(  # ruff: ignore[too-many-arguments]
     *,
     capsys: pytest.CaptureFixture[str],
     device: Device,
+    insecure: bool,
     monkeypatch: pytest.MonkeyPatch,
     run: Run,
     version: str,
 ) -> None:
     run.target(device=device, name="fireos6")
+    monkeypatch.setattr(name="insecure_adb", target=route.ARGUMENTS, value=insecure)
     build = version.rpartition("/")[2].rstrip(")")
     asked: list[dict[str, object]] = []
     monkeypatch.setattr(
@@ -789,6 +792,7 @@ def test_a_rooted_dot_on_an_older_build_installs_the_default_from_twrp(
         f"runs rooted Fire OS 6 {build}. Rebooting it into TWRP to install 8888 over"
         " it" in out
     )
+    assert "this run leaves its adb" not in out
     assert "on an unlocked bootloader" not in out
     assert out.index("] boot ") < out.index(f"rooted: {version}, with root adb")
     assert not route.PROGRESS.open
@@ -813,6 +817,158 @@ def test_a_rooted_dot_on_the_default_or_an_unknown_build_stays(
     out = said(capsys=capsys)
     assert f"rooted: {version}, with root adb" in out
     assert "over it" not in out
+
+
+@pytest.mark.parametrize(
+    ("insecure", "secure", "wanted"),
+    [
+        (False, "0", "locked to this computer's adb key"),
+        (True, "1", "open to any computer"),
+    ],
+)
+def test_a_rooted_dot_whose_adb_differs_installs_boot_root_again(  # ruff: ignore[too-many-arguments]
+    *,
+    capsys: pytest.CaptureFixture[str],
+    insecure: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    run: Run,
+    secure: str,
+    wanted: str,
+) -> None:
+    run.target(name="fireos6")
+    monkeypatch.setattr(name="insecure_adb", target=route.ARGUMENTS, value=insecure)
+    read = "getprop ro.adb.secure; echo prop-read"
+    ran: list[str] = []
+    table = {
+        route.State.UNLOCKED_BOOTED: route.Stage(
+            run=lambda: ran.append("reboot"),
+            steps=1,
+            then=route.State.UNLOCKED_TWRP,
+        ),
+        route.State.UNLOCKED_TWRP: route.Stage(
+            needs=(route.BOOT_ROOT,),
+            run=lambda: (
+                ran.append("install")
+                or run.said.update({read: f"{int(not insecure)}\nprop-read"})
+            ),
+            steps=None,
+            then=route.State.UNLOCKED_BOOTED,
+        ),
+    }
+    monkeypatch.setattr(name="stages", target=route, value=lambda: table)
+    run.said[read] = f"{secure}\nprop-read"
+    run.said["getprop ro.build.version.name"] = "Fire OS 6575.1 (NS65751/8888)"
+    run.states = [
+        route.State.UNLOCKED_BOOTED,
+        route.State.UNLOCKED_BOOTED,
+        route.State.UNLOCKED_TWRP,
+        route.State.UNLOCKED_BOOTED,
+    ]
+    route.root()
+    out = said(capsys=capsys)
+    assert ran == ["reboot", "install"]
+    assert run.prefetched[0] == [route.BOOT_ROOT]
+    assert (
+        f"this run leaves its adb {wanted}. Rebooting it into TWRP to install"
+        " boot-root again." in out
+    )
+    assert f"with root adb, {wanted}." in out
+
+
+def test_a_rooted_dot_with_adb_open_as_asked_stays(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    run.target(name="fireos6")
+    monkeypatch.setattr(name="insecure_adb", target=route.ARGUMENTS, value=True)
+    run.said["getprop ro.adb.secure; echo prop-read"] = "0\nprop-read"
+    run.said["getprop ro.build.version.name"] = "Fire OS 6575.1 (NS65751/8888)"
+    run.states = [route.State.UNLOCKED_BOOTED]
+    route.root()
+    out = said(capsys=capsys)
+    assert "with root adb, open to any computer." in out
+    assert "Rebooting" not in out
+
+
+@pytest.mark.parametrize(
+    ("device", "erases", "then", "twrp"),
+    [
+        (
+            BISCUIT,
+            True,
+            "install Fire OS 5 again",
+            route.State.AMONET_FIREOS5_BBOE_TWRP,
+        ),
+        (ROOK, False, "root it again", route.State.UNLOCKED_TWRP),
+    ],
+)
+def test_a_rooted_fire_os_5_whose_adb_differs_writes_its_boot_image_again(  # ruff: ignore[too-many-arguments]
+    *,
+    capsys: pytest.CaptureFixture[str],
+    device: Device,
+    erases: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    run: Run,
+    then: str,
+    twrp: route.State,
+) -> None:
+    run.target(device=device, name="fireos5")
+    goal = route.ARGUMENTS.target.goal
+    build = getattr(route.ARGUMENTS.target.installs, "build", "")
+    run.said["getprop ro.build.version.number; echo prop-read"] = f"{build}\nprop-read"
+    asked: list[dict[str, object]] = []
+    monkeypatch.setattr(name="confirm", target=route, value=lambda **o: asked.append(o))
+    monkeypatch.setattr(name="cover", target=route.screen, value=lambda **_: None)
+    monkeypatch.setattr(name="insecure_adb", target=route.ARGUMENTS, value=True)
+    ran: list[str] = []
+    monkeypatch.setattr(name="update_hosts_blocked", target=route, value=lambda: True)
+    table = {
+        goal: route.Stage(run=lambda: ran.append("reboot"), steps=1, then=twrp),
+        twrp: route.Stage(
+            needs=(route.TWRP,),
+            run=lambda: (
+                ran.append("install")
+                or run.said.update({
+                    "getprop ro.adb.secure; echo prop-read": "0\nprop-read"
+                })
+            ),
+            steps=1,
+            then=goal,
+        ),
+    }
+    monkeypatch.setattr(name="stages", target=route, value=lambda: table)
+    run.states = [goal, goal, twrp, goal]
+    route.root()
+    out = said(capsys=capsys)
+    assert ran == ["reboot", "install"]
+    assert run.prefetched[0] == [route.TWRP]
+    assert [str(ask["what"]) for ask in asked] == (
+        [
+            (
+                f"Leaving this rooted {device.title}'s adb open to any computer"
+                " installs Fire OS 5 again, which erases it"
+            )
+        ]
+        if erases
+        else []
+    )
+    assert f"Rebooting it into TWRP to {then}." in out
+    assert "open to any computer." in out
+
+
+def test_a_rooted_spot_on_a_newer_build_keeps_its_adb(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    run.target(device=ROOK, name="fireos5")
+    monkeypatch.setattr(name="insecure_adb", target=route.ARGUMENTS, value=True)
+    monkeypatch.setattr(name="update_hosts_blocked", target=route, value=lambda: True)
+    newer = int(route.ARGUMENTS.target.installs.build) + 1
+    run.said["getprop ro.build.version.number; echo prop-read"] = f"{newer}\nprop-read"
+    run.states = [route.ARGUMENTS.target.goal]
+    route.root()
+    out = said(capsys=capsys)
+    assert "does not patch the build this" in out
+    assert "locked to this computer's adb key." in out
+    assert "Rebooting" not in out
 
 
 def test_a_route_leaves_a_payload_archive_out_of_its_downloads(
@@ -1362,6 +1518,27 @@ def test_a_v2_0_0_dot_that_refuses_the_restart_is_told_about_its_button(
     assert "hold the + button while you plug it back in" in said(capsys=capsys)
 
 
+def test_an_adb_read_without_its_marker_leaves_the_finish_line_unsaid(
+    *, run: Run
+) -> None:
+    run.target(name="fireos6")
+    run.said["getprop ro.adb.secure; echo prop-read"] = "1"
+    assert route.locked() == ""
+
+
+def test_an_adb_read_without_its_marker_stops(*, run: Run) -> None:
+    run.target(name="fireos6")
+    run.said["getprop ro.adb.secure; echo prop-read"] = "1"
+    with pytest.raises(route.FatalError, match=r"did not say its ro\.adb\.secure"):
+        route.adb_changes()
+
+
+def test_an_empty_property_reads_as_empty(*, run: Run) -> None:
+    run.target(name="fireos6")
+    run.said["getprop ro.adb.secure; echo prop-read"] = "prop-read"
+    assert route.read_prop(name="ro.adb.secure") == ""
+
+
 def test_an_unlock_credit_wraps_its_prose_and_ends_with_a_blank_line(
     *, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -1561,6 +1738,7 @@ def test_each_target_has_its_route_s_stages(*, monkeypatch: pytest.MonkeyPatch) 
                 rooted: (route.stage_swap_twrp, 1, goal, frozenset())
                 for rooted in route.FIREOS5_ROOTED - {goal}
             }
+            | {goal: reboots[goal]}
         )
     assert set(routes) == set(TARGETS[BISCUIT])
     for name, table in routes.items():

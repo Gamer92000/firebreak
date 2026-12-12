@@ -214,6 +214,14 @@ def test_a_rook_on_an_older_build_gets_the_pinned_system(
             marks=pytest.mark.biscuit,
         ),
         pytest.param(
+            "biscuit",
+            "twrp",
+            ["unlock", "--insecure-adb", "--force"],
+            ("is rooted: Fire OS 6", "with root adb, open to any computer."),
+            id="biscuit-insecure-adb",
+            marks=pytest.mark.biscuit,
+        ),
+        pytest.param(
             "donut",
             "twrp",
             ["stock"],
@@ -239,6 +247,17 @@ def test_a_rook_on_an_older_build_gets_the_pinned_system(
             ["unlock", "--factory-reset", "--force"],
             ("wiping cache and data", "is rooted: Fire OS 5.5.6.9"),
             id="rook-factory-reset",
+            marks=pytest.mark.rook,
+        ),
+        pytest.param(
+            "rook",
+            "fastboot",
+            ["unlock", "--insecure-adb"],
+            (
+                "is rooted: Fire OS 5.5.6.9",
+                "the update hosts blocked, open to any computer.",
+            ),
+            id="rook-insecure-adb",
             marks=pytest.mark.rook,
         ),
     ],

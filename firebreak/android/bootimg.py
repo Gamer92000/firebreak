@@ -28,7 +28,31 @@ CPIO_HEADER_SIZE = 110
 MOV_W0_1 = b"\x20\x00\x80\x52"
 
 
-def boot_image(*, fireos: pathlib.Path, key: bytes, magisk: pathlib.Path) -> bytes:
+def adb_access(
+    *, files: dict[bytes, tuple[int, bytes]], key: bytes | None, properties: bytes
+) -> None:
+    mode, prop = files[b"default.prop"]
+    prop = re.sub(
+        pattern=rb"(?m)^persist\.sys\.usb\.config=.*",
+        repl=b"persist.sys.usb.config=adb",
+        string=prop,
+    )
+    prop = re.sub(pattern=rb"(?m)^ro\.adb\.secure=.*\n?", repl=b"", string=prop)
+    files[b"default.prop"] = (
+        mode,
+        prop.rstrip(b"\n")
+        + (b"\nro.adb.secure=1\n" if key else b"\nro.adb.secure=0\n")
+        + properties,
+    )
+    if key:
+        files[b"adb_keys"] = (0o100644, key)
+    else:
+        files.pop(b"adb_keys", None)
+
+
+def boot_image(
+    *, fireos: pathlib.Path, key: bytes | None, magisk: pathlib.Path
+) -> bytes:
     with zipfile.ZipFile(file=magisk) as archive:
         magiskinit = archive.read(name="arm/magiskinit")
     header, kernel, files = boot_parts(fireos=fireos)
@@ -46,7 +70,11 @@ def boot_image(*, fireos: pathlib.Path, key: bytes, magisk: pathlib.Path) -> byt
         pattern=rb"(?m)^ro\.debuggable=0$", repl=b"ro.debuggable=1", string=prop
     )
     files[b"default.prop"] = (mode, prop)
-    locked_adb(files=files, key=key, properties=b"")
+    adb_access(
+        files=files,
+        key=key,
+        properties=b"" if key else b"service.adb.tcp.port=%d\n" % ADB_PORT,
+    )
     unverified(files=files)
     files[b".backup"] = (0o40000, b"")
     files[b".backup/.magisk"] = (
@@ -137,23 +165,6 @@ def cpio_files(*, data: bytes) -> dict[bytes, tuple[int, bytes]]:
     raise FatalError(message="the boot image's ramdisk ends without a cpio trailer")
 
 
-def locked_adb(
-    *, files: dict[bytes, tuple[int, bytes]], key: bytes, properties: bytes
-) -> None:
-    mode, prop = files[b"default.prop"]
-    prop = re.sub(
-        pattern=rb"(?m)^persist\.sys\.usb\.config=.*",
-        repl=b"persist.sys.usb.config=adb",
-        string=prop,
-    )
-    prop = re.sub(pattern=rb"(?m)^ro\.adb\.secure=.*\n?", repl=b"", string=prop)
-    files[b"default.prop"] = (
-        mode,
-        prop.rstrip(b"\n") + b"\nro.adb.secure=1\n" + properties,
-    )
-    files[b"adb_keys"] = (0o100644, key)
-
-
 def magisk_binary(*, magiskinit: bytes) -> bytes:
     offset = magiskinit.find(b"\xfd7zXZ\0")
     while offset != -1:
@@ -222,11 +233,11 @@ def magisk_kernel(*, kernel: bytes) -> bytes:
     return kernel[:4] + struct.pack("<I", len(body)) + kernel[8:512] + body
 
 
-def root_adb_boot(*, fireos: pathlib.Path, key: bytes) -> bytes:
+def root_adb_boot(*, fireos: pathlib.Path, key: bytes | None) -> bytes:
     header, kernel, files = boot_parts(fireos=fireos)
     mode, adbd = files[b"sbin/adbd"]
     files[b"sbin/adbd"] = (mode, root_adbd(adbd=adbd))
-    locked_adb(files=files, key=key, properties=b"service.adb.tcp.port=%d\n" % ADB_PORT)
+    adb_access(files=files, key=key, properties=b"service.adb.tcp.port=%d\n" % ADB_PORT)
     unverified(files=files)
     return boot_pack(
         header=header,

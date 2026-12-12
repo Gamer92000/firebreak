@@ -70,6 +70,7 @@ from firebreak.ui import (
     again,
     amonet_has_no_fastboot,
     clock,
+    confirm,
     filled,
     invocation,
     passed,
@@ -117,6 +118,7 @@ KAMAKIRI_REBOOTS = frozenset({State.UNLOCKED_BOOTED, State.BOOTED})
 KAMAKIRI_TIMED = frozenset({State.BOOTROM, State.UNLOCKED_FASTBOOT})
 LOCKED_FASTBOOTS = frozenset({State.STOCK_FASTBOOT, State.STOCK_FIREOS5_FASTBOOT})
 POWER_CYCLE = 60
+PROP_READ = "prop-read"
 RESTARTS = 5
 STOCK_QUIET = 5 * MINUTE
 TWRPS = frozenset({
@@ -143,6 +145,30 @@ class Stage:
     then: State | None
     needs: tuple[Need, ...] = ()
     passes: frozenset[State] = frozenset()
+
+
+def adb_change(*, then: str) -> str:
+    return (
+        f"This {title()} is rooted, and this run leaves its adb {adb_wanted()}."
+        f" Rebooting it into TWRP to {then}."
+    )
+
+
+def adb_changes() -> bool:
+    return (read_prop(name="ro.adb.secure") == "1") == ARGUMENTS.insecure_adb
+
+
+def adb_kept() -> str:
+    return (
+        f"firebreak does not patch the build this {title()} runs, so it leaves its"
+        " adb as it is."
+    )
+
+
+def adb_wanted() -> str:
+    if ARGUMENTS.insecure_adb:
+        return "open to any computer"
+    return "locked to this computer's adb key"
 
 
 def bootrom_chain() -> Chain:
@@ -251,6 +277,7 @@ def fireos5_stages() -> dict[State, Stage]:
             steps=4,
             then=State.AMONET_FIREOS5_BBOE_BOOTED,
         ),
+        goal: reboot_stages()[goal],
         State.UNLOCKED_BOOTED: reboot_stages()[State.UNLOCKED_BOOTED],
         State.UNLOCKED_FASTBOOT: Stage(
             needs=(
@@ -365,9 +392,19 @@ def keeps_restarting() -> str:
 
 
 def locked() -> str:
-    if adb_shell(command="getprop ro.adb.secure") == "1":
+    secure = marked_prop(name="ro.adb.secure")
+    if secure is None:
+        return ""
+    if secure == "1":
         return ", locked to this computer's adb key"
-    return ""
+    return ", open to any computer"
+
+
+def marked_prop(*, name: str) -> str | None:
+    said = adb_shell(command=f"getprop {name}; echo {PROP_READ}").split(sep="\n")
+    if said[-1:] != [PROP_READ]:
+        return None
+    return "\n".join(said[:-1]).strip()
 
 
 def needed(*, start: State, table: dict[State, Stage]) -> list[Need]:
@@ -452,6 +489,16 @@ def prefetch(*, needs: Iterable[Need]) -> None:
             unpack(download=need)
         else:
             fetch(download=need)
+
+
+def read_prop(*, name: str) -> str:
+    value = marked_prop(name=name)
+    if value is None:
+        raise FatalError(
+            message=f"the {title()} did not say its {name}; nothing was written. "
+            + again()
+        )
+    return value
 
 
 def reboot_stages() -> dict[State, Stage]:
@@ -699,6 +746,15 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
                 upgrading = True
                 seen = None
                 continue
+            if not installed and adb_changes():
+                if build not in BUILDS[target.device]:
+                    say(text=adb_kept())
+                else:
+                    say(text=adb_change(then="install boot-root again"))
+                    prefetch(needs=needed(start=State.UNLOCKED_TWRP, table=table))
+                    upgrading = True
+                    seen = None
+                    continue
             PROGRESS.end()
             warn(text=f"The {title()} is rooted: {version}, with root adb{locked()}.")
             if done:
@@ -766,6 +822,34 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
             cache_note()
             return
         if current == target.goal and not resetting:
+            if not installed and adb_changes():
+                build = (
+                    read_prop(name="ro.build.version.number")
+                    if isinstance(target.installs, FireOs5)
+                    else ""
+                )
+                if build.isdigit() and int(build) > int(target.installs.build):
+                    say(text=adb_kept())
+                else:
+                    magisk = isinstance(target.installs, FireOs5Magisk)
+                    if magisk:
+                        confirm(
+                            force=SESSION.no_wait,
+                            what=f"Leaving this rooted {title()}'s adb"
+                            f" {adb_wanted()} installs Fire OS 5 again, which"
+                            " erases it",
+                        )
+                    say(
+                        text=adb_change(
+                            then="install Fire OS 5 again"
+                            if magisk
+                            else "root it again"
+                        )
+                    )
+                    prefetch(needs=needed(start=table[current].then, table=table))
+                    upgrading = True
+                    seen = None
+                    continue
             hides = target.device.hides_updater or not update_hosts_blocked()
             set_updater_hidden(hidden=hides)
             version = adb_shell(command="getprop ro.build.version.name")
@@ -864,7 +948,7 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
             continue
         if not done:
             check_target(target=target)
-            if target.unlock is not None:
+            if target.unlock is not None and not ARGUMENTS.insecure_adb:
                 adb_key()
         prefetch(needs=stage_needs(current=current, table=table))
         if not done:

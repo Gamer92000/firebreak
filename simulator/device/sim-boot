@@ -647,7 +647,6 @@ def ramdisk_facts(*, path: pathlib.Path) -> dict:
     files = ramdisk_files(path=path) or {}
     fstabs = [body for name, body in files.items() if name.startswith("fstab.")]
     return {
-        "adb_keys": "adb_keys" in files,
         "adbd_root": ROOT_ADBD in files.get("sbin/adbd", b""),
         "default": files.get("default.prop", b"").decode(errors="replace"),
         "verify": any(b"verify" in body for body in fstabs),

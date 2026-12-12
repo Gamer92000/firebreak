@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 def ran(*, device: Device, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(name="build", target=main.ARGUMENTS, value="")
     monkeypatch.setattr(name="factory_reset", target=main.ARGUMENTS, value=False)
+    monkeypatch.setattr(name="insecure_adb", target=main.ARGUMENTS, value=False)
     monkeypatch.setattr(name="target", target=main.ARGUMENTS, value="")
     monkeypatch.setattr(name="which", target=main.shutil, value=lambda **_: "adb")
     for name in ("check_adb", "check_python", "check_user", "make_cache"):
@@ -178,6 +179,8 @@ def test_a_fifth_codename_digit_names_a_patch_not_another_dot(
         (["bootrom", "--device", "biscuit"], "bootrom takes no --device"),
         (["--device", "biscuit", "bootrom"], "bootrom takes no --device"),
         (["stock", "--device", "biscuit"], "stock takes no --device"),
+        (["--insecure-adb", "stock"], "stock takes no --insecure-adb"),
+        (["twrp", "--insecure-adb"], "unrecognized arguments: --insecure-adb"),
     ],
 )
 def test_a_flag_is_refused_on_a_command_that_does_not_take_it(
@@ -346,6 +349,20 @@ def test_an_option_before_a_command_that_does_not_take_it_is_refused(
     with pytest.raises(SystemExit):
         main.parsed()
     assert "report takes no --force" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["unlock", "fireos6", "--insecure-adb"], ["--insecure-adb", "unlock"]],
+)
+def test_insecure_adb_reaches_an_unlock(
+    *, arguments: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran(device=BISCUIT, monkeypatch=monkeypatch)
+    monkeypatch.setattr(name="argv", target=sys, value=["firebreak", *arguments])
+    with pytest.raises(SystemExit):
+        main.cli()
+    assert main.ARGUMENTS.insecure_adb is True
 
 
 def test_no_newer_release_says_nothing(

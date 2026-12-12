@@ -6,6 +6,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- `unlock --insecure-adb` leaves root adb open to any computer, with no key,
+  over USB and over Wi-Fi on port 5555. That includes Fire OS 5, which had no
+  Wi-Fi adb. Without it, adb takes only the key of the computer that ran the
+  unlock, as before. Requested by
+  [Julian Imhof](https://github.com/Gamer92000)
+  ([#282](https://github.com/bboe/firebreak/pull/282)).
+
 - An Echo Spot (1st Generation) shows "Running firebreak" and a ring that
   fills with the run on its screen for as long as a run works in TWRP, in
   place of TWRP's own screen. TWRP's screen comes back only where a run ends
@@ -21,6 +28,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
 - The wipe on an Echo Spot (1st Generation) checked its discard a quarter of
   the way into `userdata` rather than at its end. The Spot's shell is 32-bit,
   and the partition's byte count wrapped.
+
+### Changed
+
+- `unlock` on a rooted Echo whose adb is not set as the run asks reboots it
+  into TWRP and sets it. So `unlock` now locks an Echo rooted before 1.2.0, or
+  one unlocked with `--insecure-adb`. On the Echo Dot (2nd Generation)'s Fire
+  OS 5 that reinstall erases the Echo, so the run asks first.
 
 ## 1.10.1 - 2026-12-11
 

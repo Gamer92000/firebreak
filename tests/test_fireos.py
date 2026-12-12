@@ -111,7 +111,7 @@ def fireos6(
     adb.answers["Installing zip file"] = [ended(rc=0)]
     adb.answers["neutering ota updates"] = ["1\nzip-ok"]
     adb.answers["updates-ok"] = [
-        "fos6-a\noff-a\nlocked-a\nfos6-b\noff-b\nlocked-b\nupdates-ok"
+        "fos6-a\noff-a\nadb-a\nfos6-b\noff-b\nadb-b\nupdates-ok"
     ]
     adb.answers["wiped-ok"] = ["wiped-ok"]
     return waited
@@ -796,6 +796,22 @@ def test_fire_os_5_refuses_a_slot_it_does_not_know(
     assert fireos5 == []
 
 
+@pytest.mark.parametrize(("insecure", "key"), [(False, ADB_KEY), (True, None)])
+@pytest.mark.usefixtures("fireos5")
+def test_fire_os_5_s_boot_image_takes_the_key_unless_adb_is_insecure(
+    *, insecure: bool, key: bytes | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys: list[object] = []
+    monkeypatch.setattr(name="insecure_adb", target=fireos.ARGUMENTS, value=insecure)
+    monkeypatch.setattr(
+        name="boot_image",
+        target=fireos,
+        value=lambda **o: keys.append(o["key"]) or b"B" * 5000,
+    )
+    fireos.stage_install_fireos()
+    assert keys == [key]
+
+
 @pytest.mark.parametrize(
     ("fail", "said"),
     [("data.sh", "userdata did not format"), ("system.sh", "patching /system failed")],
@@ -1357,10 +1373,32 @@ def test_fire_os_6_locks_adb_to_this_computer_s_key(
     fireos.stage_install_fireos6()
     [command] = adb.commands(holding="updates-ok")
     assert "sed -i 's|^ro.adb.secure=.*|ro.adb.secure=1|' $p" in command
-    assert "cat /tmp/adbkey.pub > $m/adb_keys" in command
-    assert "cmp -s /tmp/adbkey.pub $m/adb_keys && echo locked-$s" in command
+    assert "if [ 1 = 1 ]; then\n      cat /tmp/adbkey.pub > $m/adb_keys" in command
+    assert (
+        "if [ 1 = 1 ]; then cmp -s /tmp/adbkey.pub $m/adb_keys;"
+        " else [ ! -e $m/adb_keys ]; fi" in command
+    )
+    assert "grep -qx 'ro.adb.secure=1' $p && echo adb-$s" in command
     assert "rm -f /tmp/adbkey.pub" in command
     assert keys == [ADB_KEY]
+
+
+@pytest.mark.usefixtures("fireos6")
+def test_fire_os_6_opens_adb_to_any_computer_with_insecure_adb(
+    *,
+    adb: FakeAdb,
+    monkeypatch: pytest.MonkeyPatch,
+    pushed: list[tuple[pathlib.Path, str]],
+    tmp_path: pathlib.Path,
+) -> None:
+    monkeypatch.setattr(name="insecure_adb", target=fireos.ARGUMENTS, value=True)
+    monkeypatch.setattr(name="HOST_KEY", target=fireos, value=tmp_path / "none")
+    fireos.stage_install_fireos6()
+    [command] = adb.commands(holding="updates-ok")
+    assert "sed -i 's|^ro.adb.secure=.*|ro.adb.secure=0|' $p" in command
+    assert "rm -f $m/adb_keys\n    if [ 0 = 1 ]; then" in command
+    assert "grep -qx 'ro.adb.secure=0' $p && echo adb-$s" in command
+    assert str(fireos.ADB_KEY) not in [remote for _, remote in pushed]
 
 
 @pytest.mark.usefixtures("fireos6")
@@ -1527,18 +1565,27 @@ def test_fire_os_6_stops_when_a_donut_never_reaches_fastboot(
 @pytest.mark.parametrize(
     ("said", "slots"),
     [
-        ("fos6-a\noff-a\nfos6-b\noff-b\nlocked-b\nupdates-ok", "slot a"),
+        ("fos6-a\noff-a\nfos6-b\noff-b\nadb-b\nupdates-ok", "slot a"),
         ("fos6-a\noff-a\nfos6-b\noff-b\nupdates-ok", "slot a and b"),
     ],
 )
+@pytest.mark.parametrize(
+    ("insecure", "wanted"),
+    [(False, "locked to this computer's key"), (True, "opened to any computer")],
+)
 @pytest.mark.usefixtures("fireos6")
-def test_fire_os_6_stops_when_adb_stays_open_in_a_slot(
-    *, adb: FakeAdb, said: str, slots: str
+def test_fire_os_6_stops_when_adb_is_not_set_in_a_slot(  # ruff: ignore[too-many-arguments]
+    *,
+    adb: FakeAdb,
+    insecure: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    said: str,
+    slots: str,
+    wanted: str,
 ) -> None:
+    monkeypatch.setattr(name="insecure_adb", target=fireos.ARGUMENTS, value=insecure)
     adb.answers["updates-ok"] = [said]
-    with pytest.raises(
-        FatalError, match=f"not locked to this computer's key in Fire OS 6's {slots}\\."
-    ):
+    with pytest.raises(FatalError, match=f"not {wanted} in Fire OS 6's {slots}\\."):
         fireos.stage_install_fireos6()
     assert ["adb", "reboot"] not in adb.asked
 
@@ -1828,6 +1875,22 @@ def test_root_adb_refuses_a_newer_build(*, adb: FakeAdb) -> None:
     with pytest.raises(FatalError, match="newer than 690918120"):
         fireos.stage_install_root_adb()
     assert adb.commands(holding="dd if=") == []
+
+
+@pytest.mark.parametrize(("insecure", "key"), [(False, ADB_KEY), (True, None)])
+@pytest.mark.usefixtures("root_adb")
+def test_root_adb_s_boot_image_takes_the_key_unless_adb_is_insecure(
+    *, insecure: bool, key: bytes | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    keys: list[object] = []
+    monkeypatch.setattr(name="insecure_adb", target=fireos.ARGUMENTS, value=insecure)
+    monkeypatch.setattr(
+        name="root_adb_boot",
+        target=fireos,
+        value=lambda **o: keys.append(o["key"]) or b"R" * 5000,
+    )
+    fireos.stage_install_root_adb()
+    assert keys == [key]
 
 
 @pytest.mark.usefixtures("root_adb")

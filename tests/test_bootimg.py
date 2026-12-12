@@ -134,6 +134,21 @@ def test_boot_image_needs_room_on_the_command_line(
     assert header[64:576].endswith(b" androidboot.selinux=permissive\0")
 
 
+def test_boot_image_with_adb_open_to_any_computer(*, tmp_path: pathlib.Path) -> None:
+    fireos = tmp_path / "fireos.zip"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(data=stock_boot(), zinfo_or_arcname="boot.img")
+    image = bootimg.boot_image(
+        fireos=fireos, key=None, magisk=magisk_zip(path=tmp_path / "m.zip")
+    )
+    files = bootimg.cpio_files(data=gzip.decompress(data=unpack(image=image)[2]))
+    assert files[b"default.prop"][1] == (
+        b"ro.secure=0\nro.debuggable=1\npersist.sys.usb.config=adb\n"
+        b"ro.adb.secure=0\nservice.adb.tcp.port=5555\n"
+    )
+    assert b"adb_keys" not in files
+
+
 def test_boot_pack() -> None:
     header = bytearray(PAGE)
     image = bootimg.boot_pack(header=header, kernel=b"k" * 3000, ramdisk=b"r" * 10)
@@ -255,6 +270,29 @@ def test_root_adb_boot(*, tmp_path: pathlib.Path) -> None:
     assert files[b"adb_keys"] == (0o100644, b"QAAAAkey me@host\n")
     assert files[b"fstab.mt8163"][1] == b"/dev/system /system ext4 ro wait\n"
     assert files[b"init"] == RAMDISK[b"init"]
+
+
+def test_root_adb_boot_with_adb_open_to_any_computer(*, tmp_path: pathlib.Path) -> None:
+    fireos = tmp_path / "fireos.zip"
+    adbd = b"head" + ROOT_CHECK + b"tail"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(
+            data=stock_boot(
+                files={
+                    **RAMDISK,
+                    b"adb_keys": (0o100644, b"QAAAAold\n"),
+                    b"sbin/adbd": (0o100750, adbd),
+                }
+            ),
+            zinfo_or_arcname="boot.img",
+        )
+    image = bootimg.root_adb_boot(fireos=fireos, key=None)
+    files = bootimg.cpio_files(data=gzip.decompress(data=unpack(image=image)[2]))
+    assert files[b"default.prop"][1] == (
+        b"ro.secure=1\nro.debuggable=0\npersist.sys.usb.config=adb\n"
+        b"ro.adb.secure=0\nservice.adb.tcp.port=5555\n"
+    )
+    assert b"adb_keys" not in files
 
 
 @pytest.mark.parametrize(

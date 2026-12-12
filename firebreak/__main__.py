@@ -179,7 +179,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-wait",
         "--verbose",
     ]
-    rooting = ["--factory-reset", "--force", "--no-update-check", "--verbose"]
+    rooting = [
+        "--factory-reset",
+        "--force",
+        "--insecure-adb",
+        "--no-update-check",
+        "--verbose",
+    ]
     every = sorted({"--credits", "--device", *navigating, *restoring, *rooting})
     uses = {
         BACKUP: navigating,
@@ -244,6 +250,7 @@ other commands:
                     "--end-in-fireos",
                     "--factory-reset",
                     "--force",
+                    "--insecure-adb",
                     "--no-wait",
                 }
                 else parents
@@ -416,6 +423,7 @@ def cli() -> None:
         device=chosen_device(name=name), name=name, reader=bootrom_device
     )
     ARGUMENTS.factory_reset = options.factory_reset
+    ARGUMENTS.insecure_adb = options.insecure_adb
     if ARGUMENTS.factory_reset and not (
         isinstance(ARGUMENTS.target.installs, FireOs6 | FireOs5)
         and ARGUMENTS.target.unlock
@@ -493,6 +501,14 @@ def option_parents(*, hidden: bool = False) -> dict[str, argparse.ArgumentParser
                 "erase userdata before the target's install, and on Fire OS 6"
                 " install the target's build in both slots, where the target"
                 " otherwise keeps the Echo's Wi-Fi and Alexa setup"
+            ),
+        ),
+        (
+            "--insecure-adb",
+            (
+                "let any computer use the rooted Echo's root adb, over USB and"
+                " Wi-Fi port 5555, with no key; anyone on its network gets a"
+                " root shell. Without it, adb takes only this computer's key"
             ),
         ),
         ("--no-update-check", "do not ask PyPI whether a newer firebreak exists"),
@@ -573,6 +589,7 @@ def parsed() -> argparse.Namespace:
         ("end_in_fireos", False),
         ("factory_reset", False),
         ("force", False),
+        ("insecure_adb", False),
         ("no_update_check", False),
         ("no_wait", False),
         ("only_userdata", False),
@@ -595,13 +612,14 @@ def parsed() -> argparse.Namespace:
         SURVEY: set(),
         TWRP: {"force"},
         WRITE_TEST: set(),
-    }.get(options.command, {"factory_reset", "force"})
+    }.get(options.command, {"factory_reset", "force", "insecure_adb"})
     for option in sorted(
         {
             "device",
             "end_in_fireos",
             "factory_reset",
             "force",
+            "insecure_adb",
             "no_wait",
         }
         - takes

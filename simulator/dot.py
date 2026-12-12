@@ -823,7 +823,7 @@ def decide_one_slot(*, facts: dict, into: str, lk: str | None, state: dict) -> d
     if not version.startswith("Fire OS 5"):
         return {**none, "why": "system holds no OS this simulator knows"}
     ramdisk = facts.get("ramdisk") or {}
-    if not (ramdisk.get("adbd_root") and ramdisk.get("adb_keys")):
+    if not ramdisk.get("adbd_root"):
         return {**none, "why": "stock Fire OS 5 booted with adb off"}
     if "if true; then" not in system.get("flags", ""):
         return {**none, "why": "init.fosflags.sh turned adb off"}

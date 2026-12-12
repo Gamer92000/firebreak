@@ -228,13 +228,16 @@ for s in a b; do
   if [ -f $p ] && [ -f $h ]; then
     echo fos6-$s
     if grep -q '^ro.adb.secure=' $p; then
-      sed -i 's|^ro.adb.secure=.*|ro.adb.secure=1|' $p
+      sed -i 's|^ro.adb.secure=.*|ro.adb.secure={secure}|' $p
     else
-      echo ro.adb.secure=1 >> $p
+      echo ro.adb.secure={secure} >> $p
     fi
-    cat {key} > $m/adb_keys
-    chmod 0644 $m/adb_keys
-    chcon u:object_r:adb_keys_file:s0 $m/adb_keys 2>/dev/null
+    rm -f $m/adb_keys
+    if [ {secure} = 1 ]; then
+      cat {key} > $m/adb_keys
+      chmod 0644 $m/adb_keys
+      chcon u:object_r:adb_keys_file:s0 $m/adb_keys 2>/dev/null
+    fi
     if [ -n "$r" ]; then
       grep -h -A 1 '^service otad ' $r | grep -q '^ *disabled$' || \
 sed -i 's|^service otad .*|&\\n    disabled|' $r
@@ -253,7 +256,8 @@ sed -i 's|^service update_engine .*|&\\n    disabled|' $u
     [ -n "$u" ] && ! sed -n '/^service update_engine /,/^[^ ]/p' $u | \
 grep -q '^ *disabled$' && k=
     [ -n "$k" ] && echo off-$s
-    grep -qx 'ro.adb.secure=1' $p && cmp -s {key} $m/adb_keys && echo locked-$s
+    if [ {secure} = 1 ]; then cmp -s {key} $m/adb_keys; else [ ! -e $m/adb_keys ]; fi \
+&& grep -qx 'ro.adb.secure={secure}' $p && echo adb-$s
   fi
   umount $m
 done
@@ -729,6 +733,10 @@ def left_recovery(*, doing: str, since: float) -> None:
         )
 
 
+def lock_key() -> bytes | None:
+    return None if ARGUMENTS.insecure_adb else adb_key()
+
+
 def move_setup(*, moved: bool, zip_path: pathlib.Path) -> None:
     PROGRESS.steps = PROGRESS.step + MIGRATE_STEPS - 2 - moved + install_steps() - 1
     since = time.monotonic()
@@ -815,13 +823,19 @@ def root_slot(*, build: str, wiped: bool, zip_path: pathlib.Path) -> None:
             message=f"boot-root.zip ended without patching slot {slot}, which holds"
             f" Fire OS 6 {build}. " + again()
         )
-    with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
-        key = pathlib.Path(temporary) / ADB_KEY.name
-        key.write_bytes(data=adb_key())
-        push_checked(local=key, remote=ADB_KEY)
+    key = lock_key()
+    if key:
+        with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
+            local = pathlib.Path(temporary) / ADB_KEY.name
+            local.write_bytes(data=key)
+            push_checked(local=local, remote=ADB_KEY)
     off = adb_shell(
         command=Shell.UPDATES.value.format(
-            by_name=BY_NAME, hosts=" ".join(UPDATE_HOSTS), key=ADB_KEY, ok=UPDATES_OK
+            by_name=BY_NAME,
+            hosts=" ".join(UPDATE_HOSTS),
+            key=ADB_KEY,
+            ok=UPDATES_OK,
+            secure=int(bool(key)),
         ),
         timeout=60,
     ).split(sep="\n")
@@ -832,11 +846,12 @@ def root_slot(*, build: str, wiped: bool, zip_path: pathlib.Path) -> None:
             message="Amazon's updates were not blocked in Fire OS 6's"
             f" slot {' and '.join(missed or [slot])}. " + again()
         )
-    open_slots = sorted(name for name in found | {slot} if f"locked-{name}" not in off)
-    if open_slots:
+    unset = sorted(name for name in found | {slot} if f"adb-{name}" not in off)
+    if unset:
+        wanted = "locked to this computer's key" if key else "opened to any computer"
         raise FatalError(
-            message="adb was not locked to this computer's key in Fire OS 6's"
-            f" slot {' and '.join(open_slots)}. " + again()
+            message=f"adb was not {wanted} in Fire OS 6's"
+            f" slot {' and '.join(unset)}. " + again()
         )
     PROGRESS.begin(estimate=60, label=f"waiting for rooted Fire OS 6 {build}")
     reboot_rooted()
@@ -1013,7 +1028,7 @@ def stage_install_fireos(*, reboot: bool = True, slot: str = "") -> None:
             raise FatalError(message="patching /system failed")
 
         PROGRESS.begin(estimate=10, label="writing the boot image and Magisk")
-        data = boot_image(fireos=fireos, key=adb_key(), magisk=magisk)
+        data = boot_image(fireos=fireos, key=lock_key(), magisk=magisk)
         wrong = write_boot(data=data, target=boot)
         if wrong:
             raise FatalError(
@@ -1078,7 +1093,7 @@ def stage_install_root_adb() -> None:
         if not adb_script(body=body, name="system.sh", work=work):
             raise FatalError(message="patching /system failed")
     PROGRESS.begin(estimate=10, label="writing the root adb boot image")
-    wrong = write_boot(data=root_adb_boot(fireos=fireos, key=adb_key()), target=boot)
+    wrong = write_boot(data=root_adb_boot(fireos=fireos, key=lock_key()), target=boot)
     if wrong:
         raise FatalError(
             message=f"the root adb boot image did not verify on the {title()}" + wrong

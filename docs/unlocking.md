@@ -1960,10 +1960,10 @@ unlock's, not the stock bytes.
   `service.adb.tcp.port 5555`, and `boot-root.zip` starts adbd with
   `ro.adb.secure=0`. Measured on a donut on 8349, 2026-11-09: any computer
   on its network got a root shell.
-- So the run locks adb to this computer's key, with no opt-out. Each Fire OS
-  6 slot gets `ro.adb.secure=1` in `/default.prop` and the key as
-  `/adb_keys`, in the TWRP pass that blocks updates, and must read back
-  `locked-` before the reboot. On 7.1.2, `/` is the slot's `system`, adbd
+- So the run locks adb to this computer's key unless `--insecure-adb` asks
+  otherwise. Each Fire OS 6 slot gets `ro.adb.secure=1` in `/default.prop`
+  and the key as `/adb_keys`, in the TWRP pass that blocks updates, and must
+  read back `adb-` before the reboot. On 7.1.2, `/` is the slot's `system`, adbd
   reads `/adb_keys`, and `init.aosp.rc` restorecons it. Outside `/data`, the
   key survives `--factory-reset`.
 - The key is the public half of `~/.android/adbkey`, the private key the adb
@@ -1989,6 +1989,34 @@ unlock's, not the stock bytes.
   after the reboot.
 - TWRP's adbd is not locked, so another computer gets in through the gesture
   and TWRP, and its install replaces the key.
+- `--insecure-adb` leaves adb open, for a setup that guards port 5555 itself,
+  such as a firewall that opens it only on request. Each slot gets
+  `ro.adb.secure=0` and no `/adb_keys`, and must read back `adb-` the same
+  way. Any computer on USB, or on the Echo's network, then gets a root shell,
+  as on 2026-11-09. Measured on a radar and a biscuit on 8888, 2026-12-12,
+  each from Linux, and on a donut on 8888 from macOS: after the run,
+  `ro.adb.secure` read 0, `/adb_keys` was gone, and an adb server with a new
+  key got a uid 0 shell over USB and over Wi-Fi on 5555 with no prompt.
+  Before it, that key got `unauthorized` on 5555.
+- A run that finds the Echo rooted, with `ro.adb.secure` not what it asks for,
+  reboots into TWRP and runs the pass again, as it does for an older build.
+  1 reads as locked and anything else as open. So `unlock` locks an Echo that
+  `--insecure-adb` opened, or that was rooted before 1.2.0, and
+  `unlock --insecure-adb` opens a locked one. On the same build the pass
+  writes no Fire OS, so userdata stays. An older build is upgraded first, and
+  the upgrade's pass sets adb too. A build firebreak does not know is left as
+  it is, since TWRP refuses to patch it. The read of `ro.adb.secure` ends with
+  `prop-read`, and a read without it stops the run, so a cut read cannot
+  reinstall an Echo. The finish line reads it the same way, and leaves the
+  adb note off when the marker is missing, since the run has already
+  written. Measured on a radar and a biscuit on 8888, 2026-12-12, each from
+  Linux, and on a donut on 8888 from macOS, both ways and each in 4 steps (5
+  on the donut) and 58 s to 1 min 09 s:
+  `unlock --insecure-adb` opened the locked Echo, and `unlock` then locked it
+  again. After the second, the new key got
+  `unauthorized` over USB and Wi-Fi, the computer's key got a shell, and
+  `/adb_keys` held the computer's key. The cases that keep adb are not yet
+  run on hardware.
 - Measured on a donut, 2026-11-11, on 8349 and on 1895: `ro.adb.secure` 1,
   `/adb_keys` equal to the Mac's key and labeled `adb_keys_file`. The Mac
   got a root shell over USB and Wi-Fi; a second adb server with a new key
@@ -3093,6 +3121,23 @@ either amonet v1.1.0 TWRP, and amonet v1.1.0's from v2.0.0's TWRP.
   waits a minute for root and then stops, as it does on Fire OS 6.
 - Rooted Fire OS 5 listens on no Wi-Fi port: nothing answered on 5555 on the
   white biscuit, 2026-11-11. So it has no network adb to lock.
+- `--insecure-adb` gives `default.prop` `ro.adb.secure=0` and
+  `service.adb.tcp.port=5555` in place of the lock, and leaves out
+  `/adb_keys`, so Fire OS 5 answers on Wi-Fi as Fire OS 6 does. Its adbd
+  starts its network listener on the port that property names, as the Echo
+  Spot's does. Measured on a biscuit, 2026-12-12, from Linux:
+  `unlock fireos5 --insecure-adb` from rooted Fire OS 6 took 9 steps and 7 min
+  40 s. `ro.adb.secure` read 0, `service.adb.tcp.port` 5555, `/adb_keys` was
+  gone and `netstat` showed adbd listening on `0.0.0.0:5555`. An adb server
+  with a new key got a shell over USB, and Magisk's `su` gave it uid 0. A
+  connection over Wi-Fi is not measured: the Echo, unregistered after the
+  format, dropped every network it had not joined through setup.
+- A rooted Fire OS 5 whose `ro.adb.secure` is not what the run asks for is
+  installed again from TWRP. That install formats userdata, so the run asks
+  first. Measured on the same biscuit, 2026-12-12: a plain `unlock fireos5
+  --force` on the open Echo reinstalled it in 5 steps. After it, a new key got
+  `unauthorized`, the computer's key got `su` uid 0, and nothing listened on
+  5555.
 - adb alone, not stock's `mtp`, and not `mtp,adb`. On Ubuntu, GNOME's
   `gvfs-mtp-volume-monitor` reset a booted Dot on `mtp,adb` about every 7 s,
   so the last step's wait for Fire OS 5 timed out; 2 owners hit it. With adb
@@ -4135,6 +4180,12 @@ setup kept unless `--factory-reset` asks for an erase.
   - `default.prop` sets `ro.adb.secure=1`, `persist.sys.usb.config=adb` and
     `service.adb.tcp.port=5555`.
   - `/adb_keys` holds the computer's key.
+  - With `--insecure-adb`, `ro.adb.secure=0` and no `/adb_keys`, so any
+    computer gets in. A rooted Spot whose `ro.adb.secure` is not what the run
+    asks for goes back to TWRP for this install. On the same build it patches
+    `/system` again and writes the boot image, so userdata stays. A Spot on a
+    build newer than the one firebreak roots is left as it is, since the
+    install refuses that build. Not yet run on hardware.
   - The fstab loses `verify`.
 - **The fstab has to lose `verify`.** rook's mounts `/system` with
   `wait,verify`. Measured on 2026-12-09: the first run wrote the patched
