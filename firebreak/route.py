@@ -56,7 +56,7 @@ from firebreak.kamakiri_step import authorized, kamakiri_step
 from firebreak.mediatek.libusb import ELEVATES
 from firebreak.plugin import FireOs5, FireOs5Magisk, FireOs6
 from firebreak.probe import state
-from firebreak.states import State, shown
+from firebreak.states import WAITS, State, shown
 from firebreak.stock import ends_in_fastboot, stage_restore, stock_steps
 from firebreak.twrp import reboot, restart_into_twrp
 from firebreak.ui import (
@@ -531,7 +531,7 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
     while True:
         current = state()
         if current not in TWRPS:
-            screen.forget()
+            screen.forget(left=current not in WAITS)
         if current in LOCKED_FASTBOOTS:
             SESSION.stock_seen = True
         stranded = current == State.STOCK_FASTBOOT and current not in table

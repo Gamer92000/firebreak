@@ -4259,8 +4259,11 @@ setup kept unless `--factory-reset` asks for an erase.
   that restarted gets a new cover. When the run sees the Spot anywhere but
   TWRP, it stops writing to the ring. When the run ends, finished, failed or
   stopped with Ctrl-C, it gives the screen back to TWRP if it covered the
-  screen at all, because a brief drop off USB also reads as no Echo. The
-  release does nothing where no cover's folder is left. So TWRP's screen
+  screen and has not since seen the Spot in fastboot or Fire OS. A brief drop
+  off USB reads as no Echo, or as one still starting, so neither of those
+  ends the cover. A Spot seen elsewhere has left TWRP, and a release there
+  is an `adb shell` that fails: stock ends in fastboot. The release does
+  nothing where no cover's folder is left. So TWRP's screen
   shows only where a run leaves the Spot in TWRP or someone starts TWRP by
   hand. A host killed
   outright never gives it back; a restart of TWRP or of the Spot does.

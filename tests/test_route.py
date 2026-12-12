@@ -348,6 +348,22 @@ def test_a_dot_at_v2_0_0_s_goal_says_it_has_root_adb(
     )
 
 
+def test_a_dot_away_from_twrp_ends_the_cover_only_where_it_is_seen(
+    *, monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    left: list[bool] = []
+    monkeypatch.setattr(
+        name="forget", target=route.screen, value=lambda **o: left.append(o["left"])
+    )
+    run.states = [
+        route.State.NONE,
+        route.State.STARTING,
+        route.State.AMONET_FIREOS5_BBOE_BOOTED,
+    ]
+    route.root()
+    assert left == [False, False, True]
+
+
 def test_a_dot_rooted_before_the_lock_says_only_that_it_has_root_adb(
     *, capsys: pytest.CaptureFixture[str], run: Run
 ) -> None:

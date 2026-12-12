@@ -106,6 +106,16 @@ def test_a_cover_draws_the_empty_ring_before_the_rest_is_pushed(
     assert pushes[0] < blanked < pushes[1]
 
 
+def test_a_cover_lost_from_sight_is_still_released_at_the_end(*, adb: FakeAdb) -> None:
+    covered(adb=adb)
+    screen.forget(left=False)
+    PROGRESS.begin(estimate=5, label="away")
+    PROGRESS.end()
+    assert targets(adb=adb) == []
+    screen.release()
+    assert len(adb.commands(holding="kill -CONT")) == 1
+
+
 def test_a_cover_that_cannot_stop_twrp_releases_it(*, adb: FakeAdb) -> None:
     adb.answers["kill -STOP"] = [""]
     screen.cover(device=ROOK)
@@ -133,6 +143,13 @@ def test_a_cover_whose_loop_is_gone_is_drawn_again(*, adb: FakeAdb) -> None:
     assert adb.commands(holding=f"{screen.HALT}; rm -rf {screen.REMOTE}")
 
 
+def test_a_device_seen_away_from_twrp_is_not_released(*, adb: FakeAdb) -> None:
+    covered(adb=adb)
+    screen.forget(left=True)
+    screen.release()
+    assert not adb.commands(holding="kill -CONT")
+
+
 def test_a_device_without_a_screen_is_left_alone(*, adb: FakeAdb) -> None:
     screen.cover(device=BISCUIT)
     assert adb.asked == []
@@ -144,16 +161,6 @@ def test_a_failed_push_leaves_twrp_running(*, adb: FakeAdb) -> None:
     screen.cover(device=ROOK)
     assert SESSION.screen is None
     assert not adb.commands(holding="kill -STOP")
-
-
-def test_a_forgotten_cover_is_still_released_at_the_end(*, adb: FakeAdb) -> None:
-    covered(adb=adb)
-    screen.forget()
-    PROGRESS.begin(estimate=5, label="away")
-    PROGRESS.end()
-    assert targets(adb=adb) == []
-    screen.release()
-    assert len(adb.commands(holding="kill -CONT")) == 1
 
 
 def test_a_missing_adb_does_not_stop_the_run(*, adb: FakeAdb) -> None:

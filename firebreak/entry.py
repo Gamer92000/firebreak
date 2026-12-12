@@ -29,7 +29,7 @@ from firebreak.kamakiri_step import kamakiri_step
 from firebreak.mediatek.usbdl import UsbdlError
 from firebreak.probe import state
 from firebreak.route import TWRPS, password_first
-from firebreak.states import State, shown
+from firebreak.states import WAITS, State, shown
 from firebreak.twrp import ask_fastboot, clear_boot0, reboot, restart_into_twrp
 from firebreak.ui import (
     MINUTE,
@@ -115,7 +115,6 @@ TO_TWRP = frozenset({
 })
 TRIES = 5
 TWRP = "twrp"
-WAITS = frozenset({State.NONE, State.PRELOADER, State.STARTING})
 WAYS_OUT = {
     State.NO_SYSTEM: " Its system partition holds no Fire OS:"
     " `firebreak unlock` or `firebreak stock` installs one.",

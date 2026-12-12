@@ -247,8 +247,10 @@ def flooded(*, events: tuple[tuple[int, int, int], ...]) -> bytes:
     )
 
 
-def forget() -> None:
+def forget(*, left: bool) -> None:
     SESSION.screen = None
+    if left:
+        RING.covered = False
 
 
 @functools.cache
