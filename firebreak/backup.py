@@ -13,7 +13,7 @@ import struct
 import subprocess
 from typing import TYPE_CHECKING
 
-from firebreak import __version__
+from firebreak import __version__, screen
 from firebreak.android.gpt import ENTRIES_SIZE, SECTOR_SIZE, gpt_intact, partition_map
 from firebreak.devices import BUILDS
 from firebreak.entry import known_device, twrp_entry
@@ -116,10 +116,14 @@ def backup(*, directory: str, force: bool) -> None:
     areas, gaps = areas_of(raw=read_sectors(count=TABLE_SECTORS, start=0))
     images = catalog(device=device)
     PROGRESS.step, PROGRESS.steps = 0, len(areas)
-    recorded = named(
-        builds=BUILDS.get(device, {}),
-        found=[stored(area=area, folder=folder, images=images) for area in areas],
-    )
+    try:
+        screen.start(device=device, seconds=sum(estimated(area=area) for area in areas))
+        recorded = named(
+            builds=BUILDS.get(device, {}),
+            found=[stored(area=area, folder=folder, images=images) for area in areas],
+        )
+    finally:
+        screen.stop()
     PROGRESS.end()
     (folder / MANIFEST).write_text(
         json.dumps(
@@ -219,6 +223,10 @@ def emptied(*, folder: pathlib.Path) -> None:
             message=f"{folder} already holds files, so nothing was read. Name an"
             " empty or new directory."
         )
+
+
+def estimated(*, area: Area) -> int:
+    return max(1, area.size // BACKUP_RATE) if area.size else 0
 
 
 def identity() -> tuple[str, str]:
@@ -327,8 +335,7 @@ def scanned(*, images: list[Image], path: pathlib.Path) -> tuple[list[Image], st
 def stored(
     *, area: Area, folder: pathlib.Path, images: list[Image]
 ) -> tuple[dict, list[Image]]:
-    estimate = max(1, area.size // BACKUP_RATE) if area.size else 0
-    PROGRESS.begin(estimate=estimate, label=f"record {area.name}")
+    PROGRESS.begin(estimate=estimated(area=area), label=f"record {area.name}")
     local = folder / f"{area.name}.img.part"
     size, md5, sha256, matches = checked_read(area=area, images=images, local=local)
     extents: list[dict[str, object]] = []

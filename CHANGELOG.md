@@ -2,6 +2,16 @@
 
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- An Echo Spot (1st Generation) shows "Running firebreak" and a ring that
+  fills with the run on its screen while `backup` and the `stock` restore run
+  in TWRP. Each step fills the ring by its share of the estimated time. Before
+  the `stock` restore writes, a tap on the screen or a volume button cancels it
+  during its 10-second countdown.
+
 ## 1.10.1 - 2026-12-11
 
 ### Fixed

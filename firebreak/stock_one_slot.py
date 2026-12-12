@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from firebreak import updates
+from firebreak import screen, updates
 from firebreak.android.ota import extract
 from firebreak.cache import CACHE
 from firebreak.devices import BUILDS
@@ -38,6 +38,7 @@ from firebreak.twrp import (
 from firebreak.ui import ARGUMENTS, PROGRESS, SESSION, FatalError, again, title
 
 BOOT0 = "/dev/block/mmcblk0boot0"
+BOOT0_SECONDS = 5
 COPY_BYTES = 0x40000
 HEADER_BYTES = 0x800
 HEADER_MAGIC = b"EMMC_BOOT"
@@ -49,6 +50,7 @@ PAIRS = (
 )
 SIZE_OK = "size-ok"
 STEPS = 10
+SYSTEM_SECONDS = 120
 WRITES = (
     ("boot", "boot.img", "write the stock boot image"),
     ("tee2", "tee.img", "write the stock TEE (tee2)"),
@@ -62,6 +64,7 @@ WRITE_BOOT0 = (
     " echo 1 > /sys/block/mmcblk0boot0/force_ro; sync;"
     " echo 3 > /proc/sys/vm/drop_caches"
 )
+WRITE_SECONDS = 10
 
 
 def boot0_written(*, data: bytes, label: str, offset: int) -> None:
@@ -174,35 +177,16 @@ def restore(
 ) -> None:
     unmount()
     wipe_userdata()
-    PROGRESS.begin(estimate=120, label=f"writing stock {ARGUMENTS.build}'s /system")
-    slices, want, blocks = system_image(
-        package=BUILDS[ARGUMENTS.target.device][ARGUMENTS.build]
-    )
-    write_system(
-        blocks=blocks, slices=slices, system=f"{DISK}p{part['system'][0]}", want=want
-    )
-    expdb = work / "expdb.zero"
-    number, first, last = part["expdb"]
-    expdb.write_bytes(data=bytes((last - first + 1) * 512))
-    for name, image, label in WRITES:
-        number, first, _ = part[name]
-        write(
-            estimate=10,
-            label=label,
-            number=number,
-            path=work / image,
-            sector=first,
+    try:
+        screen.start(
+            device=ARGUMENTS.target.device,
+            seconds=SYSTEM_SECONDS
+            + WRITE_SECONDS * len(WRITES)
+            + BOOT0_SECONDS * len(PAIRS),
         )
-    for which, header, header_offset, copy_offset in PAIRS:
-        label = f"write the stock preloader's {which} copy"
-        PROGRESS.begin(estimate=5, label=label)
-        boot0_written(data=preloader, label=label, offset=copy_offset)
-        boot0_written(
-            data=headers[header],
-            label=f"write the stock preloader's {which} header",
-            offset=header_offset,
-        )
-        PROGRESS.end()
+        written(headers=headers, part=part, preloader=preloader, work=work)
+    finally:
+        screen.stop()
     if ends_in_fastboot():
         reboot_into_fastboot()
         return
@@ -245,3 +229,43 @@ def stage_restore() -> None:
         raise FatalError(
             message=f"stopped part way. Do not reboot the {title()}. " + again()
         ) from None
+
+
+def written(
+    *,
+    headers: dict[str, bytes],
+    part: dict[str, tuple[int, int, int]],
+    preloader: bytes,
+    work: pathlib.Path,
+) -> None:
+    PROGRESS.begin(
+        estimate=SYSTEM_SECONDS, label=f"writing stock {ARGUMENTS.build}'s /system"
+    )
+    slices, want, blocks = system_image(
+        package=BUILDS[ARGUMENTS.target.device][ARGUMENTS.build]
+    )
+    write_system(
+        blocks=blocks, slices=slices, system=f"{DISK}p{part['system'][0]}", want=want
+    )
+    expdb = work / "expdb.zero"
+    number, first, last = part["expdb"]
+    expdb.write_bytes(data=bytes((last - first + 1) * 512))
+    for name, image, label in WRITES:
+        number, first, _ = part[name]
+        write(
+            estimate=WRITE_SECONDS,
+            label=label,
+            number=number,
+            path=work / image,
+            sector=first,
+        )
+    for which, header, header_offset, copy_offset in PAIRS:
+        label = f"write the stock preloader's {which} copy"
+        PROGRESS.begin(estimate=BOOT0_SECONDS, label=label)
+        boot0_written(data=preloader, label=label, offset=copy_offset)
+        boot0_written(
+            data=headers[header],
+            label=f"write the stock preloader's {which} header",
+            offset=header_offset,
+        )
+        PROGRESS.end()

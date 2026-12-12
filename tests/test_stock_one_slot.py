@@ -71,8 +71,8 @@ def staged(
 
 
 @pytest.fixture
-def writes(*, monkeypatch: pytest.MonkeyPatch, rook: None) -> list[str]:
-    del rook
+def writes(*, adb: FakeAdb, monkeypatch: pytest.MonkeyPatch, rook: None) -> list[str]:
+    del adb, rook
     done: list[str] = []
     for name in ("unmount", "wipe_userdata"):
         monkeypatch.setattr(

@@ -19,6 +19,8 @@ it out.
 `firebreak/devices/biscuit.py` gives biscuit's name and its features: A/B
 slots, a boot0 and an RPMB. radar, the Echo (2nd Generation), has the same features.
 crown, the Echo Show 8 (1st Generation), has a boot0 and an RPMB, but one slot.
+rook, the Echo Spot (1st Generation), has a boot0, an RPMB and a screen, on
+which a backup or a restore in TWRP shows its progress.
 An unlock lists the features it requires, and resolution refuses a pairing that
 lacks one before anything is written.
 

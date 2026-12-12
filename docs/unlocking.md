@@ -4237,3 +4237,70 @@ setup kept unless `--factory-reset` asks for an erase.
   0x0102, the values that Spot read before its unlock.
 - Like the other Fire OS 5 restores, it ends in fastboot, or with
   `--end-in-fireos` after the reboot: stock Fire OS 5 on a Spot turns adb off.
+
+#### Its screen
+
+- While a backup or the stock restore runs in TWRP, the Spot's screen shows
+  "Running firebreak" in a ring that fills with the run.
+  `scripts/screen_frame.py` draws the text into `rook-screen-running.rgba.z`
+  and `rook-screen-starting.rgba.z`.
+- firebreak writes the frame to `/dev/graphics/fb0` itself. fb0 is 480 by 480,
+  RGBA, with two frames; the run writes frame 0 and pans to it. TWRP draws over
+  anything written while it runs, so the run stops the recovery process with
+  `SIGSTOP` for as long as the ring shows and resumes it after, with a `twrp
+  print` to make TWRP draw its page again. adbd is a process of its own and
+  keeps working.
+- The kernel keeps every tap and button press for TWRP while it is stopped,
+  and TWRP acts on them when it resumes: a tap made over Install while TWRP was
+  stopped opened Install. No shell tool drains another process's queue or grabs
+  the device. So before it resumes TWRP, the run writes 1,024 harmless events
+  into the touchscreen, `/dev/input/event5`, and the buttons,
+  `/dev/input/event4`: position updates with no touch, and volume-down presses
+  and releases. TWRP's queues overflow, and the kernel keeps only a
+  `SYN_DROPPED` and the newest event. With the flood, the same tap over Install
+  left the main page in place, and TWRP took taps as before after it. Each
+  write is a whole number of 24-byte events, `dd bs=4080`; `cat` writes 4096
+  bytes, and the kernel refuses the part event at its end. Holding TWRP on its
+  action page with a waiting `twrp cmd` was tried too, and taps there do
+  nothing, but the flood covers every page.
+- Before the stock restore's 10-second countdown, the ring fills over the 10
+  seconds under "Starting firebreak, tap to cancel". A tap or a volume button
+  cancels the run as Ctrl-C does, before anything is written. One
+  `getevent -c 1` waits on each device, and the run polls for the file the
+  first one to finish writes. Each waits in a subshell that redirects its own
+  input and output with `exec`. With the redirections on the subshell, as in
+  `(a && b) >/dev/null &`, `adb shell` waited for it to end. The flood at the
+  stop ends the one still waiting. When the host's 10 seconds end, the run
+  reads the touched file once more, so a tap in the last moment still cancels.
+  Mute is a switch that cuts the microphones
+  and sends no input event, so it cannot cancel. The countdown ring has 200
+  positions, because one write takes about 40 ms and 500 would fall behind in
+  10 seconds. Measured on the Spot, 2026-12-12: a tap and a volume button each
+  canceled, and with no input the countdown ran its whole 10 seconds.
+- TWRP's own objects were tried first, on 2026-12-12. A progress bar added to
+  its main page and driven by `twrp set` works, but every `twrp set` shows the
+  action page for a frame, and the ring flickered at each update. A zip whose
+  updater feeds `ui_print` and `set_progress` holds the install page without
+  flicker, but it holds OpenRecoveryScript too, and the restore's `twrp wipe`
+  waits behind it.
+- TWRP's `dd` refuses `conv=`, so every write is plain `dd` with `seek`.
+- The ring has 500 positions; at 100 and 250 the steps showed as jumps. Each
+  position's write is the rows it changes, about 7 MB for all 500, built in
+  Python when the run starts and pushed once. A shell loop on the Spot does the
+  drawing. At each step the run writes three numbers to a file: where the step
+  starts, where it ends, and its estimate. The loop moves the arc toward 90% of
+  the step over the estimate, and moves it on to the next step's start when the
+  run gets there. One write takes about 40 ms on the Spot.
+- Each step's share of the ring is its estimate's share of the stage's
+  estimates, so a 300-second `/system` takes far more of the ring than a
+  1-second partition. The ring spans one stage only: the run knows every
+  estimate of a backup or a restore when the stage starts, and of no other
+  stage.
+- To stop, the run asks the loop to end and waits up to 3 seconds for it, so
+  no ring write lands after TWRP resumes. The loop works in integers, so it
+  divides by the estimate before it scales by 90%, and a long step cannot
+  overflow 32 bits.
+- The restore starts the ring after its `twrp wipe`, and stops it before the
+  reboot. Any error, and Ctrl-C, stops it too, so TWRP never stays stopped
+  after a run. The install runs `twrp install`, which needs TWRP running, so it
+  shows no ring.

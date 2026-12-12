@@ -85,7 +85,7 @@ ROOK = Device(
         " mute. Let go when the screen shows FASTBOOT mode, then plug the USB"
         " cable back in."
     ),
-    features=frozenset({Feature.BOOT0, Feature.RPMB}),
+    features=frozenset({Feature.BOOT0, Feature.RPMB, Feature.SCREEN}),
     full_restore=False,
     hides_updater=False,
     models=frozenset({"AEORK"}),

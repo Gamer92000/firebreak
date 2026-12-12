@@ -78,6 +78,7 @@ class Feature(enum.Enum):
     AB_SLOTS = "ab-slots"
     BOOT0 = "boot0"
     RPMB = "rpmb"
+    SCREEN = "screen"
 
 
 @dataclasses.dataclass(frozen=True)

@@ -14,6 +14,8 @@ import time
 from typing import TYPE_CHECKING, NoReturn, TextIO
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from firebreak.plugin import Device
 
 ANSI_ESCAPE = re.compile(pattern=r"\033\[[0-9;]*[A-Za-z]")
@@ -78,6 +80,8 @@ class Progress:
     def begin(self, *, estimate: int = 0, label: str) -> None:
         self.end()
         self.step += 1
+        if SESSION.screen is not None:
+            SESSION.screen(estimate=estimate)
         about = f"~{estimate}s" if estimate else ""
         self.line = f"{self.counter()}{label:<43} {about:>5} "
         self.ts = time.monotonic()
@@ -161,6 +165,7 @@ class Session:
     raw_usb: bool = False
     read_flash: bool = False
     record: list[str] | None = None
+    screen: Callable[..., None] | None = None
     short: bool = False
     shown: Kind | None = None
     stock_seen: bool = False
