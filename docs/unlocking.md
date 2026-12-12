@@ -1807,9 +1807,16 @@ unlock's, not the stock bytes.
   whether the discard took or not. Where the last block group is too small,
   `mke2fs` leaves it out and discards only up to the shorter end, so the range
   and the old blocks around it keep their bytes, and the warning is right
-  there too. Zeros mean the discard took. Anything else gets a warning that
-  what userdata held may still be readable, naming TWRP's version and kernel
-  and asking for `report`'s output, which names the eMMC, and the run goes on
+  there too. The run counts the blocks as `blockdev --getsz` over 8, not
+  `--getsize64` over 4096: the Spot's shell is 32-bit, and its `userdata`
+  byte count, 5,742,313,984, wraps there, so the 1 MiB landed at block
+  352,844 of 1,401,932 rather than at 1,401,420. In TWRP 3.7.0_9-0 on a
+  radar and a biscuit and in 3.7.0_9-bboe2 on the same biscuit, 2026-12-12,
+  `blockdev` is toybox's, and both counts gave the same block: 323,067,
+  325,115 and, on Fire OS 5's table, 268,672. Zeros mean the discard took.
+  Anything else gets a warning that what userdata held may still be
+  readable, naming TWRP's version and kernel and asking for `report`'s
+  output, which names the eMMC, and the run goes on
   as before. A file the run leaves on `/data` before the format has to be gone
   after it, and `/sdcard` mounted, or the run stops before it installs.
   The eMMCs here all zero a discarded block, an FJ25AB and a P1J94M biscuit,

@@ -18,6 +18,9 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 - `backup` on an Echo Spot (1st Generation) estimated each partition at an
   Echo Dot (2nd Generation)'s speed, about three times the time it takes.
+- The wipe on an Echo Spot (1st Generation) checked its discard a quarter of
+  the way into `userdata` rather than at its end. The Spot's shell is 32-bit,
+  and the partition's byte count wrapped.
 
 ## 1.10.1 - 2026-12-11
 

@@ -155,7 +155,7 @@ class Shell(enum.Enum):
 set -e
 umount /sdcard /data 2>/dev/null || true
 d={BY_NAME}/userdata
-mke2fs -q -t ext4 -b 4096 "$d" $(( $(blockdev --getsize64 "$d") / 4096 - 256 ))
+mke2fs -q -t ext4 -b 4096 "$d" $(( $(blockdev --getsz "$d") / 8 - 256 ))
 mount -t ext4 "$d" /data
 mountpoint -q /data
 """
@@ -199,7 +199,7 @@ restorecon -R /data/media || exit 1
 mount -o bind /data/media/0 /sdcard || exit 1"""
     WIPED = """\
 d={by_name}/userdata
-n=$(( $(blockdev --getsize64 "$d") / 4096 - 512 ))
+n=$(( $(blockdev --getsz "$d") / 8 - 512 ))
 [ "$n" -gt 4096 ] || exit 1
 touch /data/.firebreak-wipe || exit 1
 dd if=/dev/urandom of="$d" bs=4096 seek=$n count=256 2>/tmp/firebreak-write
