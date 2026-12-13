@@ -59,6 +59,47 @@ def test_a_donut_unlock_catches_the_bootrom_through_windows_usb_cache(
     ]
 
 
+@pytest.mark.parametrize(
+    argnames=("device", "userdata"),
+    argvalues=[
+        pytest.param("cronos", 16, id="cronos", marks=pytest.mark.cronos),
+        pytest.param("rook", 13, id="rook", marks=pytest.mark.rook),
+    ],
+)
+def test_a_one_slot_backup_restores_its_userdata_alone(
+    *, device: str, tmp_path: pathlib.Path, userdata: int
+) -> None:
+    backup = tmp_path / "backup"
+    status, said = route(
+        arguments=["backup", str(backup)],
+        device=device,
+        out=tmp_path / "backup-run",
+        start="twrp",
+    )
+    assert status == 0, verdict(said=said)
+    assert "is backed up to" in said, verdict(said=said)
+    status, said = route(
+        arguments=["restore", "--force", "--only-userdata", str(backup)],
+        device=device,
+        out=tmp_path / "restore-run",
+        start="fastboot",
+    )
+    assert status == 0, verdict(said=said)
+    assert "userdata holds the bytes of" in said, verdict(said=said)
+    trace = [
+        " ".join(entry.get("argv", []))
+        for entry in map(
+            json.loads,
+            (tmp_path / "restore-run.jsonl").read_text(encoding="utf-8").splitlines(),
+        )
+    ]
+    assert any(
+        "gunzip" in command and f"of=/dev/block/mmcblk0p{userdata} " in command
+        for command in trace
+    ), verdict(said=said)
+    assert not [command for command in trace if "mmcblk0boot0" in command]
+
+
 @pytest.mark.radar
 def test_a_radar_backup_restores_onto_the_echo_it_came_from(
     *, tmp_path: pathlib.Path
@@ -80,39 +121,6 @@ def test_a_radar_backup_restores_onto_the_echo_it_came_from(
     )
     assert status == 0, verdict(said=said)
     assert "holds the bytes of" in said, verdict(said=said)
-
-
-@pytest.mark.rook
-def test_a_rook_backup_restores_its_userdata_alone(*, tmp_path: pathlib.Path) -> None:
-    backup = tmp_path / "backup"
-    status, said = route(
-        arguments=["backup", str(backup)],
-        device="rook",
-        out=tmp_path / "backup-run",
-        start="twrp",
-    )
-    assert status == 0, verdict(said=said)
-    assert "is backed up to" in said, verdict(said=said)
-    status, said = route(
-        arguments=["restore", "--force", "--only-userdata", str(backup)],
-        device="rook",
-        out=tmp_path / "restore-run",
-        start="fastboot",
-    )
-    assert status == 0, verdict(said=said)
-    assert "userdata holds the bytes of" in said, verdict(said=said)
-    trace = [
-        " ".join(entry.get("argv", []))
-        for entry in map(
-            json.loads,
-            (tmp_path / "restore-run.jsonl").read_text(encoding="utf-8").splitlines(),
-        )
-    ]
-    assert any(
-        "gunzip" in command and "of=/dev/block/mmcblk0p13 " in command
-        for command in trace
-    ), verdict(said=said)
-    assert not [command for command in trace if "mmcblk0boot0" in command]
 
 
 @pytest.mark.rook

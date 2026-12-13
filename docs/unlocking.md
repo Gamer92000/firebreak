@@ -1014,14 +1014,15 @@ unlock's, not the stock bytes.
 - `restore --only-userdata` writes only userdata, which holds the Echo's setup.
   It does not clear boot0, and it writes no table, boot area or other partition.
   So a run cut part way leaves the bootloaders as they were. This is the restore
-  for an Echo with no bootrom path, such as the Echo Spot (1st Generation). A
-  whole restore of a Spot's backup is refused before anything is downloaded or
-  written, until a restore that never clears boot0 exists. The Echo's own table
-  must be the backup's: the run makes the kernel read the table again and checks
-  each partition's size before the write, and the write checks the start sector
-  of userdata. The rest of the Echo, its build too, stays as it is. Measured on
-  an Echo Spot on macOS, 2026-12-09, after two factory resets: 6 min 38 s, the
-  Spot's 3 saved Wi-Fi networks back at the next boot.
+  for an Echo with no bootrom path, such as the Echo Spot (1st Generation) and
+  the Echo Show 5 (2nd Generation). A whole restore of a backup of either is
+  refused before anything is downloaded or written, until a restore that never
+  clears boot0 exists. The Echo's own table must be the backup's: the run makes
+  the kernel read the table again and checks each partition's size before the
+  write, and the write checks the start sector of userdata. The rest of the
+  Echo, its build too, stays as it is. Measured on an Echo Spot on macOS,
+  2026-12-09, after two factory resets: 6 min 38 s, the Spot's 3 saved Wi-Fi
+  networks back at the next boot.
 - Measured on a biscuit in the Linux container, 2026-12-09:
   `restore --only-userdata` of a 1.27 GB userdata held as a 36.5 MB gzip.
   Streamed, the write took 109 s and the read-back 21 s. The raw push it
@@ -4444,8 +4445,8 @@ cronos runs Fire OS 6 on one slot, with Android's framework, so its root
 follows the Echo Spot's install rather than the Dots' `boot-root.zip`: no
 Magisk, the stock kernel, and Amazon's own `adbd` patched in a boot image
 built from the OTA. Its unlock is amonet-cronos v2.0.2, whose fastbrick
-firebreak sends as it sends the Spot's. cronos has no bootrom download mode,
-so `full_restore` is false, as on the Spot. It has no `stock` target yet.
+firebreak sends as it sends the Spot's. No bootrom download mode is known on
+cronos, so `full_restore` is false, as on the Spot. It has no `stock` target yet.
 
 #### Its install
 
@@ -4490,3 +4491,13 @@ so `full_restore` is false, as on the Spot. It has no `stock` target yet.
   tried: the computer was on another network.
 - Not yet run on hardware: the fastbrick from stock fastboot, and
   `--factory-reset`.
+
+#### Its restore
+
+- `restore --only-userdata` is the Show's restore, as it is the Spot's, and
+  needs nothing of its own.
+- Measured on 2026-12-13 on macOS, on the Show rooted on 8892, from a backup
+  of it taken minutes before: 2 min 50 s, the userdata write 166 s. A file
+  written to `/data` after the backup was not there after the restore. `reboot`
+  then reached `sys.boot_completed` 1 in 37 s with root adb, SELinux Enforcing,
+  and its Wi-Fi network.

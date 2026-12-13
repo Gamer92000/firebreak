@@ -49,8 +49,9 @@ than every device's.
 A device that a stopped restore would leave with no way back sets
 `full_restore` to false. `restore` then refuses a whole restore of its backup
 before it downloads or writes anything, and takes only `--only-userdata`. rook
-sets it: a whole restore clears boot0 first, and most Echo Spots have no bootrom
-download mode to come back from that.
+and cronos set it: a whole restore clears boot0 first. Most Echo Spots have no
+bootrom download mode to come back from that, and no Echo Show 5 (2nd
+Generation) is known to have one.
 
 A device whose setup needs Amazon's updater sets `hides_updater` to false. Its
 rooted run then leaves `com.amazon.device.software.ota` visible, and shows it
