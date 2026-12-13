@@ -20,7 +20,7 @@ from firebreak.host import (
     in_fastboot,
     run,
 )
-from firebreak.identify import identity_lines
+from firebreak.identify import identify, identity_lines
 from firebreak.plugin import FireOs5, FireOs5Magisk
 from firebreak.probe import probed, state
 from firebreak.report import (
@@ -290,6 +290,13 @@ def reported() -> None:
     if not into_recovery(line=line):
         show(text="The report stops with what is above.")
         return
+    if SESSION.device is None:
+        identity = identify()
+        SESSION.device = identity.device
+        if identity.device is not None:
+            line(
+                "device in recovery", f"{identity.device.title}, by its {identity.how}"
+            )
     line("state in recovery", probed())
     for text in dot_details(asked=asked):
         show(text=text)

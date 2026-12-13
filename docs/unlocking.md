@@ -1085,6 +1085,11 @@ unlock's, not the stock bytes.
   Dot's report: 3 minutes of waiting, then "most likely in Amazon's recovery"
   for a Dot still in fastboot. A non-zero `adb reboot recovery` is reported but
   stops nothing, since a reboot over adb can lose its reply after the Echo acted.
+- The device is named again once the recovery answers, when nothing named it
+  before. On Windows, 2026-12-13, a biscuit in TWRP 3.7.0_9-0 gave only `Echo`
+  on USB, and its adb did not answer yet, as TWRP was still starting. The
+  report then read its recovery but skipped the system image, as if it could
+  not tell which Echo it was, and its own `ro.product.device` said `biscuit`.
 - `system_a` is the reason it exists. Fire OS 5's image is 805,257,216 bytes
   against a 805,306,368-byte partition, so the write has 48 KiB of headroom
   and nothing checks it. Build 8149's report showed only a mismatched md5.

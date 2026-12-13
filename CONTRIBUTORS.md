@@ -15,6 +15,9 @@ These people reported, tested or changed firebreak. The README's
   ([#245](https://github.com/bboe/firebreak/pull/245)).
 - [Bluecube](https://github.com/PurpFrame) reported a run with no cache
   directory ([#61](https://github.com/bboe/firebreak/issues/61)).
+- Ddraiga reported a `report` on an Echo Dot (2nd Generation) in TWRP that
+  could not tell which Echo it was
+  ([#285](https://github.com/bboe/firebreak/pull/285)).
 - [FixupElectronik](https://github.com/FixupElectronik) read a crumpet's
   bootrom and flash in
   [echo-dot-assist#135](https://github.com/Gamer92000/echo-dot-assist/issues/135),

@@ -254,6 +254,33 @@ def test_a_report_copies_what_it_read_before_it_failed(
     assert text.endswith("ERROR: gone\n")
 
 
+def test_a_report_names_the_device_from_its_recovery(
+    *, adb: FakeAdb, monkeypatch: pytest.MonkeyPatch, shown: list[str]
+) -> None:
+    monkeypatch.setattr(name="identity_lines", target=support, value=list)
+    monkeypatch.setattr(
+        name="identify",
+        target=support,
+        value=lambda: Identity(
+            device=BISCUIT, how="USB product 'Echo', and adb's ro.product.device"
+        ),
+    )
+    monkeypatch.setattr(name="into_recovery", target=support, value=lambda **_: True)
+    adb.answers["ls -l"] = [LISTING]
+    adb.answers["cat /proc/partitions"] = [PARTITIONS]
+    support.report()
+    assert ui.SESSION.device is BISCUIT
+    assert (
+        support.labeled(
+            label="device in recovery",
+            value=f"{BISCUIT.title}, by its USB product 'Echo', and adb's"
+            " ro.product.device",
+        )
+        in shown
+    )
+    assert "not built yet" in "\n".join(shown)
+
+
 def test_a_report_names_the_device_it_found_in_what_follows(
     *, monkeypatch: pytest.MonkeyPatch, shown: list[str]
 ) -> None:

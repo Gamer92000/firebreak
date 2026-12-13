@@ -2,6 +2,16 @@
 
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Fixed
+
+- `report` names the Echo from its recovery when nothing named it before,
+  such as a TWRP that gives only `Echo` on USB and was still starting, and
+  prints the name as `device in recovery`. Before, it read the recovery but
+  skipped the system image, as it could not tell which Echo it was. Reported
+  by Ddraiga ([#285](https://github.com/bboe/firebreak/pull/285)).
+
 ## 1.11.0 - 2026-12-13
 
 ### Added
