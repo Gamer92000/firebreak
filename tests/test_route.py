@@ -6,7 +6,7 @@ import types
 
 import pytest
 
-from firebreak import fireos, identify, route, stock, twrp, unlock
+from firebreak import cache, fireos, identify, route, stock, twrp, unlock
 from firebreak.devices import BISCUIT, DONUT, RADAR, TARGETS, biscuit, radar
 from firebreak.devices.biscuit import BUILDS
 from firebreak.devices.rook import ROOK
@@ -489,6 +489,7 @@ def test_a_fire_os_5_route_fetches_what_it_needs_and_builds_the_system(
     fetched: list[str] = []
     built: list[object] = []
     shown: list[str] = []
+    monkeypatch.setattr(name="LOCKS", target=cache, value={})
     monkeypatch.setattr(
         name="target", target=route.ARGUMENTS, value=TARGETS[BISCUIT]["fireos5"]
     )
