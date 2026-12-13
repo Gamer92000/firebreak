@@ -9,6 +9,7 @@ import pytest
 
 from firebreak import host, probe
 from firebreak.devices import BISCUIT, RADAR, TARGETS, biscuit
+from firebreak.devices.cronos import CRONOS
 from firebreak.states import State
 from firebreak.ui import FatalError
 
@@ -123,6 +124,31 @@ def test_a_dot_on_no_adb_is_emos_or_nothing(
     monkeypatch.setattr(name="emos", target=probe, value=lambda **_: found)
     assert probe.probe() == state
     assert dot.commands(holding="get-state") == []
+
+
+@pytest.mark.parametrize(
+    ("completed", "root", "found"),
+    [
+        ("1", "uid=0(root)", State.ROOTED),
+        ("", "uid=0(root)", State.BOOTED),
+        ("1", "Permission denied", State.STOCK_BOOTED),
+        ("", "Permission denied", State.STOCK_BOOTED),
+    ],
+)
+def test_a_fire_os_6_on_one_slot_reads_as_the_spot_does(
+    *,
+    completed: str,
+    dot: FakeAdb,
+    found: State,
+    monkeypatch: pytest.MonkeyPatch,
+    root: str,
+) -> None:
+    monkeypatch.setattr(
+        name="target", target=probe.ARGUMENTS, value=TARGETS[CRONOS]["fireos6"]
+    )
+    booted(dot=dot, name="Fire OS 6575.1 (NS65751/8892)", root=root)
+    dot.answers["sys.boot_completed"] = [completed]
+    assert probe.probe() == found
 
 
 def test_a_fire_os_with_no_system_has_no_shell(*, dot: FakeAdb) -> None:

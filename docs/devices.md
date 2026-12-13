@@ -1506,7 +1506,8 @@ The Echo Show 5 (2nd Generation) of 2021, model `AEOCN`. Read on 2026-11-23,
 and on 2026-12-07 for 8890 and 8892, from all 19 OTAs ftvdb lists: Fire OS 6
 5411, 6208, 6225, 6426, 6436, 6451, 6567, 7577, 7595, 7632, 7636, 8146, 8149,
 8150, 8151, 8848, 8851, 8890 and 8892. ftvdb has no other cronos OTA, and
-none is Fire OS 5. No kit here unlocks it, and no route reaches it.
+none is Fire OS 5. amonet-cronos v2.0.2 unlocks it, and `unlock` roots 8892:
+[unlocking.md](unlocking.md#echo-show-5-2nd-generation) has the route.
 
 ### Builds
 
@@ -1555,7 +1556,9 @@ read as biscuit's are.
 
 - Every cronos OTA is a block OTA, so its `/system` hash is the image the OTA
   builds and carries the erased-block caveat biscuit's do.
-- Nothing here has looked inside a cronos, and none has been seen here.
+- One cronos has been unlocked and rooted here:
+  [unlocking.md](unlocking.md#echo-show-5-2nd-generation)
+  has what was read on it.
 
 ## The 6f7225e batch
 

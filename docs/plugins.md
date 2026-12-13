@@ -19,6 +19,7 @@ it out.
 `firebreak/devices/biscuit.py` gives biscuit's name and its features: A/B
 slots, a boot0 and an RPMB. radar, the Echo (2nd Generation), has the same features.
 crown, the Echo Show 8 (1st Generation), has a boot0 and an RPMB, but one slot.
+cronos, the Echo Show 5 (2nd Generation), has the same.
 rook, the Echo Spot (1st Generation), has a boot0, an RPMB and a screen, on
 which a run shows its progress while it works in TWRP. Its `backup_rate`,
 15 MiB/s, sets how fast `backup` expects it to read; every other device reads
@@ -227,18 +228,26 @@ has no bootrom route here, because no rook test point is known, so only the
 fastbrick carries out its plan. Its TWRP route checks `expdb` against the
 kit's kaeru before it writes, as donut's does.
 
+amonet-cronos v2.0.2's `main.py` is crown's v2.0.1 with `cronos-kaeru.bin` in
+`expdb`, and its `fastboot-step.sh` writes TWRP to `recovery` and `swdl`, as
+crown's does. Its archive holds one fastbrick image, which refuses the 2026
+LK that Fire OS 6 8848 ships. cronos has no bootrom route here either, since
+it has no bootrom download mode.
+
 A **target** is what a run ends on: its goal state, the OS it installs, and its
 unlock, which stock has none of. A Fire OS 6 target names a build from Amazon's
 updates, which TWRP installs as it is; stock's build is the one named on the
 command line, or the device's own default, which its module holds. A Fire OS 5
 target names its update package, from which firebreak builds a system image to
 write with dd. biscuit's is a `FireOs5Magisk`, which roots with Magisk beside
-it and is the one route here that still does. rook's is a `FireOs5`, which
+it and is the one route here that still does. rook's is a `OneSlot`, which
 also names the build it roots and roots with Amazon's own `adbd` patched, with
-no Magisk.
-Each device module holds its own targets, biscuit's three, radar's two and
-rook's two, and its default. Every device firebreak can take anywhere has a
-`stock` target. rook's is a `FireOs5` with no unlock. A device with
+no Magisk. A `OneSlot` is any one-slot Fire OS whose OTA is a block OTA, so
+cronos' Fire OS 6 target is one too.
+Each device module holds its own targets, biscuit's three, radar's two,
+rook's two and cronos' one, and its default. Every device firebreak can take
+anywhere has a `stock` target, except cronos, whose `stock` is not written
+yet. rook's is a `OneSlot` with no unlock. A device with
 `full_restore=False` has no bootrom to fall back on, so the route sends its
 `stock` to the Spot's own restore. Only a device
 it can unlock has an unlock target, so crown names no target at all and is not a

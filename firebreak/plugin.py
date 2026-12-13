@@ -83,12 +83,6 @@ class Feature(enum.Enum):
 
 
 @dataclasses.dataclass(frozen=True)
-class FireOs5:
-    build: str
-    package: Download
-
-
-@dataclasses.dataclass(frozen=True)
 class FireOs5Chain:
     little_kernel: str
     recovery: Download
@@ -141,6 +135,12 @@ class Layout(Protocol):
 
 
 @dataclasses.dataclass(frozen=True)
+class OneSlot:
+    build: str
+    package: Download
+
+
+@dataclasses.dataclass(frozen=True)
 class PayloadCommand:
     command: int
     label: str
@@ -168,7 +168,7 @@ class ResetBcb:
 class Target:
     device: Device
     goal: enum.Enum
-    installs: FireOs5 | FireOs5Magisk | FireOs6
+    installs: FireOs5Magisk | FireOs6 | OneSlot
     name: str
     summary: str
     unlock: Unlock | None

@@ -4437,3 +4437,56 @@ setup kept unless `--factory-reset` asks for an erase.
   folder itself. With TWRP stopped, both filesystems came out new, with the
   block counts TWRP's own format gave them, in 3 s.
 - `twrp install` needs TWRP running too, and no Spot route runs it.
+
+### Echo Show 5 (2nd Generation)
+
+cronos runs Fire OS 6 on one slot, with Android's framework, so its root
+follows the Echo Spot's install rather than the Dots' `boot-root.zip`: no
+Magisk, the stock kernel, and Amazon's own `adbd` patched in a boot image
+built from the OTA. Its unlock is amonet-cronos v2.0.2, whose fastbrick
+firebreak sends as it sends the Spot's. cronos has no bootrom download mode,
+so `full_restore` is false, as on the Spot. It has no `stock` target yet.
+
+#### Its install
+
+- The target pins 8892, the newest build Amazon offers, and its OTA from
+  Amazon's CDN. Its MD5 is the one ftvdb records. 8851 to 8892 ship the
+  2024-07-09 LK the kit's chain carries. 8848 ships a 2026 LK and a 2026
+  preloader, which the kit's fastbrick refuses, so 8848 is not among the
+  bootloaders the fastbrick takes.
+- The build read, the `/system` write over an older build, and the refusal of
+  a newer one are the Spot's. `ro.build.version.number` is 13 digits on
+  cronos, `0013759593604` for 8892, and compares as a number.
+- `adbd` is 32-bit Thumb code. The root check is the same as the Spot's:
+  `movs r0, #2` and a `bl` to the FOS-flags helper. The `bl` becomes
+  `movs r0, #1; nop`. The call is found by the `push {r4, lr}` and `movs` in
+  front of it, and the patch takes exactly one match of either the Thumb or
+  the arm64 form. 8851's and 8892's `adbd` are the same, with the call at
+  file offset 0x19bf8.
+- The stock `sepolicy` has an `su` domain, so `adbd` can enter
+  `u:r:su:s0` with SELinux Enforcing and no Magisk policy patch.
+- `init.fosflags.sh` is in the boot image's ramdisk, not in `/system`, which
+  holds only `etc/init/fosflags.rc` to start it. Its adb lines are the same
+  as biscuit's, so the boot image gets the same two edits, and `/system` gets
+  only the hosts file. A ramdisk that holds the script without those lines
+  stops the run before it writes.
+- The fstab mounts `/system` with `wait,verify`, as the Spot's does, and loses
+  `verify` for the same reason.
+- The updater is `com.amazon.device.software.ota`, a framework app, as on the
+  Spot. Its code names `softwareupdates.amazon.com` for its check, which the
+  hosts file blocks. So cronos sets `hides_updater` to false, like the Spot.
+- A rooted cronos reads as rooted, as the Spot does, and not as the Dots'
+  rooted Fire OS 6. The probe treats Fire OS 6 with root as the Dots' A/B
+  state only on a device with A/B slots. Before this, the run read the rooted
+  Show as `unlocked-booted` and started to reboot it into TWRP again.
+- Measured on 2026-12-13 on macOS, from amonet-cronos' TWRP, on a Show rooted
+  by hand on 8851 with Magisk: `unlock --force` took 5 steps and 5 min 09 s.
+  `/system` took 264 s. Root adb answered 14 s after the boot image was
+  written. The Show kept its Wi-Fi network and its setup. `adb shell` ran as
+  uid 0 in `u:r:su:s0`, SELinux Enforcing, `ro.adb.secure` 1, adbd listening
+  on 5555, and a new key got `unauthorized` over USB. After a plain reboot,
+  root adb was back in 41 s with `persist.sys.usb.config` `adb`. A second
+  `unlock` found the Show at its goal and wrote nothing. Wi-Fi adb was not
+  tried: the computer was on another network.
+- Not yet run on hardware: the fastbrick from stock fastboot, and
+  `--factory-reset`.

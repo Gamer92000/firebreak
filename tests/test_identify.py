@@ -494,7 +494,7 @@ def test_a_short_gesture_names_where_to_short_the_device_it_is_given() -> None:
     assert "No one has found the Echo Show 8 (1st Generation)'s test point" in (
         identify.short_gesture(device=CROWN)
     )
-    assert "without --device: biscuit, donut, radar" in identify.short_gesture(
+    assert "without --device: biscuit, cronos, donut, radar" in identify.short_gesture(
         device=None
     )
 

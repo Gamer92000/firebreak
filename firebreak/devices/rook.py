@@ -8,8 +8,8 @@ from firebreak.plugin import (
     DeviceConfig,
     FastbootFlash,
     Feature,
-    FireOs5,
     ForceFastboot,
+    OneSlot,
     Reboot,
     Target,
     Unlock,
@@ -151,7 +151,7 @@ CONFIG = DeviceConfig(
         Target(
             device=ROOK,
             goal=State.STOCK_BOOTED,
-            installs=FireOs5(build=BUILD, package=FIREOS),
+            installs=OneSlot(build=BUILD, package=FIREOS),
             name=STOCK,
             summary=f"Amazon's Fire OS BUILD, {VERSION} when left out, which erases"
             " the whole Echo.",
@@ -160,7 +160,7 @@ CONFIG = DeviceConfig(
         Target(
             device=ROOK,
             goal=State.ROOTED,
-            installs=FireOs5(build=BUILD, package=FIREOS),
+            installs=OneSlot(build=BUILD, package=FIREOS),
             name=FIREOS5,
             summary=f"root adb on Fire OS {VERSION} ({BUILD}), installed over an"
             " older Fire OS 5 if need be, which keeps the Echo's setup; with"

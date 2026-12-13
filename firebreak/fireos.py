@@ -25,6 +25,7 @@ from firebreak.android.bootimg import (
     cpio,
     magisk_db,
     magisk_files,
+    ramdisk_fosflags,
     root_adb_boot,
 )
 from firebreak.android.ota import transfer_list
@@ -172,13 +173,15 @@ m=/tmp/fireos-system
 mkdir -p $m
 mountpoint -q $m || mount -t ext4 {system} $m
 f=$m/etc/init.fosflags.sh
-sed -i 's/if \\[ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 \\]; then/if true; then/; \
+if [ {fosflags} = 1 ]; then
+  sed -i 's/if \\[ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 \\]; then/if true; then/; \
 s/^\\( *\\)unset_adb_persistent_property$/\\1true/' "$f"
+  grep -q 'if true; then' "$f"
+  if grep -q '^ *unset_adb_persistent_property$' "$f"; then exit 1; fi
+fi
 for h in {hosts}; do
   grep -q " $h\\$" $m/etc/hosts || echo "127.0.0.1 $h" >> $m/etc/hosts
 done
-grep -q 'if true; then' "$f"
-grep -q '^ *unset_adb_persistent_property$' "$f" && exit 1
 sync; umount $m
 """
     FORMATTED = """\
@@ -1023,7 +1026,9 @@ def stage_install_fireos(*, reboot: bool = True, slot: str = "") -> None:
         PROGRESS.begin(estimate=120, label="writing Fire OS 5.5.5.4's /system")
         slices, want, blocks = system_image(package=ARGUMENTS.target.installs.package)
         write_system(blocks=blocks, slices=slices, system=system, want=want)
-        body = Shell.SYSTEM.value.format(hosts=" ".join(UPDATE_HOSTS), system=system)
+        body = Shell.SYSTEM.value.format(
+            fosflags=1, hosts=" ".join(UPDATE_HOSTS), system=system
+        )
         if not adb_script(body=body, name="system.sh", work=work):
             raise FatalError(message="patching /system failed")
 
@@ -1078,6 +1083,7 @@ def stage_install_root_adb() -> None:
         SESSION.upgrade_confirmed = True
     PROGRESS.steps = PROGRESS.step + ARGUMENTS.factory_reset + upgrade + 3
     fireos = fetch(download=installs.package)
+    image = root_adb_boot(fireos=fireos, key=lock_key())
     if ARGUMENTS.factory_reset:
         wipe_userdata()
     with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
@@ -1089,11 +1095,15 @@ def stage_install_root_adb() -> None:
             slices, want, blocks = system_image(package=installs.package)
             write_system(blocks=blocks, slices=slices, system=system, want=want)
         PROGRESS.begin(estimate=5, label="keeping adb on and blocking updates")
-        body = Shell.SYSTEM.value.format(hosts=" ".join(UPDATE_HOSTS), system=system)
+        body = Shell.SYSTEM.value.format(
+            fosflags=int(not ramdisk_fosflags(fireos=fireos)),
+            hosts=" ".join(UPDATE_HOSTS),
+            system=system,
+        )
         if not adb_script(body=body, name="system.sh", work=work):
             raise FatalError(message="patching /system failed")
     PROGRESS.begin(estimate=10, label="writing the root adb boot image")
-    wrong = write_boot(data=root_adb_boot(fireos=fireos, key=lock_key()), target=boot)
+    wrong = write_boot(data=image, target=boot)
     if wrong:
         raise FatalError(
             message=f"the root adb boot image did not verify on the {title()}" + wrong

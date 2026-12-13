@@ -2,6 +2,18 @@
 
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+### Added
+
+- `unlock` roots the Echo Show 5 (2nd Generation), cronos, on Fire OS 6
+  8892, with amonet-cronos v2.0.2 by Rortiz2. As on the Echo Spot, root is
+  Amazon's own `adbd` patched in a boot image built from the OTA, with no
+  Magisk, and adb is locked to the computer's key unless `--insecure-adb` asks
+  otherwise. An older build gets 8892's `/system` over it and keeps its setup.
+  `backup` reads a cronos too. `restore` takes only `--only-userdata` on it,
+  and it has no `stock` target yet.
+
 ## 1.11.1 - 2026-12-13
 
 ### Fixed

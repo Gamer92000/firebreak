@@ -21,6 +21,11 @@ if TYPE_CHECKING:
 
 BUSYBOX = b"\x7fELF busybox"
 ELF = b"\x7fELF magisk"
+FOSFLAGS = (
+    b"function unset_adb_persistent_property()\n{\n}\n"
+    b"if [ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 ]; then\n    on\nelse\n"
+    b"        unset_adb_persistent_property\nfi\n"
+)
 PAGE = 2048
 RAMDISK = {
     b"default.prop": (
@@ -34,6 +39,7 @@ RAMDISK = {
     b"verity_key": (0o100644, b"key"),
 }
 ROOT_CHECK = bytes.fromhex("40008052fd030091f30b00f9ebffff97")
+THUMB_ROOT_CHECK = bytes.fromhex("10b5022000f00cf8")
 
 
 def kernel(*, image: bytes, tail: bytes = b"dtb") -> bytes:
@@ -261,7 +267,7 @@ def test_root_adb_boot(*, tmp_path: pathlib.Path) -> None:
     files = bootimg.cpio_files(data=gzip.decompress(data=ramdisk))
     assert files[b"sbin/adbd"] == (
         0o100750,
-        b"head" + ROOT_CHECK[:12] + bootimg.MOV_W0_1 + b"tail",
+        b"head" + ROOT_CHECK[:12] + bytes.fromhex("20008052") + b"tail",
     )
     assert files[b"default.prop"][1] == (
         b"ro.secure=1\nro.debuggable=0\npersist.sys.usb.config=adb\n"
@@ -270,6 +276,63 @@ def test_root_adb_boot(*, tmp_path: pathlib.Path) -> None:
     assert files[b"adb_keys"] == (0o100644, b"QAAAAkey me@host\n")
     assert files[b"fstab.mt8163"][1] == b"/dev/system /system ext4 ro wait\n"
     assert files[b"init"] == RAMDISK[b"init"]
+    assert b"init.fosflags.sh" not in files
+
+
+def test_root_adb_boot_keeps_adb_on_in_the_ramdisk(*, tmp_path: pathlib.Path) -> None:
+    fireos = tmp_path / "fireos.zip"
+    adbd = b"head" + THUMB_ROOT_CHECK + b"tail"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(
+            data=stock_boot(
+                files={
+                    **RAMDISK,
+                    b"init.fosflags.sh": (0o100750, FOSFLAGS),
+                    b"sbin/adbd": (0o100750, adbd),
+                }
+            ),
+            zinfo_or_arcname="boot.img",
+        )
+    assert bootimg.ramdisk_fosflags(fireos=fireos)
+    image = bootimg.root_adb_boot(fireos=fireos, key=b"QAAAAkey\n")
+    files = bootimg.cpio_files(data=gzip.decompress(data=unpack(image=image)[2]))
+    assert files[b"sbin/adbd"] == (
+        0o100750,
+        b"head" + THUMB_ROOT_CHECK[:4] + bytes.fromhex("012000bf") + b"tail",
+    )
+    assert files[b"init.fosflags.sh"] == (
+        0o100750,
+        (
+            b"function unset_adb_persistent_property()\n{\n}\n"
+            b"if true; then\n    on\nelse\n        true\nfi\n"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        FOSFLAGS.replace(b"$FOS_FLAGS_ADB_ON", b"$OTHER"),
+        FOSFLAGS.replace(b"        unset_adb_persistent_property\n", b""),
+    ],
+)
+def test_root_adb_boot_needs_the_fosflags_adb_lines(
+    *, script: bytes, tmp_path: pathlib.Path
+) -> None:
+    fireos = tmp_path / "fireos.zip"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(
+            data=stock_boot(
+                files={
+                    **RAMDISK,
+                    b"init.fosflags.sh": (0o100750, script),
+                    b"sbin/adbd": (0o100750, THUMB_ROOT_CHECK),
+                }
+            ),
+            zinfo_or_arcname="boot.img",
+        )
+    with pytest.raises(expected_exception=FatalError, match="does not hold the adb"):
+        bootimg.root_adb_boot(fireos=fireos, key=None)
 
 
 def test_root_adb_boot_with_adb_open_to_any_computer(*, tmp_path: pathlib.Path) -> None:
@@ -296,7 +359,17 @@ def test_root_adb_boot_with_adb_open_to_any_computer(*, tmp_path: pathlib.Path) 
 
 
 @pytest.mark.parametrize(
-    "adbd", [b"no check here", ROOT_CHECK + ROOT_CHECK, ROOT_CHECK[:12] + b"call"]
+    "adbd",
+    [
+        b"no check here",
+        ROOT_CHECK + ROOT_CHECK,
+        ROOT_CHECK[:12] + b"call",
+        ROOT_CHECK + THUMB_ROOT_CHECK,
+        THUMB_ROOT_CHECK[:4] + b"\x00\xf0\x0c\x00",
+        THUMB_ROOT_CHECK[:4] + b"\x00\xf0\x0c\xe8",
+        b"x" + THUMB_ROOT_CHECK,
+        b"xx" + ROOT_CHECK,
+    ],
 )
 def test_root_adbd_needs_exactly_one_root_check(*, adbd: bytes) -> None:
     with pytest.raises(expected_exception=FatalError, match="where it needs exactly"):

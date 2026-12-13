@@ -1,7 +1,7 @@
 """Change the firmware on an Echo Dot (2nd Generation), an Echo (2nd
-Generation), an Echo Dot (3rd Generation) or an Echo Spot (1st Generation)
-over USB: unlock it, or return it to stock. It discovers what state the Echo
-is in and moves it toward the target.
+Generation), an Echo Dot (3rd Generation), an Echo Spot (1st Generation) or an
+Echo Show 5 (2nd Generation) over USB: unlock it, or return it to stock. It
+discovers what state the Echo is in and moves it toward the target.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ from firebreak.entry import (
 )
 from firebreak.host import check_adb, check_python, check_root, check_user
 from firebreak.identify import choices, choose_target
-from firebreak.plugin import FireOs5, FireOs6
+from firebreak.plugin import FireOs6, OneSlot
 from firebreak.restore import restore
 from firebreak.route import root
 from firebreak.support import report, write_test
@@ -87,12 +87,14 @@ The bboe TWRP is a fork of their TWRP tree.
   https://github.com/R0rt1z2/amonet/tree/mt8163-biscuit
   https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/
   https://github.com/R0rt1z2/twrp_device_amazon_echo-mt8163
-Rortiz2 also wrote amonet-radar, kamakiri-donut and amonet-rook, the unlocks
-for the Echo (2nd Generation), the Echo Dot (3rd Generation) and the Echo Spot
-(1st Generation).
+Rortiz2 also wrote amonet-radar, kamakiri-donut, amonet-rook and
+amonet-cronos, the unlocks for the Echo (2nd Generation), the Echo Dot (3rd
+Generation), the Echo Spot (1st Generation) and the Echo Show 5 (2nd
+Generation).
   https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/
   https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-2018-donut.4801400/
   https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-spot-2017-rook.4754878/
+  https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596/
 Rortiz2 takes support for that work.
   https://www.paypal.com/paypalme/R0rt1z2/
   https://ko-fi.com/r0rt1z2
@@ -425,7 +427,7 @@ def cli() -> None:
     ARGUMENTS.factory_reset = options.factory_reset
     ARGUMENTS.insecure_adb = options.insecure_adb
     if ARGUMENTS.factory_reset and not (
-        isinstance(ARGUMENTS.target.installs, FireOs6 | FireOs5)
+        isinstance(ARGUMENTS.target.installs, FireOs6 | OneSlot)
         and ARGUMENTS.target.unlock
     ):
         raise FatalError(

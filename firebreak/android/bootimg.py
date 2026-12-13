@@ -18,14 +18,32 @@ from firebreak.ui import FatalError
 if TYPE_CHECKING:
     import pathlib
 
-ADBD_ROOT_CHECK = re.compile(
-    flags=re.DOTALL,
-    pattern=rb"\x40\x00\x80\x52\xfd\x03\x00\x91\xf3\x0b\x00\xf9(...[\x94-\x97])",
+ADBD_ROOT_CHECKS = (
+    (
+        re.compile(
+            flags=re.DOTALL,
+            pattern=rb"\x40\x00\x80\x52\xfd\x03\x00\x91\xf3\x0b\x00\xf9(...[\x94-\x97])",
+        ),
+        b"\x20\x00\x80\x52",
+        4,
+    ),
+    (
+        re.compile(
+            flags=re.DOTALL,
+            pattern=rb"\x10\xb5\x02\x20(.[\xf0-\xf7].[\xd0-\xdf\xf0-\xff])",
+        ),
+        b"\x01\x20\x00\xbf",
+        2,
+    ),
 )
 ADB_PORT = 5555
 COMMAND_LINE_SIZE = 512
 CPIO_HEADER_SIZE = 110
-MOV_W0_1 = b"\x20\x00\x80\x52"
+FOSFLAGS = b"init.fosflags.sh"
+FOSFLAGS_ADB_BRANCH = b"if [ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 ]; then"
+FOSFLAGS_ADB_UNSET = re.compile(
+    flags=re.MULTILINE, pattern=rb"^( *)unset_adb_persistent_property$"
+)
 
 
 def adb_access(
@@ -165,6 +183,17 @@ def cpio_files(*, data: bytes) -> dict[bytes, tuple[int, bytes]]:
     raise FatalError(message="the boot image's ramdisk ends without a cpio trailer")
 
 
+def keep_adb_on(*, files: dict[bytes, tuple[int, bytes]]) -> None:
+    mode, script = files[FOSFLAGS]
+    script, unsets = FOSFLAGS_ADB_UNSET.subn(repl=rb"\1true", string=script)
+    if FOSFLAGS_ADB_BRANCH not in script or not unsets:
+        raise FatalError(
+            message=f"the boot image's {FOSFLAGS.decode()} does not hold the adb"
+            " lines firebreak patches"
+        )
+    files[FOSFLAGS] = (mode, script.replace(FOSFLAGS_ADB_BRANCH, b"if true; then"))
+
+
 def magisk_binary(*, magiskinit: bytes) -> bytes:
     offset = magiskinit.find(b"\xfd7zXZ\0")
     while offset != -1:
@@ -233,10 +262,16 @@ def magisk_kernel(*, kernel: bytes) -> bytes:
     return kernel[:4] + struct.pack("<I", len(body)) + kernel[8:512] + body
 
 
+def ramdisk_fosflags(*, fireos: pathlib.Path) -> bool:
+    return FOSFLAGS in boot_parts(fireos=fireos)[2]
+
+
 def root_adb_boot(*, fireos: pathlib.Path, key: bytes | None) -> bytes:
     header, kernel, files = boot_parts(fireos=fireos)
     mode, adbd = files[b"sbin/adbd"]
     files[b"sbin/adbd"] = (mode, root_adbd(adbd=adbd))
+    if FOSFLAGS in files:
+        keep_adb_on(files=files)
     adb_access(files=files, key=key, properties=b"service.adb.tcp.port=%d\n" % ADB_PORT)
     unverified(files=files)
     return boot_pack(
@@ -247,13 +282,19 @@ def root_adb_boot(*, fireos: pathlib.Path, key: bytes | None) -> bytes:
 
 
 def root_adbd(*, adbd: bytes) -> bytes:
-    found = [match.start(1) for match in ADBD_ROOT_CHECK.finditer(adbd)]
+    found = [
+        (match.start(1), replacement)
+        for pattern, replacement, alignment in ADBD_ROOT_CHECKS
+        for match in pattern.finditer(adbd)
+        if match.start() % alignment == 0
+    ]
     if len(found) != 1:
         raise FatalError(
             message=f"the boot image's adbd has {len(found)} places that match the"
             " root check firebreak patches, where it needs exactly one"
         )
-    return adbd[: found[0]] + MOV_W0_1 + adbd[found[0] + len(MOV_W0_1) :]
+    ((offset, replacement),) = found
+    return adbd[:offset] + replacement + adbd[offset + len(replacement) :]
 
 
 def unverified(*, files: dict[bytes, tuple[int, bytes]]) -> None:

@@ -54,7 +54,7 @@ from firebreak.host import adb_shell, run
 from firebreak.identify import NO_FASTBOOT_DRIVER, DriverWatch, check_target
 from firebreak.kamakiri_step import authorized, kamakiri_step
 from firebreak.mediatek.libusb import ELEVATES
-from firebreak.plugin import FireOs5, FireOs5Magisk, FireOs6
+from firebreak.plugin import FireOs5Magisk, FireOs6, OneSlot
 from firebreak.probe import state
 from firebreak.states import WAITS, State, shown
 from firebreak.stock import ends_in_fastboot, stage_restore, stock_steps
@@ -825,7 +825,7 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
             if not installed and adb_changes():
                 build = (
                     read_prop(name="ro.build.version.number")
-                    if isinstance(target.installs, FireOs5)
+                    if isinstance(target.installs, OneSlot)
                     else ""
                 )
                 if build.isdigit() and int(build) > int(target.installs.build):
@@ -1033,7 +1033,7 @@ def stages() -> dict[State, Stage]:
         return table | restore_stages()
     if isinstance(ARGUMENTS.target.installs, FireOs6):
         return table | fireos6_stages()
-    if isinstance(ARGUMENTS.target.installs, FireOs5):
+    if isinstance(ARGUMENTS.target.installs, OneSlot):
         return table | root_adb_stages()
     return table | fireos5_stages()
 

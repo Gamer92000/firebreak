@@ -238,6 +238,7 @@ def root_adb(
     monkeypatch.setattr(
         name="root_adb_boot", target=fireos, value=lambda **_: b"R" * 5000
     )
+    monkeypatch.setattr(name="ramdisk_fosflags", target=fireos, value=lambda **_: False)
     monkeypatch.setattr(
         name="confirm", target=fireos, value=lambda **o: calls["confirm"].append(o)
     )
@@ -1847,6 +1848,31 @@ def test_magisk_that_does_not_land_stops_the_run(
         fireos.install_magisk(magisk=tmp_path / "magisk.zip", work=tmp_path)
 
 
+@pytest.mark.parametrize("factory_reset", [False, True])
+def test_root_adb_builds_the_boot_image_before_it_writes(
+    *,
+    adb: FakeAdb,
+    factory_reset: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    root_adb: dict[str, list[object]],
+    scripts: dict[str, str],
+) -> None:
+    def refused(**_: object) -> bytes:
+        raise FatalError(message="does not hold the adb lines")
+
+    monkeypatch.setattr(
+        name="factory_reset", target=fireos.ARGUMENTS, value=factory_reset
+    )
+    monkeypatch.setattr(name="root_adb_boot", target=fireos, value=refused)
+    adb.answers["build-ok"] = ["mount-ok\nro.build.version.number=690917620\nbuild-ok"]
+    with pytest.raises(FatalError, match="does not hold the adb lines"):
+        fireos.stage_install_root_adb()
+    assert root_adb["system"] == []
+    assert scripts == {}
+    assert adb.commands(holding="wiped-ok") == []
+    assert adb.commands(holding="dd if=") == []
+
+
 def test_root_adb_goes_on_the_build_it_roots_without_writing_system(
     *,
     adb: FakeAdb,
@@ -1861,12 +1887,23 @@ def test_root_adb_goes_on_the_build_it_roots_without_writing_system(
         "system": [],
     }
     assert "mount -t ext4 /dev/block/mmcblk0p11" in scripts["system.sh"]
+    assert "if [ 1 = 1 ]" in scripts["system.sh"]
     assert all(host in scripts["system.sh"] for host in fireos.UPDATE_HOSTS)
     assert [remote for _, remote in pushed] == ["/tmp/boot.img"]
     assert "of=/dev/block/mmcblk0p9" in adb.commands(holding="dd if=")[0]
     assert adb.commands(holding="twrp") == []
     assert adb.asked[-1] == ["adb", "reboot"]
     assert fireos.PROGRESS.steps == fireos.PROGRESS.step
+
+
+@pytest.mark.usefixtures("root_adb")
+def test_root_adb_leaves_fosflags_to_the_boot_image_whose_ramdisk_holds_it(
+    *, monkeypatch: pytest.MonkeyPatch, scripts: dict[str, str]
+) -> None:
+    monkeypatch.setattr(name="ramdisk_fosflags", target=fireos, value=lambda **_: True)
+    fireos.stage_install_root_adb()
+    assert "if [ 0 = 1 ]" in scripts["system.sh"]
+    assert all(host in scripts["system.sh"] for host in fireos.UPDATE_HOSTS)
 
 
 @pytest.mark.usefixtures("root_adb")
