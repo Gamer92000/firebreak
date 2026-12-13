@@ -201,6 +201,20 @@ def test_upload_checks_checksum_before_execution() -> None:
     assert b"\xd5" not in port.sent
 
 
+def test_upload_takes_the_checksum_it_is_given_and_computes_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    port, refused, expected = Port(IMAGE), Port(IMAGE), bl2.checksum(IMAGE)
+    computed: list[bytes] = []
+    monkeypatch.setattr(bl2, "checksum", computed.append)
+    bl2.upload(port, IMAGE, expected=expected)
+    assert port.sent[-2:] == [b"\xd5", b"\xff" * 4]
+    assert not computed
+    with pytest.raises(FatalError, match="mismatch"):
+        bl2.upload(refused, IMAGE, expected=b"xx")
+    assert b"\xd5" not in refused.sent
+
+
 def test_window_mode_gives_up_after_its_start_attempts() -> None:
     port = Port(IMAGE, silent=10**6)
     with pytest.raises(FatalError, match="no handshake reply to a0"):

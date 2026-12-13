@@ -3983,6 +3983,21 @@ was running, so the Cannoli guide now tables what each loader answers to
 `getvar product`. A normal reboot through BL2 starts Linux; direct Linux
 startup from the tested RAM context failed.
 
+The image's checksum is taken before the listener starts, never after the
+upload. D5 follows the loader's last `00 00`, and a bootloader that names
+itself `U-Boot 2019.04-gb8c5f60` waits about 200 ms for it: past that it
+answers `d7` and three words, at 200 ms steps, the shape of a SEND_DA reply
+to a command the computer never sent, and never echoes D5. That is read
+from two usbmon recordings, of 2026-12-08 and 2026-12-12, from Dots that
+stopped there, and not from the bootloader's code. The XOR over the 2 MB
+took 35 ms on one computer and 722 ms on a Raspberry Pi 3B+, so `d5` left
+about 550 ms after the ack on both of those and 35 ms on a fast one. The
+second Dot took its loaders and was rooted once the checksum was taken
+before `bl2.listen()`; no other Echo has run that. Taken at the start of
+`upload()` instead, it delays `a0`, and the bootloader answers `01`.
+Whether the builds before `gb8c5f60` wait as little is not read. Laser's
+route still takes its checksum after the upload.
+
 On Linux the window is a `/dev/ttyACM*` node, which a user opens only through
 `contrib/73-<device>.rules`. Laser's node could not be opened for its first
 ~100 ms, so the listener keeps trying while the port is listed. A port that

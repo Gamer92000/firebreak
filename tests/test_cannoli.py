@@ -322,7 +322,7 @@ def loader_that(monkeypatch: pytest.MonkeyPatch, *, answers: int) -> list[str]:
             raise FatalError(message=cannoli.NO_PRELOADER)
         return Port()
 
-    def upload(_port: object, _data: bytes) -> None:
+    def upload(_port: object, _data: bytes, **_options: object) -> None:
         order.append("upload")
 
     monkeypatch.setattr(cannoli.bl2, "listen", listen)
@@ -875,6 +875,35 @@ def test_ram_takes_the_bootloader_s_serial_over_the_one_adb_showed(
     real.ram(tmp_path / "access.img", "cannoli")
     assert echo.serial == OTHER
     assert real.target == ["-s", OTHER]
+
+
+@pytest.mark.usefixtures("rig")
+def test_ram_takes_the_checksum_before_it_listens(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    order: list[object] = []
+    real = cannoli.bl2.checksum
+
+    def checksum(data: bytes) -> bytes:
+        order.append("checksum")
+        return real(data)
+
+    def listen(_seconds: float = 45, *, ready: threading.Event | None = None) -> object:
+        order.append("listen")
+        assert ready is not None
+        ready.set()
+        return Port()
+
+    def upload(_port: object, _data: bytes, *, expected: bytes) -> None:
+        order.append(("upload", expected))
+
+    for name, fake in (("checksum", checksum), ("listen", listen), ("upload", upload)):
+        monkeypatch.setattr(cannoli.bl2, name, fake)
+    transport, _ = ram_rig(
+        monkeypatch, tmp_path, product="cannoli", serialno=SERIAL, tty=False
+    )
+    transport.ram(tmp_path / "access.img", "cannoli")
+    assert order == ["checksum", "listen", ("upload", real(b"image"))]
 
 
 @pytest.mark.usefixtures("rig", "parts")

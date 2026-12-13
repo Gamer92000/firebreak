@@ -149,7 +149,12 @@ def until_read(port: serial.Serial, wanted: bytes, *, seconds: float) -> bytes:
 
 
 def upload(  # ruff: ignore[complex-structure]
-    port: serial.Serial, image: bytes, *, trace: Trace = None, window: bool = False
+    port: serial.Serial,
+    image: bytes,
+    *,
+    expected: bytes | None = None,
+    trace: Trace = None,
+    window: bool = False,
 ) -> None:
     if not image.startswith(b"\xd0\x0d\xfe\xed") or not 0 < len(image) <= MAX_IMAGE:
         raise FatalError(message="Invalid BL2 FIT upload")
@@ -185,7 +190,7 @@ def upload(  # ruff: ignore[complex-structure]
         if port.write(block) != len(block):
             raise FatalError(message="Short BL2 image write; execution refused")
     port.flush()
-    reply(checksum(image), image_wait)
+    reply(expected if expected is not None else checksum(image), image_wait)
     reply(b"\0\0", ack_wait)
     for value in (b"\xd5", b"\xff\xff\xff\xff"):
         sent(value)

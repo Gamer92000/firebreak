@@ -150,6 +150,16 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- A Cannoli or Brownie run from a slow computer no longer stops at the
+  jump with `BL2 response mismatch (expected d5, got d7)`. The image's
+  checksum was taken after the upload, between the bootloader's last ack
+  and `d5`: 35 ms on a fast computer, and 722 ms on a Raspberry Pi 3B+. A
+  bootloader that names itself `U-Boot 2019.04-gb8c5f60` waits about 200 ms
+  for `d5`, then answers a SEND_DA reply to a command the computer never
+  sent. firebreak now takes the checksum before it listens for the
+  bootloader. Two Dots stopped there, on 2026-12-08 and 2026-12-12; the
+  second was rooted with the checksum taken there, and no other Echo has
+  run it. Laser's route still takes its checksum after the upload.
 - On Linux, firebreak no longer refuses to start when the user is not in the
   `plugdev` group. Local desktop users covered by `TAG+="uaccess"` in the udev
   rules, and distributions without `plugdev` (such as Arch and Fedora), can run

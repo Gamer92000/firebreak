@@ -292,6 +292,7 @@ class Transport:
     # showed a step ticking by while it waited for an Enter nothing showed (2026-12-01).
     def ram(self, image: pathlib.Path, product: str) -> None:
         data = image.read_bytes()
+        expected = bl2.checksum(data)
         PROGRESS.end()
         say(
             text=f"To start {image.stem} in the bootloader's USB loader, the Echo's"
@@ -311,7 +312,7 @@ class Transport:
                 try:
                     with future.result(timeout=50) as port:
                         PROGRESS.note(message="The Echo's bootloader answered.")
-                        bl2.upload(port, data)
+                        bl2.upload(port, data, expected=expected)
                 except bl2.PortDeniedError as error:
                     PROGRESS.end(failed=True)
                     raise FatalError(message=port_denied(port=str(error))) from None
