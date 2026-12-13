@@ -11,6 +11,7 @@ import pytest
 from firebreak import ui
 from firebreak.devices import BISCUIT, RADAR, TARGETS
 
+FROM_GIT = "--from git+https://github.com/Gamer92000/gamer-firebreak"
 URL = (
     "https://ftvdb.com/echo/firmware/com.amazon.biscuit.android.os/"
     "723886117a7a4a8a543c2ec955dcd54e-13222529668-fire-os-6574-1-ns65741-8138-2026-08-31/"
@@ -94,7 +95,7 @@ def test_asked_for_names_the_report_as_this_run_was_started(
     monkeypatch.setattr(name="executable", target=sys, value="/usr/bin/python3")
     said = ui.asked_for()
     assert "run `python3 -m firebreak report` and paste both this run's output" in said
-    assert "#firebreak-support in the 0x7E Labs Discord" in said
+    assert "https://github.com/Gamer92000/gamer-firebreak/issues" in said
     assert "`python3 -m firebreak write-test` then tells" in said
 
 
@@ -197,7 +198,7 @@ def test_invocation_names_uvx_for_a_uvx_run(*, monkeypatch: pytest.MonkeyPatch) 
     )
     monkeypatch.setattr(name="prefix", target=sys, value="/c/uv/archive-v0/x")
     monkeypatch.setattr(name="base_prefix", target=sys, value="/usr")
-    assert ui.invocation(options=["report"]) == "`uvx firebreak@latest report`"
+    assert ui.invocation(options=["report"]) == f"`uvx {FROM_GIT} firebreak report`"
     monkeypatch.setattr(
         name="base_prefix",
         target=sys,
@@ -205,7 +206,7 @@ def test_invocation_names_uvx_for_a_uvx_run(*, monkeypatch: pytest.MonkeyPatch) 
     )
     assert (
         ui.invocation(options=["report"])
-        == "`uvx --managed-python firebreak@latest report`"
+        == f"`uvx --managed-python {FROM_GIT} firebreak report`"
     )
     monkeypatch.setattr(name="prefix", target=sys, value="/home/me/.venv")
     assert ui.invocation(options=["report"]) == "`firebreak report`"
@@ -446,14 +447,18 @@ def test_title_names_the_target_s_device(
         (
             "/c/archive-v0/x/bin/firebreak",
             "/c/uv/archive-v0/x",
-            ("run", "uvx firebreak@latest"),
+            ("run", f"uvx {FROM_GIT} firebreak"),
         ),
         (
             "/home/me/.venv/bin/firebreak",
             "/home/me/.venv",
-            ("run", "uvx firebreak@latest"),
+            ("run", f"uvx {FROM_GIT} firebreak"),
         ),
-        ("/home/me/src/firebreak/__main__.py", "/usr", ("run", "uvx firebreak@latest")),
+        (
+            "/home/me/src/firebreak/__main__.py",
+            "/usr",
+            ("run", f"uvx {FROM_GIT} firebreak"),
+        ),
     ],
 )
 def test_upgrade_always_offers_uvx(

@@ -1,16 +1,20 @@
 # Contributing
 
+This is gamer-firebreak, an unofficial fork of bboe/firebreak. A problem with
+a route the fork adds, for the Echo Dot (5th Generation), the Echo Dot (4th
+Generation) or the Echo (4th Generation), is not firebreak's: firebreak's
+Discord and issue tracker are the official project's. Ask in this repository's
+issues instead.
+
 ## Asking for help or a new Echo
 
-- For a run that failed, or for help running firebreak, ask in
-  `#firebreak-support` in the
-  [0x7E Labs Discord](https://discord.gg/huE5XhWbsz). Paste the run's output
-  and what `uvx firebreak@latest report` prints. Most failed runs come from
-  the Echo, the cable, the USB port or a driver. If you refuse to use Discord,
-  the "Help without Discord" form asks for the same and for one short reason.
-- Open an issue for a bug only when you are sure the fault is in firebreak or
-  in the unlock it runs. Open one to ask for a new Echo or bootloader. Each
-  form says what to paste.
+- For a run that failed, or for help running gamer-firebreak,
+  [open an issue](https://github.com/Gamer92000/gamer-firebreak/issues/new/choose).
+  Paste the run's output and what `uv run firebreak report` prints. Most failed
+  runs come from the Echo, the cable, the USB port or a driver.
+- Open an issue for a bug only when you are sure the fault is in
+  gamer-firebreak or in the unlock it runs. Open one to ask for a new Echo or
+  bootloader. Each form says what to paste.
 
 Each request for an Echo carries an `unlock:` label that gives its status:
 

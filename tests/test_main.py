@@ -248,7 +248,7 @@ def test_a_newer_release_is_named_with_how_to_upgrade(
 ) -> None:
     newer = update_checker.UpdateResult(
         available="9.0.0",
-        package="firebreak",
+        package="gamer-firebreak",
         release_date=None,
         running=main.__version__,
     )
@@ -261,8 +261,8 @@ def test_a_newer_release_is_named_with_how_to_upgrade(
     out, err = capsys.readouterr()
     *notice, line = out.splitlines()
     assert " ".join(" ".join(notice).split()) == (
-        f"Version {main.__version__} of firebreak is outdated. Version 9.0.0 is"
-        " available. To use it, run:"
+        f"Version {main.__version__} of gamer-firebreak is outdated. Version"
+        " 9.0.0 is available. To use it, run:"
     )
     assert line == "  " + command
     assert err == ""
@@ -311,7 +311,7 @@ def test_a_run_checks_for_an_update_once(*, monkeypatch: pytest.MonkeyPatch) -> 
     with pytest.raises(SystemExit):
         main.cli()
     assert checked == [
-        {"package_name": "firebreak", "package_version": main.__version__}
+        {"package_name": "gamer-firebreak", "package_version": main.__version__}
     ]
 
 

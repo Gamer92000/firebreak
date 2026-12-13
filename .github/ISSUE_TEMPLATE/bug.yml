@@ -1,19 +1,17 @@
-name: A bug in firebreak
+name: A bug in gamer-firebreak
 description: >-
-  firebreak, or the unlock it runs, does the wrong thing. For a run that
-  failed on your Echo, ask in Discord first.
+  gamer-firebreak, or the unlock it runs, does the wrong thing. For a run that
+  failed on your Echo, use the help form first.
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: >-
         Most failed runs come from the Echo, the cable, the USB port or a
-        driver, not from firebreak. Ask in #firebreak-support in the
-        [0x7E Labs Discord](https://discord.gg/huE5XhWbsz) first, or use the
-        "Help without Discord" form, and open
-        this issue only when you are sure the fault is in firebreak or in the
-        unlock it runs. `report` hides your Echo's serial number. Replace it
-        with SERIAL anywhere else you paste it.
+        driver, not from gamer-firebreak. Use the "A run failed, or you need
+        help" form first, and open this issue only when you are sure the fault
+        is in gamer-firebreak or in the unlock it runs. `report` hides your
+        Echo's serial number. Replace it with SERIAL anywhere else you paste it.
   - type: dropdown
     id: device
     attributes:
@@ -22,6 +20,9 @@ body:
         - Echo (2nd Generation), XC56PY, radar
         - Echo Dot (2nd Generation), RS03QR, biscuit
         - Echo Dot (3rd Generation), D9N29T, donut
+        - Echo Dot (4th Generation), B7W64E, brownie
+        - Echo Dot (5th Generation), C2N6L4, cannoli
+        - Echo (4th Generation), L4S3RE, laser
         - Other
     validations:
       required: true
@@ -35,7 +36,7 @@ body:
     attributes:
       label: The bug
       description: >-
-        What firebreak or the unlock does wrong, and why you are sure the
+        What gamer-firebreak or the unlock does wrong, and why you are sure the
         fault is not in the Echo or the computer.
     validations:
       required: true
@@ -50,8 +51,9 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: What `uvx firebreak@latest report` prints
-      description: Run it after the failure. It writes no partition.
+      label: What `uv run firebreak report` prints
+      description: >-
+        Run it after the failure, from the checkout. It writes no partition.
       render: text
     validations:
       required: true

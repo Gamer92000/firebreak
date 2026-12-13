@@ -396,7 +396,7 @@ def check_for_update() -> None:
         import update_checker  # ruff: ignore[import-outside-top-level]
 
         result = update_checker.UpdateChecker().check(
-            package_name="firebreak", package_version=__version__
+            package_name="gamer-firebreak", package_version=__version__
         )
         if result:
             how, line = upgrade()
@@ -615,7 +615,10 @@ def option_parents(*, hidden: bool = False) -> dict[str, argparse.ArgumentParser
                 " Alexa setup"
             ),
         ),
-        ("--no-update-check", "do not ask PyPI whether a newer firebreak exists"),
+        (
+            "--no-update-check",
+            "do not ask PyPI whether a newer gamer-firebreak exists",
+        ),
         (
             "--no-wait",
             ("start the writes at once, without the 10 seconds that Ctrl-C cancels in"),

@@ -1,29 +1,14 @@
-name: Help without Discord
+name: A run failed, or you need help
 description: >-
-  Ask for help with a failed run here only if you refuse to use Discord.
+  A run of gamer-firebreak failed, or you need help running it.
 labels: [support]
 body:
   - type: markdown
     attributes:
       value: >-
-        Help is faster in #firebreak-support in the
-        [0x7E Labs Discord](https://discord.gg/huE5XhWbsz). Use this form only
-        if you refuse to use Discord. `report` hides your Echo's serial number.
-        Replace it with SERIAL anywhere else you paste it.
-  - type: checkboxes
-    id: discord
-    attributes:
-      label: Discord
-      options:
-        - label: I refuse to use Discord, and I accept slower help here.
-          required: true
-  - type: input
-    id: reason
-    attributes:
-      label: Why not Discord
-      description: One short reason.
-    validations:
-      required: true
+        Most failed runs come from the Echo, the cable, the USB port or a
+        driver. `report` hides your Echo's serial number. Replace it with
+        SERIAL anywhere else you paste it.
   - type: dropdown
     id: device
     attributes:
@@ -32,6 +17,9 @@ body:
         - Echo (2nd Generation), XC56PY, radar
         - Echo Dot (2nd Generation), RS03QR, biscuit
         - Echo Dot (3rd Generation), D9N29T, donut
+        - Echo Dot (4th Generation), B7W64E, brownie
+        - Echo Dot (5th Generation), C2N6L4, cannoli
+        - Echo (4th Generation), L4S3RE, laser
         - Other
     validations:
       required: true
@@ -53,8 +41,9 @@ body:
   - type: textarea
     id: report
     attributes:
-      label: What `uvx firebreak@latest report` prints
-      description: Run it after the failure. It writes no partition.
+      label: What `uv run firebreak report` prints
+      description: >-
+        Run it after the failure, from the checkout. It writes no partition.
       render: text
     validations:
       required: true

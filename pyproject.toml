@@ -9,11 +9,11 @@ dependencies = [
     "update_checker==1.0.1",
     "zstandard==0.25.0",
 ]
-description = "Root an Echo Dot (2nd Generation), an Echo (2nd Generation) or an Echo Dot (3rd Generation), or return it to stock"
+description = "Root an Echo Dot (2nd, 3rd, 4th or 5th Generation) or an Echo (2nd or 4th Generation), or return it to stock. Unofficial fork of bboe/firebreak."
 dynamic = ["version"]
 license = "BSD-2-Clause"
 license-files = ["LICENSE.txt"]
-name = "firebreak"
+name = "gamer-firebreak"
 readme = "README.md"
 requires-python = ">=3.12"
 
@@ -24,8 +24,8 @@ brotli = ["Brotli==1.2.1"]
 firebreak = "firebreak.__main__:main"
 
 [project.urls]
-Changelog = "https://github.com/bboe/firebreak/blob/main/CHANGELOG.md"
-Source = "https://github.com/bboe/firebreak"
+Changelog = "https://github.com/Gamer92000/gamer-firebreak/blob/main/CHANGELOG.md"
+Source = "https://github.com/Gamer92000/gamer-firebreak"
 
 [tool.coverage.paths]
 firebreak = ["firebreak/", "*/site-packages/firebreak/"]
@@ -37,6 +37,9 @@ show_missing = true
 omit = ["*/firebreak/__main__.py"]
 parallel = true
 source_pkgs = ["firebreak"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["firebreak"]
 
 [tool.hatch.version]
 path = "firebreak/__init__.py"

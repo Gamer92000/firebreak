@@ -1,4 +1,22 @@
-# firebreak
+# gamer-firebreak
+
+> [!IMPORTANT]
+> gamer-firebreak is an unofficial fork of
+> [bboe/firebreak](https://github.com/bboe/firebreak), the official firebreak.
+> It adds routes for the Echo Dot (5th Generation), the Echo Dot (4th
+> Generation) and the Echo (4th Generation), which the official firebreak does
+> not have. It is not on PyPI: the `firebreak` package there is the official
+> one. Run this fork from a checkout, as `uv run firebreak`:
+>
+> ```sh
+> git clone https://github.com/Gamer92000/gamer-firebreak
+> cd gamer-firebreak
+> uv sync
+> ```
+>
+> Problems with a route this fork adds are not firebreak's: report them in
+> [this repository's issues](https://github.com/Gamer92000/gamer-firebreak/issues/new/choose),
+> not in `#firebreak-support` or firebreak's issue tracker.
 
 firebreak unlocks and roots an Echo Dot (2nd Generation), an Echo (2nd
 Generation) or an Echo Dot (3rd Generation) over USB, or returns it to stock.
@@ -161,7 +179,7 @@ options:
   -h, --help         show this help message and exit
   --credits          show acknowledgement of those whose work firebreak is
                      built upon and exit
-  --no-update-check  do not ask PyPI whether a newer firebreak exists
+  --no-update-check  do not ask PyPI whether a newer gamer-firebreak exists
   --verbose          print each adb and fastboot command, its exit status and
                      the time, and each state the Echo reaches
   --version          show program's version number and exit
@@ -340,11 +358,11 @@ Brownie, works the same way.
 
 ## Reporting a problem
 
-When a run fails, run `uvx firebreak@latest report`. Then go to
-`#firebreak-support` in the
-[0x7E Labs Discord](https://discord.gg/huE5XhWbsz) and paste both the output of
-the run that failed and what `report` prints. `report` writes no partition,
-and it copies what it prints to the clipboard where it can.
+When a run fails, run `uv run firebreak report` from the checkout. Then
+[open an issue](https://github.com/Gamer92000/gamer-firebreak/issues/new/choose)
+and paste both the output of the run that failed and what `report` prints.
+`report` writes no partition, and it copies what it prints to the clipboard
+where it can.
 
 ## Credits
 
@@ -389,8 +407,8 @@ firebreak uses the BSD 2-Clause license, in [LICENSE.txt][license]. This
 repository contains no Amazon code, and firebreak is not affiliated with,
 endorsed by, or supported by Amazon.
 
-[license]: https://github.com/bboe/firebreak/blob/main/LICENSE.txt
-[measurements]: https://github.com/bboe/firebreak/blob/main/docs/measurements.md
-[troubleshooting]: https://github.com/bboe/firebreak/blob/main/docs/troubleshooting.md
-[troubleshooting-windows]: https://github.com/bboe/firebreak/blob/main/docs/troubleshooting.md#windows
-[unlocking]: https://github.com/bboe/firebreak/blob/main/docs/unlocking.md
+[license]: https://github.com/Gamer92000/gamer-firebreak/blob/main/LICENSE.txt
+[measurements]: https://github.com/Gamer92000/gamer-firebreak/blob/main/docs/measurements.md
+[troubleshooting]: https://github.com/Gamer92000/gamer-firebreak/blob/main/docs/troubleshooting.md
+[troubleshooting-windows]: https://github.com/Gamer92000/gamer-firebreak/blob/main/docs/troubleshooting.md#windows
+[unlocking]: https://github.com/Gamer92000/gamer-firebreak/blob/main/docs/unlocking.md

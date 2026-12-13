@@ -186,7 +186,7 @@ def test_the_readme_gives_the_udev_commands_a_run_prints() -> None:
 
 
 def test_the_wheel_takes_its_version_from_the_package() -> None:
-    assert importlib.metadata.version("firebreak") == __version__
+    assert importlib.metadata.version("gamer-firebreak") == __version__
 
 
 def test_version() -> None:

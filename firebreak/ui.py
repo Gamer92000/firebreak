@@ -24,6 +24,7 @@ BOOT0_EMPTY = (
     " and firebreak takes it from there by itself when it runs again on this"
     " computer"
 )
+ISSUES = "https://github.com/Gamer92000/gamer-firebreak/issues"
 MANAGED_PYTHON = re.compile(pattern=r"cpython-\d[^-]*-[^-]+-[^-]+-[^-]+")
 MINUTE = 60
 MOST_RELIABLE = (
@@ -32,15 +33,15 @@ MOST_RELIABLE = (
 )
 ON_CLIPBOARD = (
     "Everything after the line that asks for help is on your clipboard. Paste"
-    " it in #firebreak-support with the output of the run that failed."
+    " it in an issue with the output of the run that failed."
 )
 RELEASES = "https://github.com/bboe/firebreak/releases/latest"
+SOURCE = "git+https://github.com/Gamer92000/gamer-firebreak"
 SPINNER = "\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f"
 SUPPORT = (
-    "If you are troubleshooting a problem and would like help, please stop by"
-    " #firebreak-support in the 0x7E Labs Discord,"
-    " https://discord.gg/huE5XhWbsz, and paste both the output of the run that"
-    " failed and everything below."
+    "If you are troubleshooting a problem and would like help, please open an"
+    f" issue at {ISSUES}, and paste both the output of the run that failed and"
+    " everything below."
 )
 WAIT = 600
 
@@ -185,9 +186,8 @@ def amonet_has_no_fastboot() -> str:
 def asked_for() -> str:
     return (
         f"If it fails the same way, run {invocation(options=['report'])} and"
-        " paste both this run's output and what the report prints in"
-        " #firebreak-support in the 0x7E Labs Discord,"
-        f" https://discord.gg/huE5XhWbsz: the report says what this {title()}'s"
+        " paste both this run's output and what the report prints in an issue"
+        f" at {ISSUES}: the report says what this {title()}'s"
         f" eMMC and partitions are. {invocation(options=['write-test'])} then tells"
         " a failing card from a failing cable."
     )
@@ -369,8 +369,8 @@ def upgrade() -> tuple[str, str]:
 
 def uvx() -> list[str]:
     if MANAGED_PYTHON.fullmatch(string=pathlib.Path(sys.base_prefix).name):
-        return ["uvx", "--managed-python", "firebreak@latest"]
-    return ["uvx", "firebreak@latest"]
+        return ["uvx", "--managed-python", "--from", SOURCE, "firebreak"]
+    return ["uvx", "--from", SOURCE, "firebreak"]
 
 
 def warn(*, text: str) -> None:

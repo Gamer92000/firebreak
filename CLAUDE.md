@@ -15,6 +15,17 @@ the ring, the timings, and what an Echo's bootrom does. `docs/plugins.md`
 covers the plugin API: devices, unlocks and their plans.
 `docs/troubleshooting.md` holds the user-facing fixes the README left out.
 
+This is gamer-firebreak, an unofficial fork of bboe/firebreak, and it is not
+on PyPI: users run it from a checkout, as `uv run firebreak`. Upstream is
+merged in, so what upstream names `firebreak` keeps that name: the package,
+the command, `FIREBREAK_*`, and the paths a run writes on an Echo and on the
+computer. Only the repository and the project in `pyproject.toml` are
+gamer-firebreak. A run asks PyPI about `gamer-firebreak`, so that it never
+offers the official `firebreak` as an upgrade of itself: that package has
+none of the Cannoli, Brownie and Laser routes. A failed run, and `report`,
+send people to this repository's issues, not to firebreak's Discord or
+tracker.
+
 ## Commands
 
 ```sh
@@ -30,16 +41,18 @@ uvx --with tox-uv tox -e build,test    # pytest and coverage on Python 3.12, or 
   are three dependencies, each pinned exactly: pyserial, which the emOS probe
   and the bootrom step open a port with, pyusb, which a donut's bootrom is
   driven over because a serial port cannot reach it, and update_checker,
-  which tells a run that PyPI has a newer firebreak. One extra, `brotli`, is
-  pinned the same way and installs only on request: it reads the brotli
-  `system` and `vendor` data athena's and theia's OTAs ship, which no route
-  needs. Everything else is the standard library. Users run it
-  with `uvx firebreak@latest` from PyPI, or
-  `uvx 'firebreak[brotli]@latest'` to survey those two.
+  which asks PyPI whether a newer gamer-firebreak exists. One extra,
+  `brotli`, is pinned the same way and installs only on request: it reads the
+  brotli `system` and `vendor` data athena's and theia's OTAs ship, which no
+  route needs. Everything else is the standard library. Users run this fork
+  from a checkout, as `uv run firebreak`. It is not on PyPI: `firebreak`
+  there is the official package, and `uvx 'firebreak[brotli]@latest'` is
+  that package with the extra, to survey those two.
 - A release is a `v` tag matching `__version__` in `firebreak/__init__.py`,
   which hatchling also reads for the package. `release.yml` publishes the
   wheel to PyPI by trusted publishing and attaches the sdist and wheel to a
   GitHub release. Each release adds its dated section to `CHANGELOG.md` first.
+  This fork has no release, and publishes nothing to PyPI.
 - Every module but `__main__.py` keeps 90% line coverage, each on its own.
   `test` fails a module below that. CI puts the report in the job summary
   and the HTML in a `coverage` artifact. The tests build their own payloads, boot

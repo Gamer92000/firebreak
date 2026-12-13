@@ -1,5 +1,5 @@
 name: Support a new Echo or bootloader
-description: Ask for an Echo, or a bootloader of one, that firebreak does not unlock.
+description: Ask for an Echo, or a bootloader of one, that gamer-firebreak does not unlock.
 labels: [enhancement]
 body:
   - type: input
@@ -7,7 +7,7 @@ body:
     attributes:
       label: Echo
       description: The model name and number, and the codename if you know it.
-      placeholder: Echo Dot (4th Generation), B7W64E, brownie
+      placeholder: Echo Show 5 (1st Generation), H23K37, checkers
     validations:
       required: true
   - type: textarea

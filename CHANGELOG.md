@@ -130,6 +130,24 @@ This project adheres to [Semantic Versioning](https://semver.org).
   3.14. Brotli 1.1.0 had none, so on Python 3.14 the extra was built from
   source and needed a C compiler.
 
+### Changed
+
+- A run asks PyPI about `gamer-firebreak`, not `firebreak`, the repository is
+  `Gamer92000/gamer-firebreak`, and the project in `pyproject.toml` is named
+  the same. Nothing is on PyPI under the new name, so a run no longer offers
+  the official firebreak's newer versions as an upgrade of itself: they have
+  none of the Cannoli, Brownie and Laser routes. The wheel it builds is
+  `gamer_firebreak`, and still holds the `firebreak` package, with its
+  `firebreak` command.
+- A run that `uvx` started names its commands `uvx --from
+  git+https://github.com/Gamer92000/gamer-firebreak firebreak`, where it named
+  `uvx firebreak@latest`, the official package.
+- A failed run, and `report`, point to this repository's issues,
+  `https://github.com/Gamer92000/gamer-firebreak/issues`, where they pointed
+  to firebreak's `#firebreak-support` Discord. The issue forms do the same,
+  offer the Echo Dot (4th and 5th Generation) and the Echo (4th Generation),
+  and ask for `uv run firebreak report`.
+
 ### Fixed
 
 - On Linux, firebreak no longer refuses to start when the user is not in the
