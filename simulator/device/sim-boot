@@ -76,7 +76,10 @@ REPORTS = (
     "assetsSuccess",
 )
 ROOK_NULLED = ("lk", "tee1", "tee2")
-ROOT_ADBD = bytes.fromhex("40008052fd030091f30b00f920008052")
+ROOT_ADBDS = (
+    bytes.fromhex("40008052fd030091f30b00f920008052"),
+    bytes.fromhex("10b50220012000bf"),
+)
 RUN = pathlib.Path("/sim/run")
 HOLDER = RUN / "holder"
 HOLDER_LOG = RUN / "holder.log"
@@ -254,7 +257,7 @@ def enter(*, spec: dict) -> None:
         folder.chmod(mode if spec["uid"] else 0o755)
     if spec.get("twrp") == "v1":
         null_bootloaders()
-    elif spec.get("twrp") == "rook":
+    elif spec.get("twrp") in {"cronos", "rook"}:
         null_rook_bootloaders()
     elif spec.get("twrp") in {"bboe", "v2"}:
         if spec["twrp"] == "bboe":
@@ -263,7 +266,7 @@ def enter(*, spec: dict) -> None:
 
 
 def expose_hosts(*, flavor: str) -> None:
-    if flavor != "fire-os-5" or not (BY_NAME / "system").exists():
+    if flavor not in {"fire-os-5", "fire-os-6"} or not (BY_NAME / "system").exists():
         return
     read = mounted_read(path=BY_NAME / "system", wanted={"hosts": ("etc/hosts",)})
     hosts = pathlib.Path("/system/etc/hosts")
@@ -592,6 +595,8 @@ def null_rook_bootloaders() -> None:
         named = BY_NAME / part
         link(path=BY_NAME / f"{part}_real", target=named.resolve())
         link(path=named, target="/dev/null")
+    if (BY_NAME / "swdl").exists():
+        link(path=BY_NAME / "recovery", target=(BY_NAME / "swdl").resolve())
 
 
 def point_boot_at_fire_os() -> None:
@@ -647,8 +652,9 @@ def ramdisk_facts(*, path: pathlib.Path) -> dict:
     files = ramdisk_files(path=path) or {}
     fstabs = [body for name, body in files.items() if name.startswith("fstab.")]
     return {
-        "adbd_root": ROOT_ADBD in files.get("sbin/adbd", b""),
+        "adbd_root": any(root in files.get("sbin/adbd", b"") for root in ROOT_ADBDS),
         "default": files.get("default.prop", b"").decode(errors="replace"),
+        "flags": files.get("init.fosflags.sh", b"").decode(errors="replace"),
         "verify": any(b"verify" in body for body in fstabs),
     }
 

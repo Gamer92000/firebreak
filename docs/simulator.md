@@ -23,6 +23,7 @@ DEVICE=rook simulator/run.sh OUT restore --force --only-userdata BACKUP
 DEVICE=rook simulator/run.sh OUT unlock
 DEVICE=rook START=twrp simulator/run.sh OUT stock --force
 DEVICE=rook STOCK=690917620 simulator/run.sh OUT unlock --force
+DEVICE=cronos simulator/run.sh OUT unlock
 uvx --with tox-uv tox -e simulator                # every simulator test
 uvx --with tox-uv tox -e simulator -- -m donut     # one device's
 uvx --with tox-uv tox -e simulator -- -k donut-unlock  # one test
@@ -45,7 +46,9 @@ python3 simulator/trace.py --commands OUT.jsonl  # with the payload commands per
 stock fastboot, from 690917620, which writes 690918120's `/system`, with
 `--factory-reset` from TWRP, a backup and its `restore --only-userdata`, which
 must not write boot0, and a `stock` from TWRP, which must write boot0's
-second pair before its first and never clear it, then an `unlock` from it. The
+second pair before its first and never clear it, then an `unlock` from it,
+and on a cronos `unlock` from stock fastboot and with `--factory-reset` from
+TWRP. The
 entry tests cover the entry
   commands. The two older stocks are there for the 2022 fastbrick, which a start
   on 8349 never reaches. Otherwise which build a route starts from is the unit
@@ -56,19 +59,19 @@ entry tests cover the entry
   pytest-xdist's `-n`, each worker adds its name to `FIREBREAK_SIM` and
   `FIREBREAK_SIM_CACHE`, such as `~/.cache/firebreak-sim-gw0`, so each worker
   runs its own Dot.
-- `.github/workflows/simulator.yml` runs them on GitHub's Ubuntu runners in six
-  jobs, all at once: biscuit's entry tests, its Fire OS 5 move, its other
-  routes, donut's tests, radar's and rook's. Each job runs its tests with `-n
-  auto`, a Dot per CPU. A job per route took 14 jobs, and a free plan runs 20 at
-  once, so a new test queued behind the others. On 2026-11-29 the five jobs then
-  run took 3m 28s, where 14 took 4m 0s to 4m 12s. A Dot that shares a runner
-  with 3 others takes 10% to 30% longer per test. biscuit's 24 tests kept 4 Dots
-  busy for 5 minutes in one job, and the Fire OS 5 move, the longest test, took
-  209 s next to 3 other Dots, so biscuit's tests run in three jobs. A pull
-  request or a push to main that touches `firebreak/`, `simulator/`,
-  `pyproject.toml` or the workflow runs every test, as does a run started by
-  hand. It is not a required check, so a slow run never holds up a merge.
-  `simulator/fetch.py` first downloads what `dot.py create` reads for the
+- `.github/workflows/simulator.yml` runs them on GitHub's Ubuntu runners in
+  seven jobs, all at once: biscuit's entry tests, its Fire OS 5 move, its other
+  routes, donut's tests, radar's, rook's and cronos's. Each job runs its tests
+  with `-n auto`, a Dot per CPU. A job per route took 14 jobs, and a free plan
+  runs 20 at once, so a new test queued behind the others. On 2026-11-29 the
+  five jobs then run took 3m 28s, where 14 took 4m 0s to 4m 12s. A Dot that
+  shares a runner with 3 others takes 10% to 30% longer per test. biscuit's 24
+  tests kept 4 Dots busy for 5 minutes in one job, and the Fire OS 5 move, the
+  longest test, took 209 s next to 3 other Dots, so biscuit's tests run in three
+  jobs. A pull request or a push to main that touches `firebreak/`,
+  `simulator/`, `pyproject.toml` or the workflow runs every test, as does a run
+  started by hand. It is not a required check, so a slow run never holds up a
+  merge. `simulator/fetch.py` first downloads what `dot.py create` reads for the
   device, through firebreak's own `fetch`, which tries the mirror first.
   firebreak fetches the OTAs itself during the run, into the simulator's cache,
   and after a passing run `fetch.py --keep` copies each download firebreak names
@@ -211,6 +214,19 @@ entry tests cover the entry
   `init.fosflags.sh` holds `if true; then`, and no fstab in the ramdisk says
   `verify`; the shell is then uid 0. Otherwise it boots with adb off, as stock
   does. Its Fire OS answers on USB only through adb, as `Alexa` does.
+- `DEVICE=cronos` makes an Echo Show 5 (2nd Generation). Its table is the 16
+  partitions read from a Show's GPT on 2026-12-13, one slot with `lk`, `boot`,
+  `recovery`, `swdl` and `system`, on a 15,273,600-sector disk. It is the rook
+  with these changes, read on that Show or its OTAs. Its stock is Fire OS 6575.1
+  (NS65751/8892), and its `/system` holds no `init.fosflags.sh`, because the
+  Show's is in the boot image's ramdisk. Fire OS boots with adb only when that
+  ramdisk's copy holds `if true; then`, and its `adbd` holds the Thumb `movs r0,
+  #1` and `nop` where the root check's call was. Its fastbrick writes TWRP to
+  `recovery` and `swdl`. As on the rook, the kit's LK is the stock one: 8851's
+  and 8892's OTAs ship it byte for byte, as `44072a3-20240709_162755`, so
+  `lk_build_desc` does not change. Its Fire OS is Android 7.1, so its adb has
+  the shell protocol. On USB its Fire OS is `1949:01e8` `Alexa`, and its TWRP is
+  `18d1:d001` `Echo Show 5`.
 - A donut's `adb reboot recovery` from TWRP starts Fire OS, not TWRP, as it
   did on hardware once, on 2026-11-08, between the two slot installs of an
   `unlock --factory-reset`. From Fire OS it starts TWRP, as it did on
@@ -501,6 +517,8 @@ entry tests cover the entry
   `boot_X_x`, `boot_X` is a link to the missing `by-name/boot_X_x`.
 - amonet-rook's 3.7.0_9-0: `lk`, `tee1` and `tee2` are `/dev/null`, and
   `X_real` names the partition, as read on a Spot on 2026-12-05.
+- amonet-cronos's 3.7.0_9-0: as amonet-rook's, and `recovery` names `swdl`'s
+  partition, as read on a Show on 2026-12-13.
 - 3.7.0_9-0 and 3.7.0_9-bboe2 (`/sbin/slot-symlinks.sh`): `lk_a`, `lk_b`,
   `tee1`, `tee2`, `tee` and `preloader` are files in `/tmp/ota-decoy`, at
   1, 1, 5, 5, 5 and 4 MiB. `X_real` names each one that was a partition.

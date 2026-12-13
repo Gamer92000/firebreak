@@ -79,6 +79,24 @@ with open(node, "r+b") as disk:
 """
 BOOT_SECONDS = float(os.environ.get("FIREBREAK_SIM_BOOT_SECONDS", "3"))
 BY_NAME = "/dev/block/platform/mtk-msdc.0/by-name"
+CRONOS_TABLE = (
+    ("kb", 2048, 2048),
+    ("dkb", 4096, 2048),
+    ("lk", 6144, 2048),
+    ("tee1", 8192, 10240),
+    ("logo", 18432, 2048),
+    ("tee2", 20480, 10240),
+    ("expdb", 30720, 32768),
+    ("MISC", 63488, 1024),
+    ("boot", 64512, 32768),
+    ("recovery", 97280, 32768),
+    ("swdl", 130048, 65536),
+    ("system", 195584, 6354944),
+    ("cache", 6550528, 524286),
+    ("persist", 7074814, 32770),
+    ("metadata", 7107584, 80896),
+    ("userdata", 7188480, 8085087),
+)
 DEFAULT_STOCK = "8349"
 DESCRIBE = """\
 import pathlib, sys
@@ -134,8 +152,7 @@ LEGACY_SERVICE_BYTES = 4096
 LK_FIREOS5 = "f379dba-20170906_000423"
 LOCKED = "the command you input is restricted on locked hw"
 MTP_PROPS = ("ro.twrp.version", "sys.usb.config")
-PUSH_SHELL = 'cat > "$1" && { [ "$2" = 0 ] || chmod 666 "$1"; }'
-ROOK_FLAGS = """\
+ONE_SLOT_FLAGS = """\
 FOS_FLAGS_ADB_ON=0x2
 FOSFLAGS=$(getprop ro.boot.fos_flags)
 if [ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 ]; then
@@ -144,6 +161,7 @@ else
     unset_adb_persistent_property
 fi
 """
+PUSH_SHELL = 'cat > "$1" && { [ "$2" = 0 ] || chmod 666 "$1"; }'
 ROOK_TABLE = (
     ("kb", 2048, 2048),
     ("dkb", 4096, 2048),
@@ -219,6 +237,24 @@ DEVICES = {
         "table": STOCK_TABLE,
         "v2_lk": "63cb91b-20221007_072309",
     },
+    "cronos": {
+        "boot_bytes": 4194304,
+        "default_stock": "8892",
+        "hardware": 0x8163,
+        "kaeru": "bin/cronos-kaeru.bin",
+        "model": "AEOCN",
+        "one_slot": "amonet-cronos-v2.0.2.zip",
+        "ramdisk_flags": True,
+        "sectors": 15273600,
+        "stocks": {
+            "8892": {
+                "lk": "44072a3-20240709_162755",
+                "name": "Fire OS 6575.1 (NS65751/8892)",
+                "number": "0013759593604",
+            },
+        },
+        "table": CRONOS_TABLE,
+    },
     "donut": {
         "boot_bytes": 4194304,
         "device_type": "A32DOYMUN6DTXA",
@@ -287,6 +323,7 @@ TABLE_PRIMARY_SECTORS = 34
 TOOL_CACHE = "firebreak"
 TWRPS = {
     "bboe": "3.7.0_9-bboe2",
+    "cronos": "3.7.0_9-0",
     "donut": "3.7.0_9-0",
     "rook": "3.7.0_9-0",
     "v1": "3.2.3-0",
@@ -820,17 +857,19 @@ def decide_one_slot(*, facts: dict, into: str, lk: str | None, state: dict) -> d
         }
     system = facts.get("system") or {}
     version = build_prop(key="ro.build.version.name", text=system.get("build"))
-    if not version.startswith("Fire OS 5"):
+    if not version.startswith(("Fire OS 5", "Fire OS 6")):
         return {**none, "why": "system holds no OS this simulator knows"}
     ramdisk = facts.get("ramdisk") or {}
     if not ramdisk.get("adbd_root"):
-        return {**none, "why": "stock Fire OS 5 booted with adb off"}
-    if "if true; then" not in system.get("flags", ""):
+        return {**none, "why": "stock Fire OS booted with adb off"}
+    flags = (ramdisk if DEVICES[device].get("ramdisk_flags") else system).get("flags")
+    if "if true; then" not in (flags or ""):
         return {**none, "why": "init.fosflags.sh turned adb off"}
     if ramdisk.get("verify"):
         return {**none, "why": "dm-verity refused the changed /system"}
+    fire_os_5 = version.startswith("Fire OS 5")
     return {
-        "flavor": "fire-os-5",
+        "flavor": "fire-os-5" if fire_os_5 else "fire-os-6",
         "lk": lk,
         "mode": "device",
         "props": {
@@ -843,7 +882,7 @@ def decide_one_slot(*, facts: dict, into: str, lk: str | None, state: dict) -> d
             "sys.boot_completed": "1",
             "sys.usb.config": "mtp,adb",
         },
-        "shell_protocol": False,
+        "shell_protocol": not fire_os_5,
         "uid": 0,
     }
 
@@ -1322,14 +1361,20 @@ def main() -> int:
     return 0
 
 
-def make_one_slot_stock(*, built: dict, state: dict) -> None:
-    build = built["name"].rpartition("(")[2].rstrip(")")
+def make_one_slot_stock(*, built: dict, device: str, state: dict) -> None:
+    build = built.get("number") or built["name"].rpartition("(")[2].rstrip(")")
     prop = f"ro.build.version.name={built['name']}\nro.build.version.number={build}\n"
+    flags = (
+        ""
+        if DEVICES[device].get("ramdisk_flags")
+        else f" && printf %s {shlex.quote(ONE_SLOT_FLAGS)}"
+        " > /sim/stock/etc/init.fosflags.sh"
+    )
     inside(
         command="mkdir -p /sim/stock/etc"
         f" && printf %s {shlex.quote(prop)} > /sim/stock/build.prop"
         " && printf '127.0.0.1 localhost\\n' > /sim/stock/etc/hosts"
-        f" && printf %s {shlex.quote(ROOK_FLAGS)} > /sim/stock/etc/init.fosflags.sh"
+        f"{flags}"
         " && i=0 && for p in system userdata cache; do i=$((i + 1));"
         " E2FSPROGS_FAKE_TIME=1700000000 mke2fs -q -F -t ext4"
         " -U 5eed0000-0000-4000-8000-$(printf %012x $i)"
@@ -1341,7 +1386,7 @@ def make_one_slot_stock(*, built: dict, state: dict) -> None:
 
 def make_stock_system(*, built: dict, device: str, state: dict) -> None:
     if "one_slot" in DEVICES[device]:
-        make_one_slot_stock(built=built, state=state)
+        make_one_slot_stock(built=built, device=device, state=state)
         return
     inside(
         command="mkdir -p /sim/stock/system/etc"
@@ -1940,7 +1985,7 @@ def warn(*, text: str) -> None:
     print(f"\n*** WARNING: {text}\n", file=sys.stderr)
 
 
-def write_amonet_rook(*, state: dict) -> None:
+def write_amonet_one_slot(*, state: dict) -> None:
     spec = DEVICES[state["device"]]
     write_chain(
         archive=spec["one_slot"],
@@ -1949,7 +1994,11 @@ def write_amonet_rook(*, state: dict) -> None:
             ("lk", "bin/lk.bin"),
             ("expdb", spec["kaeru"]),
             ("tee1", "bin/tee-payload.bin"),
-            ("recovery", "bin/twrp.img"),
+            *(
+                (part, "bin/twrp.img")
+                for part, _, _ in spec["table"]
+                if part in {"recovery", "swdl"}
+            ),
         ),
         state=state,
     )
@@ -2025,7 +2074,7 @@ def write_unlock(*, state: dict) -> None:
     if "kit" in spec:
         write_kamakiri(state=state)
     elif "one_slot" in spec:
-        write_amonet_rook(state=state)
+        write_amonet_one_slot(state=state)
     else:
         write_amonet_v2(state=state)
 

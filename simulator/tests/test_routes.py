@@ -230,6 +230,26 @@ def test_a_rook_on_an_older_build_gets_the_pinned_system(
             marks=pytest.mark.donut,
         ),
         pytest.param(
+            "cronos",
+            "fastboot",
+            ["unlock"],
+            (
+                "unlocking with amonet-cronos-v2.0.2",
+                "is rooted: Fire OS 6575.1",
+                "the update hosts blocked",
+            ),
+            id="cronos-unlock",
+            marks=pytest.mark.cronos,
+        ),
+        pytest.param(
+            "cronos",
+            "twrp",
+            ["unlock", "--factory-reset", "--force"],
+            ("wiping cache and data", "is rooted: Fire OS 6575.1"),
+            id="cronos-factory-reset",
+            marks=pytest.mark.cronos,
+        ),
+        pytest.param(
             "rook",
             "fastboot",
             ["unlock"],
