@@ -100,6 +100,51 @@ def test_a_one_slot_backup_restores_its_userdata_alone(
     assert not [command for command in trace if "mmcblk0boot0" in command]
 
 
+@pytest.mark.parametrize(
+    argnames=("device", "stock", "rooted"),
+    argvalues=[
+        pytest.param(
+            "cronos",
+            "8892",
+            "Fire OS 6575.1",
+            id="cronos",
+            marks=pytest.mark.cronos,
+        ),
+        pytest.param(
+            "rook", "5.5.6.9-9181", "Fire OS 5.5.6.9", id="rook", marks=pytest.mark.rook
+        ),
+    ],
+)
+@pytest.mark.usefixtures("simulated")
+def test_a_one_slot_goes_to_stock_with_its_preloader_last_and_unlocks_again(
+    *, device: str, rooted: str, stock: str, tmp_path: pathlib.Path
+) -> None:
+    created = dot(
+        "create", "--device", device, "--runner", str(os.getpid()), "--start", "twrp"
+    )
+    assert created.returncode == 0, created.stdout + created.stderr
+    trace = WORK / "trace.jsonl"
+    said = firebreak(
+        arguments=["stock", "--force"], log=tmp_path / "stock.log", seconds=1800
+    )
+    assert f"Stock {stock} is written" in said, verdict(said=said)
+    stocked = len(trace.read_bytes())
+    commands = [
+        " ".join(entry.get("argv", []))
+        for entry in map(json.loads, trace.read_text(encoding="utf-8").splitlines())
+    ]
+    boot0 = [
+        command.split("seek=")[1].split()[0]
+        for command in commands
+        if "of=/dev/block/mmcblk0boot0" in command
+    ]
+    assert boot0 == ["520", "4", "8", "0"], verdict(said=said)
+    said = firebreak(arguments=["unlock"], log=tmp_path / "unlock.log", seconds=1800)
+    assert f"is rooted: {rooted}" in said, verdict(said=said)
+    dot("halt")
+    assert b"fastbrick.img" in trace.read_bytes()[stocked:]
+
+
 @pytest.mark.radar
 def test_a_radar_backup_restores_onto_the_echo_it_came_from(
     *, tmp_path: pathlib.Path
@@ -121,37 +166,6 @@ def test_a_radar_backup_restores_onto_the_echo_it_came_from(
     )
     assert status == 0, verdict(said=said)
     assert "holds the bytes of" in said, verdict(said=said)
-
-
-@pytest.mark.rook
-@pytest.mark.usefixtures("simulated")
-def test_a_rook_goes_to_stock_with_its_preloader_last_and_unlocks_again(
-    *, tmp_path: pathlib.Path
-) -> None:
-    created = dot(
-        "create", "--device", "rook", "--runner", str(os.getpid()), "--start", "twrp"
-    )
-    assert created.returncode == 0, created.stdout + created.stderr
-    trace = WORK / "trace.jsonl"
-    said = firebreak(
-        arguments=["stock", "--force"], log=tmp_path / "stock.log", seconds=1800
-    )
-    assert "Stock 5.5.6.9-9181 is written" in said, verdict(said=said)
-    stocked = len(trace.read_bytes())
-    commands = [
-        " ".join(entry.get("argv", []))
-        for entry in map(json.loads, trace.read_text(encoding="utf-8").splitlines())
-    ]
-    boot0 = [
-        command.split("seek=")[1].split()[0]
-        for command in commands
-        if "of=/dev/block/mmcblk0boot0" in command
-    ]
-    assert boot0 == ["520", "4", "8", "0"], verdict(said=said)
-    said = firebreak(arguments=["unlock"], log=tmp_path / "unlock.log", seconds=1800)
-    assert "is rooted: Fire OS 5.5.6.9" in said, verdict(said=said)
-    dot("halt")
-    assert b"fastbrick.img" in trace.read_bytes()[stocked:]
 
 
 @pytest.mark.rook

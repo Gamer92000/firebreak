@@ -11,8 +11,12 @@ This project adheres to [Semantic Versioning](https://semver.org).
   Amazon's own `adbd` patched in a boot image built from the OTA, with no
   Magisk, and adb is locked to the computer's key unless `--insecure-adb` asks
   otherwise. An older build gets 8892's `/system` over it and keeps its setup.
-  `backup` reads a cronos too. `restore` takes only `--only-userdata` on it,
-  and it has no `stock` target yet.
+  `backup` reads a cronos too. `restore` takes only `--only-userdata` on it.
+- `stock` reaches the Echo Show 5 (2nd Generation): it restores Fire OS 6
+  8892 by the Echo Spot's route, which never clears boot0 and writes the
+  stock preloader last. The wipe before it, which `--factory-reset` also runs,
+  now uses `toybox dd` where TWRP has it, because the Show's own `dd` cannot
+  reach the end of its userdata.
 
 ## 1.11.1 - 2026-12-13
 

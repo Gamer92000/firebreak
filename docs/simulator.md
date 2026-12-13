@@ -25,6 +25,7 @@ DEVICE=rook START=twrp simulator/run.sh OUT stock --force
 DEVICE=rook STOCK=690917620 simulator/run.sh OUT unlock --force
 DEVICE=cronos simulator/run.sh OUT unlock
 DEVICE=cronos simulator/run.sh OUT restore --force --only-userdata BACKUP
+DEVICE=cronos START=twrp simulator/run.sh OUT stock --force
 uvx --with tox-uv tox -e simulator                # every simulator test
 uvx --with tox-uv tox -e simulator -- -m donut     # one device's
 uvx --with tox-uv tox -e simulator -- -k donut-unlock  # one test
@@ -49,7 +50,8 @@ stock fastboot, from 690917620, which writes 690918120's `/system`, with
 must not write boot0, and a `stock` from TWRP, which must write boot0's
 second pair before its first and never clear it, then an `unlock` from it,
 and on a cronos `unlock` from stock fastboot, with `--factory-reset` from
-TWRP, and a backup and its `restore --only-userdata`. The
+TWRP, a backup and its `restore --only-userdata`, and a `stock` from TWRP,
+checked as the rook's, then an `unlock` from it. The
 entry tests cover the entry
   commands. The two older stocks are there for the 2022 fastbrick, which a start
   on 8349 never reaches. Otherwise which build a route starts from is the unit

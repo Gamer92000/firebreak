@@ -250,6 +250,30 @@ def test_a_stopped_restore_says_whether_to_reboot(
         stock_one_slot.stage_restore()
 
 
+@pytest.mark.parametrize(
+    argnames=("second", "wanted"),
+    argvalues=[(b"P", b"P" * 0x21E00), (b"Q", b"")],
+    ids=["same", "different"],
+)
+def test_a_whole_boot0_image_gives_each_header_and_the_copy_it_names(
+    *, second: bytes, tmp_path: pathlib.Path, wanted: bytes
+) -> None:
+    image = bytearray(b"\xff" * 0x100000)
+    image[0x0:0x800] = HEADERS["preloader.hdr0"]
+    image[0x800:0x1000] = HEADERS["preloader.hdr1"]
+    image[0x1000:0x22E00] = b"P" * 0x21E00
+    image[0x41000:0x62E00] = second * 0x21E00
+    image[0xFBE00:0xFBE04] = b"GPT!"
+    path = tmp_path / "ota.bin"
+    with zipfile.ZipFile(file=path, mode="w") as archive:
+        archive.writestr(stock_one_slot.WHOLE_BOOT0, bytes(image))
+    if not wanted:
+        with pytest.raises(FatalError, match="not laid out as two boot0 copies"):
+            stock_one_slot.preloader_parts(update=path)
+        return
+    assert stock_one_slot.preloader_parts(update=path) == (wanted, HEADERS)
+
+
 def test_an_ota_for_another_device_writes_nothing(
     *, monkeypatch: pytest.MonkeyPatch, staged: list[str]
 ) -> None:

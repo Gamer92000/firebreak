@@ -18,10 +18,17 @@ from firebreak.plugin import (
     ZeroRpmb,
 )
 from firebreak.states import State
-from firebreak.targets import FIREOS6
+from firebreak.targets import FIREOS6, STOCK
 from firebreak.updates import cdn_ota
 
 BUILD = "0013759593604"
+BUILDS = {
+    "8892": cdn_ota(
+        path="2026/12/7/5f31a6aa-3f46-4927-9859-92cdbe4675a2/update-kindle-cronos-NS65751_user_8892_0013759593604.bin",
+        sha256="6319b535a11cbab4d8d2a3331c894698f7dd80796fb5029547d9dcc70a621c03",
+        verified=True,
+    ),
+}
 CRONOS = Device(
     fastboot_mode=(
         "Unplug the USB cable and the power cable. Plug the power cable back in"
@@ -38,10 +45,6 @@ CRONOS = Device(
     thread="https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596/",
     title="Echo Show 5 (2nd Generation)",
     twrp_models=frozenset({"Echo Show 5"}),
-)
-FIREOS = cdn_ota(
-    path="2026/12/7/5f31a6aa-3f46-4927-9859-92cdbe4675a2/update-kindle-cronos-NS65751_user_8892_0013759593604.bin",
-    sha256="6319b535a11cbab4d8d2a3331c894698f7dd80796fb5029547d9dcc70a621c03",
 )
 SOURCE = Download(
     browser=True,
@@ -82,12 +85,24 @@ AMONET_V2_0_2 = Unlock(
     version="2.0.2",
 )
 VERSION = "8892"
+FIREOS = BUILDS[VERSION]
 CONFIG = DeviceConfig(
+    builds=BUILDS,
+    default_build=VERSION,
     default_target=FIREOS6,
     device=CRONOS,
     fastbrick=AMONET_V2_0_2,
     lk_values=frozenset({"3c87b1c-20220128_013456", "44072a3-20240709_162755"}),
     targets=(
+        Target(
+            device=CRONOS,
+            goal=State.STOCK_BOOTED,
+            installs=OneSlot(build=BUILD, package=FIREOS),
+            name=STOCK,
+            summary=f"Amazon's Fire OS BUILD, {VERSION} when left out, which erases"
+            " the whole Echo.",
+            unlock=None,
+        ),
         Target(
             device=CRONOS,
             goal=State.ROOTED,

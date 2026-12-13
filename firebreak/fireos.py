@@ -57,6 +57,8 @@ from firebreak.recovery import MD5_DIGITS
 from firebreak.twrp import (
     DISK,
     ask_fastboot,
+    detect_dd,
+    no_truncate,
     partition_table,
     partitions,
     restart_into_twrp,
@@ -205,7 +207,8 @@ d={by_name}/userdata
 n=$(( $(blockdev --getsz "$d") / 8 - 512 ))
 [ "$n" -gt 4096 ] || exit 1
 touch /data/.firebreak-wipe || exit 1
-dd if=/dev/urandom of="$d" bs=4096 seek=$n count=256 2>/tmp/firebreak-write
+{dd} if=/dev/urandom of="$d" bs=4096 seek=$n count=256{no_truncate} \\
+  2>/tmp/firebreak-write
 grep -q "^256+0 records out" /tmp/firebreak-write || exit 1
 sync
 {format}
@@ -213,7 +216,7 @@ sync
 grep -q " /sdcard " /proc/mounts || exit 1
 echo 3 > /proc/sys/vm/drop_caches; blockdev --flushbufs "$d"
 z=$(dd if=/dev/zero bs=4096 count=256 2>/dev/null | md5sum)
-r=$(dd if="$d" bs=4096 skip=$n count=256 2>/tmp/firebreak-read | md5sum)
+r=$({dd} if="$d" bs=4096 skip=$n count=256 2>/tmp/firebreak-read | md5sum)
 grep -q "^256+0 records in" /tmp/firebreak-read || exit 1
 [ "$r" = "$z" ] || echo "{kept} TWRP $(getprop ro.twrp.version), $(uname -r)"
 echo {ok}
@@ -1336,13 +1339,16 @@ def wipe_userdata() -> None:
     PROGRESS.begin(estimate=10, label="wiping cache and data")
     if SESSION.screen is None:
         adb_shell(command="twrp wipe cache", timeout=120)
+    detect_dd(asked=adb_shell)
     said = adb_shell(
         command=Shell.WIPED.value.format(
             by_name=BY_NAME,
+            dd=SESSION.dd,
             format="twrp format data"
             if SESSION.screen is None
             else Shell.FORMATTED.value.format(by_name=BY_NAME),
             kept=DISCARD_KEPT,
+            no_truncate=no_truncate(),
             ok=WIPED_OK,
         ),
         timeout=300,

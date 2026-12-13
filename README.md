@@ -175,6 +175,9 @@ commands for the Echo Dot (2nd Generation):
         rooted Fire OS 5.5.5.4 on amonet v1.1.0, with TWRP 3.7.0_9-bboe2.
 
 commands for the Echo Show 5 (2nd Generation):
+  stock [BUILD]
+      Amazon's Fire OS BUILD, 8892 when left out, which erases the whole
+      Echo.
   unlock [TARGET], where TARGET is one of:
     fireos6, the default
         root adb on Fire OS 6 8892, installed over an older build if need

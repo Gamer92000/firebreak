@@ -246,9 +246,9 @@ also names the build it roots and roots with Amazon's own `adbd` patched, with
 no Magisk. A `OneSlot` is any one-slot Fire OS whose OTA is a block OTA, so
 cronos' Fire OS 6 target is one too.
 Each device module holds its own targets, biscuit's three, radar's two,
-rook's two and cronos' one, and its default. Every device firebreak can take
-anywhere has a `stock` target, except cronos, whose `stock` is not written
-yet. rook's is a `OneSlot` with no unlock. A device with
+rook's two and cronos' two, and its default. Every device firebreak can take
+anywhere has a `stock` target. rook's and cronos' are each a `OneSlot` with
+no unlock. A device with
 `full_restore=False` has no bootrom to fall back on, so the route sends its
 `stock` to the Spot's own restore. Only a device
 it can unlock has an unlock target, so crown names no target at all and is not a

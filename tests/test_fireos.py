@@ -1737,6 +1737,18 @@ def test_fire_os_6_warns_and_goes_on_when_userdata_does_not_read_back_erased(
     assert len(adb.commands(holding="twrp install /sdcard/update.zip")) == 2
 
 
+@pytest.mark.usefixtures("fireos6")
+def test_fire_os_6_wipes_with_toybox_dd_where_twrp_has_it(*, adb: FakeAdb) -> None:
+    adb.answers["toybox dd --help"] = ["yes"]
+    fireos.stage_install_fireos6()
+    wiped = adb.commands(holding="wiped-ok")
+    assert (
+        'toybox dd if=/dev/urandom of="$d" bs=4096 seek=$n count=256 conv=notrunc'
+        in wiped[0]
+    )
+    assert 'r=$(toybox dd if="$d" bs=4096 skip=$n count=256' in wiped[0]
+
+
 def test_leaving_an_older_fire_os_5_stops_before_the_reboot(
     *, adb: FakeAdb, monkeypatch: pytest.MonkeyPatch
 ) -> None:

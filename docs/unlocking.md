@@ -1808,7 +1808,11 @@ unlock's, not the stock bytes.
 - A discarded block reads back as whatever the eMMC chooses. So before the
   format the run writes 1 MiB of random bytes to the 256 blocks that end 256
   blocks short of userdata's end, and reads them after it, with the caches
-  dropped. Each `dd` has to report 256 records. `mke2fs` zeroes the
+  dropped. Each `dd` has to report 256 records, and each is `toybox dd`, the
+  write with `conv=notrunc`, where TWRP has it. The Show's TWRP `dd` answers
+  `Invalid argument` at any offset of 2 GiB or more, and its range lies past
+  that, so on 2026-12-13 its plain `dd` stopped the wipe before the format,
+  first at the write and then at the read. `mke2fs` zeroes the
   filesystem's last blocks itself, so blocks at the very end would read zeros
   whether the discard took or not. Where the last block group is too small,
   `mke2fs` leaves it out and discards only up to the shorter end, so the range
@@ -4446,7 +4450,8 @@ follows the Echo Spot's install rather than the Dots' `boot-root.zip`: no
 Magisk, the stock kernel, and Amazon's own `adbd` patched in a boot image
 built from the OTA. Its unlock is amonet-cronos v2.0.2, whose fastbrick
 firebreak sends as it sends the Spot's. No bootrom download mode is known on
-cronos, so `full_restore` is false, as on the Spot. It has no `stock` target yet.
+cronos, so `full_restore` is false, as on the Spot. Its `stock` target takes
+the Spot's restore, below.
 
 #### Its install
 
@@ -4489,8 +4494,47 @@ cronos, so `full_restore` is false, as on the Spot. It has no `stock` target yet
   root adb was back in 41 s with `persist.sys.usb.config` `adb`. A second
   `unlock` found the Show at its goal and wrote nothing. Wi-Fi adb was not
   tried: the computer was on another network.
-- Not yet run on hardware: the fastbrick from stock fastboot, and
-  `--factory-reset`.
+- Measured on 2026-12-13 on macOS, on the Show on stock 8892 that its own
+  `stock` run had just written, from the fastboot button gesture: `unlock
+  --force` took 6 steps and about 1 min 22 s. The fastbrick took 8 s, TWRP
+  came up 36 s later, the build read matched, so no `/system` write, and root
+  adb answered 34 s after the boot image was written.
+- Not yet run on hardware: `--factory-reset`. Its wipe is the one `stock`
+  runs, which passed.
+
+#### Its stock restore
+
+- The target restores 8892, the build the unlock pins and the one build it
+  lists. cronos sets `full_restore` to false, so `stock` runs the Spot's
+  restore: boot0 is never cleared, every other write comes first, and the
+  preloader is written last, the second pair before the first.
+- cronos' OTA ships boot0 as one 1 MiB `images/preloader.img`, which its
+  updater writes whole, where the Spot's ships the preloader and its two
+  headers apart. The layout inside is the Spot's: the headers at 0x0 and
+  0x800 point to copies at 0x1000 and 0x41000. The run takes each header from
+  the image, and each copy over the whole boot region its header names,
+  0x22000 bytes in 8892. An image whose two copies differ writes nothing.
+  The Spot's checks of the headers then apply as they are.
+- The image also holds a GPT from 0xfbe00 to its end. The kit's
+  `preloader.img` holds one too, which differs from 8892's only in its GUIDs
+  and CRCs. The restore writes nothing past the second copy, so the kit's
+  stays.
+- amonet-cronos' LK and TZ are 8892's `lk.bin` and `tz.img`, byte for byte,
+  so as on the Spot only the preloader, `tee1`, `expdb`, `boot` and
+  `/system` change.
+- `recovery` and `swdl` keep TWRP. 8892's `/system` holds
+  `install-recovery.sh`, which builds stock recovery from `boot` on the first
+  boot. Nothing in the OTA writes `swdl`, and its stock bytes were never read:
+  the fastbrick writes TWRP over it before TWRP runs.
+- Measured on 2026-12-13 on macOS, from TWRP on the Show rooted on 8892:
+  `stock --force` took 10 steps and 3 min 16 s. The wipe took 3 s,
+  `/system` 178 s, `lk` was skipped as already stock, each boot0 pair took
+  under 1 s, and fastboot came up 6 s later. Fastboot then read
+  `unlock_status: false`, the 2024-07-09 LK, the 2023-10-19 preloader, and
+  anti-rollback PL 0x0103, LK 0x0103 and TEE 0x0104, the values the Show read
+  before its unlock. `fastboot reboot` then reached stock Fire OS, which showed
+  on USB as `1949:01e1` with adb off after 149 s. The unlock from it is under
+  Its install, and the Show's userdata came back from its backup after it.
 
 #### Its restore
 

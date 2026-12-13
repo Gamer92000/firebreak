@@ -51,6 +51,7 @@ PAIRS = (
 SIZE_OK = "size-ok"
 STEPS = 10
 SYSTEM_SECONDS = 120
+WHOLE_BOOT0 = "images/preloader.img"
 WRITES = (
     ("boot", "boot.img", "write the stock boot image"),
     ("tee2", "tee.img", "write the stock TEE (tee2)"),
@@ -65,6 +66,22 @@ WRITE_BOOT0 = (
     " echo 3 > /proc/sys/vm/drop_caches"
 )
 WRITE_SECONDS = 10
+
+
+def archived_parts(*, archive: zipfile.ZipFile) -> tuple[bytes, dict[str, bytes]]:
+    if WHOLE_BOOT0 in archive.namelist():
+        return boot0_parts(image=archive.read(name=WHOLE_BOOT0))
+    return archive.read(name="images/preloader.bin"), {
+        name: archive.read(name=f"images/{name}") for _, name, _, _ in PAIRS
+    }
+
+
+def boot0_parts(*, image: bytes) -> tuple[bytes, dict[str, bytes]]:
+    headers = {name: image[at : at + HEADER_BYTES] for _, name, at, _ in PAIRS}
+    copies = {
+        image[copy : region_end(header=headers[name])] for _, name, _, copy in PAIRS
+    }
+    return (copies.pop() if len(copies) == 1 else b""), headers
 
 
 def boot0_written(*, data: bytes, label: str, offset: int) -> None:
@@ -135,7 +152,7 @@ def check_fit(*, part: dict[str, tuple[int, int, int]], work: pathlib.Path) -> N
 def laid_out(*, header: bytes, offset: int, size: int) -> bool:
     layout = header[LAYOUT_OFFSET : LAYOUT_OFFSET + 0x14]
     start = int.from_bytes(layout[0xC:0x10], byteorder="little")
-    end = int.from_bytes(layout[0x10:0x14], byteorder="little")
+    end = region_end(header=header)
     return (
         len(header) == HEADER_BYTES
         and header.startswith(HEADER_MAGIC)
@@ -148,16 +165,13 @@ def laid_out(*, header: bytes, offset: int, size: int) -> bool:
 def preloader_parts(*, update: pathlib.Path) -> tuple[bytes, dict[str, bytes]]:
     try:
         with zipfile.ZipFile(file=update) as archive:
-            preloader = archive.read(name="images/preloader.bin")
-            headers = {
-                name: archive.read(name=f"images/{name}") for _, name, _, _ in PAIRS
-            }
+            preloader, headers = archived_parts(archive=archive)
     except KeyError as error:
         missing = str(error.args[0]).split(sep="'")[1]
         raise FatalError(
             message=f"{update.name} has no {missing}, so nothing was written"
         ) from None
-    if not all(
+    if not preloader or not all(
         laid_out(header=headers[name], offset=copy, size=len(preloader))
         for _, name, _, copy in PAIRS
     ):
@@ -166,6 +180,12 @@ def preloader_parts(*, update: pathlib.Path) -> tuple[bytes, dict[str, bytes]]:
             " copies, so nothing was written"
         )
     return preloader.ljust(-(-len(preloader) // 512) * 512, b"\xff"), headers
+
+
+def region_end(*, header: bytes) -> int:
+    return int.from_bytes(
+        header[LAYOUT_OFFSET + 0x10 : LAYOUT_OFFSET + 0x14], byteorder="little"
+    )
 
 
 def restore(
