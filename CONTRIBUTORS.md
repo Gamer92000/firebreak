@@ -17,7 +17,9 @@ These people reported, tested or changed firebreak. The README's
   directory ([#61](https://github.com/bboe/firebreak/issues/61)).
 - Ddraiga reported a `report` on an Echo Dot (2nd Generation) in TWRP that
   could not tell which Echo it was
-  ([#285](https://github.com/bboe/firebreak/pull/285)).
+  ([#285](https://github.com/bboe/firebreak/pull/285)), and a stop with no
+  advice when the Echo did not reconnect
+  ([#286](https://github.com/bboe/firebreak/pull/286)).
 - [FixupElectronik](https://github.com/FixupElectronik) read a crumpet's
   bootrom and flash in
   [echo-dot-assist#135](https://github.com/Gamer92000/echo-dot-assist/issues/135),

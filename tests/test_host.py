@@ -422,7 +422,11 @@ def test_reconnect(
         raise subprocess.TimeoutExpired(cmd="adb", timeout=120)
 
     monkeypatch.setattr(name="run", target=host, value=slow)
-    with pytest.raises(expected_exception=FatalError, match="did not reconnect"):
+    with pytest.raises(
+        expected_exception=FatalError,
+        match=r"did not reconnect .* within 120 seconds\. A USB port that cannot power"
+        r" .* another USB port\. .* If it fails the same way",
+    ):
         host.reconnect(remote="/tmp/x")
 
 

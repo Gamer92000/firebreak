@@ -20,6 +20,7 @@ from firebreak.ui import (
     asked_for,
     clock,
     program,
+    replug,
     show,
     title,
 )
@@ -60,6 +61,7 @@ Then run it again with the new group, which a new login also has:
 
 """  # ruff: ignore[line-too-long]
 PUSH_TRIES = 3
+RECONNECT_WAIT = 120
 SCRIPT_OK = "script-ok"
 STORE_PYTHON = (
     "this Python is the Microsoft Store's. Windows keeps the files it writes"
@@ -302,10 +304,12 @@ def reconnect(*, read: bool = False, remote: str | pathlib.PurePosixPath) -> Non
         f" the {title()} to reconnect to try again."
     )
     try:
-        run(arguments=["adb", "wait-for-recovery"], timeout=120)
+        run(arguments=["adb", "wait-for-recovery"], timeout=RECONNECT_WAIT)
     except subprocess.TimeoutExpired:
         raise FatalError(
-            message=f"the {title()} did not reconnect over USB in recovery"
+            message=f"the {title()} did not reconnect over USB in recovery within"
+            f" {RECONNECT_WAIT} seconds. A USB port that cannot power the"
+            f" {title()} can cause this. To retry, {replug()} " + asked_for()
         ) from None
     time.sleep(5)
 

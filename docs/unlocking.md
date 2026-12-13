@@ -2638,6 +2638,13 @@ locked fastboot gets the fastbrick, and in any TWRP the restore runs.
   the write leaves in place, so a read-back that answers with the wrong hash
   writes that copy again, up to 3 times, before it stops with "did not
   verify".
+- An Echo that does not reconnect within 2 minutes stops the run with the
+  retry from another USB port that the TWRP-start stops give, and asks for
+  `report`'s output if it fails the same way. On Windows, 2026-12-13, a
+  biscuit's first push of `update.zip` after the wipe failed at once, and the
+  Echo did not come back in recovery in the wait. The `report` that followed
+  found it in a TWRP up for 11 s, which suggests the Echo had restarted. The
+  stop said only that it did not reconnect, with nothing to try next.
 - Each of those md5 reads waits 30 s plus its size at 5 MiB/s, well under the
   18 MiB/s a read-back ran at on bryce. A fixed 300 s gave the 1 MiB head
   minutes it never needs, and a multi-GiB `userdata` read-back too little: at

@@ -12,6 +12,15 @@ This project adheres to [Semantic Versioning](https://semver.org).
   skipped the system image, as it could not tell which Echo it was. Reported
   by Ddraiga ([#285](https://github.com/bboe/firebreak/pull/285)).
 
+### Changed
+
+- A run that stops because the Echo did not reconnect in recovery now says it
+  waited 2 minutes, that a USB port that cannot power the Echo can cause this,
+  and how to retry from another port. It also asks for `report`'s output if
+  it fails the same way. Before, it said only that the Echo did not
+  reconnect. Reported by Ddraiga
+  ([#286](https://github.com/bboe/firebreak/pull/286)).
+
 ## 1.11.0 - 2026-12-13
 
 ### Added
