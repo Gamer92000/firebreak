@@ -22,6 +22,7 @@ body:
         - Echo Dot (3rd Generation), D9N29T, donut
         - Echo Dot (4th Generation), B7W64E, brownie
         - Echo Dot (5th Generation), C2N6L4, cannoli
+        - Echo Dot with Clock (5th Generation), C4E8S3, cheesecake
         - Echo (4th Generation), L4S3RE, laser
         - Other
     validations:

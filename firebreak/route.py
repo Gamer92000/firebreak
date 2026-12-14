@@ -402,8 +402,8 @@ def loader_stages() -> dict[State, Stage]:
     unlock = LOADER_UNLOCKS[device]
     ubivol = unlock.files["ubivol"]
     # The stage carries the plan out up to the Echo's first restart, as
-    # stage_loader does: six steps on Cannoli, five on Brownie, whose recovery
-    # loader is started in the RAM.
+    # stage_loader does: six steps on Cannoli and on Cheesecake, five on Brownie,
+    # whose recovery loader is started in the RAM.
     steps = 1 + next(
         i for i, step in enumerate(unlock.plan) if isinstance(step, Reboot)
     )

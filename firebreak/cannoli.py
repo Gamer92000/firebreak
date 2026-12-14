@@ -13,7 +13,13 @@ import time
 from firebreak import cannoli_build, cannoli_repack, fireos, identify, overlay, updates
 from firebreak.android.ota import extract
 from firebreak.cache import CACHE, fetch, unpack
-from firebreak.devices import BUILDS, DEFAULT_BUILDS, LOADER_UNLOCKS, brownie
+from firebreak.devices import (
+    BUILDS,
+    DEFAULT_BUILDS,
+    LOADER_UNLOCKS,
+    brownie,
+    cheesecake,
+)
 from firebreak.devices.cannoli import CANNOLI, Backup, LoadRam, Repack, Upgrade
 from firebreak.host import (
     access_error,
@@ -921,6 +927,8 @@ def nand(*, build: str | None = None, device: Device | None = None) -> Nand:
     device = device or getattr(ARGUMENTS.target, "device", None)
     if device is brownie.BROWNIE:
         return brownie.nand(build=build or DEFAULT_BUILDS[device])
+    if device is cheesecake.CHEESECAKE:
+        return cheesecake.nand(build=build or DEFAULT_BUILDS[device])
     chosen = build or DEFAULT_BUILDS[CANNOLI]
     return Nand(
         assets=cannoli_build.ASSETS,
@@ -1032,10 +1040,16 @@ def resumable(recovery: Recovery) -> bool:
 # What the light ring shows for as long as TWRP runs. The recovery's device trees
 # name boot-anim as the trigger of each LED. A recovery with a script for the ring, as
 # Brownie's has, takes it over; Cannoli's has none, and the kernel's animation goes on
-# turning.
+# turning. Cheesecake has a clock display where they have a ring, and nothing of this
+# recovery has run on one, so only that is said of it.
 def ring() -> str:
     if (nand().assets / "leds.sh").is_file():
         return "TWRP has no screen, and fills its ring in orange once its adb is ready."
+    if nand().product == "cheesecake":
+        return (
+            "TWRP has no screen, and nothing in this recovery drives the clock display:"
+            " what it shows is the kernel's own doing, and no sign of a boot loop."
+        )
     return (
         "Its ring keeps turning for as long as TWRP runs: that is the kernel's own"
         " boot animation, which nothing in this recovery turns off. It is what TWRP"

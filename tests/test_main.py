@@ -651,6 +651,7 @@ def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
         "Echo Dot (2nd Generation), 8888 when left out:",
         "Echo Dot (4th Generation), 8349 when left out:",
         "Echo Dot (5th Generation), 8349 when left out:",
+        "Echo Dot with Clock (5th Generation), 8888 when left out:",
         "Echo Show 5 (2nd Generation), 8892 when left out:",
         "Echo Dot (3rd Generation), 8888 when left out:",
         "Echo (2nd Generation), 8888 when left out:",
@@ -677,7 +678,16 @@ def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
         "  6562          Fire OS 6.5.7.3, not yet verified on hardware",
         "  4936          Fire OS 6.5.6.1, not yet verified on hardware",
     ]
-    donut = blocks[4].split("\n")[1:]
+    # Nothing of Cheesecake has run on one: none of its six is verified
+    assert blocks[3].split("\n")[1:] == [
+        "  8888          Fire OS 6575.1, not yet verified on hardware",
+        "  8349          Fire OS 6.5.7.5, not yet verified on hardware",
+        "  8344          Fire OS 6.5.7.5, not yet verified on hardware",
+        "  8338          Fire OS 6.5.7.5, not yet verified on hardware",
+        "  8149          Fire OS 6574.1, not yet verified on hardware",
+        "  6562          Fire OS 6.5.7.3, not yet verified on hardware",
+    ]
+    donut = blocks[5].split("\n")[1:]
     assert donut[0] == "  8888          Fire OS 6575.1"
     assert donut[-1] == "  1895          Fire OS 6.5.2.9"
 

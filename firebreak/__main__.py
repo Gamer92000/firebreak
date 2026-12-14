@@ -103,11 +103,13 @@ Rortiz2 takes support for that work.
   https://ko-fi.com/r0rt1z2
   https://github.com/sponsors/R0rt1z2
 AntiEngineer helped find the pins and bring up UART on a Dot.
-Gamer92000's recovery trees build the recoveries of Cannoli and of Brownie,
-the Echo Dot (4th Generation), and Cannoli's adb daemon, the UBI helper and
-the tool that patches its SELinux policy, from AOSP, TWRP and Magisk.
+Gamer92000's recovery trees build the recoveries of Cannoli, of Brownie, the
+Echo Dot (4th Generation), and of Cheesecake, the Echo Dot with Clock
+(5th Generation), and Cannoli's adb daemon, the UBI helper and the tool that
+patches its SELinux policy, from AOSP, TWRP and Magisk.
   https://github.com/Gamer92000/twrp_device_amazon_cannoli
   https://github.com/Gamer92000/twrp_device_amazon_brownie
+  https://github.com/Gamer92000/twrp_device_amazon_cheesecake
 topjohnwu wrote Magisk, which roots Fire OS 5.
   https://github.com/topjohnwu/Magisk
 Andy Goetz described how to short the eMMC bus at the passives beside R60.
@@ -134,6 +136,12 @@ UNTESTED = {
         "kept by its author, not by firebreak's maintainer, who has not tested it."
         " It needs a soldered USB connection, and its TWRP takes adb from any"
         " computer, with no key. See docs/cannoli.md."
+    ),
+    "cheesecake": (
+        "kept by its author, not by firebreak's maintainer, who has not tested it."
+        " Nothing of it has run on a Cheesecake yet. It needs a soldered USB"
+        " connection, and its TWRP takes adb from any computer, with no key. See"
+        " docs/cheesecake.md."
     ),
 }
 WRITE_TEST = "write-test"
@@ -336,7 +344,8 @@ other commands:
                 action="append",
                 default=[],
                 help="a layer to bake into the rooted system image, as a port ships"
-                " beside its update bundle (with --device cannoli or brownie); the Echo"
+                " beside its update bundle (with --device cannoli, brownie or"
+                " cheesecake); the Echo"
                 " is put on the Fire OS build the layer names first; may be given more"
                 " than once",
                 metavar="LAYER",

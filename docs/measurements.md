@@ -83,7 +83,9 @@ night showed the same, except that the fastbrick ring read white:
   finished from a MacBook; what its ring did there was not reported. An Echo
   Dot (4th Generation), Brownie, fills its ring in
   TWRP's orange instead: [brownie.md](brownie.md#the-light-ring) has those
-  readings.
+  readings. An Echo Dot with Clock (5th Generation), Cheesecake, has a clock
+  display where those have a ring, and nothing in its recovery drives it; no
+  Cheesecake has run the recovery, so what the display does is not read.
 
 ## Whole-run timings
 

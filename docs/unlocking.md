@@ -4714,7 +4714,8 @@ The eFuse holds at least the highest version the Echo's own images declare,
 and no image of a build is written that declares less than that.
 `Nand.rollback` names the volumes of each kind (`cannoli.ROLLBACK`) and
 `Nand.bootloader` the raw partitions; where both are empty, nothing is read
-and nothing is compared, and [Brownie](#brownie) names its two U-Boot
+and nothing is compared, and [Brownie](#brownie) and
+[Cheesecake](#cheesecake) name their two U-Boot
 volumes alone. Before `stock` and the upgrade write
 anything, and before the unlock writes the build's bootloader and slot A,
 `cannoli.declared` reads in TWRP the whole of each firmware volume
@@ -4838,6 +4839,123 @@ Upstream source licenses and notices remain with their respective projects.
 [cannoli-manifest]: https://github.com/minimal-manifest-twrp/platform_manifest_twrp_omni
 
 [twrp_device_amazon_cannoli]: https://github.com/Gamer92000/twrp_device_amazon_cannoli
+
+### Cheesecake
+
+Cheesecake, the Echo Dot with Clock (5th Generation), is Cannoli's route
+declared for a third NAND Echo: `unlock --device cheesecake` and `stock
+--device cheesecake`, rooted stock Fire OS in slot A and headless TWRP in
+slot B, as on a Cannoli. [The Cheesecake guide](cheesecake.md) gives the
+commands, and
+[what has run on a Cheesecake](cheesecake.md#what-has-run-on-a-cheesecake):
+nothing. No unit has been opened for it. Every stage of the route has run on
+a Cannoli, and is taken over whole; what is Cheesecake's own was read from
+Amazon's OTAs, and what neither says is assumed from Cannoli and listed in
+the guide.
+
+**One route, a table for each Echo**, as [Brownie's](#brownie) is:
+`cannoli.nand()` returns the table of the device a run is aimed at, and
+Cheesecake's is in `firebreak/devices/cheesecake.py`. Its plan is Cannoli's
+thirteen steps with no `Upgrade`, since every build ships one firmware, and
+so the route has no `stale-twrp` state: the six steps to the restart into
+TWRP, then the backup, the repack, the three writes to slot A, slot A
+selected and the restart into rooted Fire OS. `Nand.recipes` names the five
+images Cannoli's does, `access`, `select-a`, `select-b`, `uboot_a` and
+`uboot_b`, each by a table of Cheesecake's own under
+`firebreak/assets/cheesecake`.
+
+**Read from the 8888 OTA, not carried over.** The OTA is pinned by SHA-256,
+and its twelve images match their manifest and the partition table. BL2
+verifies the U-Boot and the TEE under another key than Cannoli's, so the key
+is `Nand.key`, and `cannoli_build.shadow` reseals under the one it is given:
+the U-Boot FIT has the same nodes signed the same way, so the resealing that
+[CVE-2026-46728][cannoli-cve] allows applies to it as well. Of the seven
+files the root edits, `fstab.mt8519`, `init.fosflags.sh`,
+`init.mt851x_amazon.rc` and `init.rc` are byte for byte Cannoli 8349's, and
+`default.prop` differs in its boot image's build stamps alone, which the root
+leaves as they are. Each edit was applied to the 8888 image's own files on
+2026-12-14, and each took. A stock boot image is signed over its kernel, its
+nine configurations and their three device trees, and over no ramdisk:
+`cheesecake-evt-recovery` boots the EVT tree, and the DVT and PVT
+configurations both boot the DVT's. The route boots the PVT one,
+`cheesecake-pvt-recovery`, as Cannoli's route boots its PVT.
+
+**Six builds, one firmware.** `stock` takes all six builds ftvdb lists,
+6562, 8149, 8338, 8344, 8349 and 8888, declared as Cannoli's are
+(`firebreak/devices/cheesecake.py`: `BUILDS`, `BOOT` and `ROOTFS`), and
+`firebreak builds` lists them, 8888 the default. `cheesecake.nand(build=...)`
+gives the table of a build, as `brownie.nand` does: the default build's with
+another build's boot image, system and directory of images. All six ship one
+bootloader, U-Boot, TEE, SCP and MCU firmware, so the loaders fit each.
+`unlock` reads the build by hashing slot A's boot image against `BOOT`, and
+`cannoli.same_firmware` keeps every listed build. No build is `verified`: a
+run asks before it roots any of the six. A layer may name any of the six,
+and a boot image that none of them names stops the run with nothing written
+to slot A, as on [Cannoli](#cannoli).
+
+**The eFuse.** Cheesecake's bootloader is its own image, one in all six
+builds, and carries Cannoli's anti-rollback messages, for the TEE, the
+U-Boot, the SCP, the MCUPM and its own version; its code is not read, and the
+route treats it as it treats Cannoli's. Every one of the six builds declares
+TEE 2, U-Boot 2, SCP 0 and MCUPM 0, and 1 for the bootloader, read from each
+OTA's images with firebreak's own readers on 2026-12-14, and the five
+patched U-Boots declare what stock's does. The route writes no TEE, no SCP,
+no MCU firmware and no bootloader, so `Nand.rollback` names the two U-Boot
+volumes alone and `Nand.bootloader` stays empty.
+
+**The recovery is Cannoli's tree over Cheesecake's stock boot image.**
+[twrp_device_amazon_cheesecake][twrp-cheesecake] is Cannoli's tree carried
+over, as Brownie's tree was: the same sources pinned, the same scripts, over
+the 8888 OTA's `boot.img`, whose kernel is Linux 5.4.86 and whose ramdisk
+has the same 152 entries as Cannoli's. Its `init.recovery.mt8519.rc` is
+emptied as Cannoli's is, and `usb.rc` is Cannoli's but for its names,
+`Cheesecake-TWRP` and `cheesecake-usb-bind`. The Echo has a clock display
+where a Cannoli has a ring, and nothing in the recovery drives it: there is
+no `leds.sh`, and the wait for TWRP says only that. The image firebreak's
+packer makes from the tree's ramdisk is the one the tree's own packer makes,
+13127680 bytes, under the 13676544 that Cannoli's units report for a boot
+volume; no Cheesecake has reported its own.
+
+**Cannoli's patches at Cheesecake's addresses.** Cheesecake's U-Boot payload
+is 990008 bytes of AArch64, loaded at `0x44e00000` as Cannoli's is.
+Compared with Cannoli's over its first 640 KiB, instruction by instruction:
+154036 instructions are the same bytes, 7164 differ only in the address or
+the immediate each names, and one reads a structure's field at another
+offset; every branch and call lands at the same offset in both. So Cannoli's
+patch logic applies where Cannoli's bytes do not. The hook each slot loader
+plants in `run_command`'s body is the same seventeen instructions under the
+access loader's two, and the `bcb` long help it overwrites is at `0xb1f1d`,
+where Cannoli's is at `0xb1f4d`; the recovery loader is that hook with the
+command that reads slot B's recovery out of UBI, written to `uboot_b` as
+Cannoli's is; `root-a` keeps the command dispatcher's check off, says in the
+kernel's command line that verity is disabled, and sends a call stock makes at
+boot for the active slot to the button hook first, which asks stock for the
+slot in turn. One builder makes the five tables from a profile for each
+Echo: given Cannoli's, it makes Cannoli's
+five published loaders byte for byte. Each table pins the whole stock
+payload and the whole patched one by SHA-256, and every patch is a checked
+preimage. The button hook is Cannoli's `uboot_buttons.S` with its marker
+named for Cheesecake, linked where stock's `fdt` long help lies: of the
+stock functions it calls, all lie where they do in Cannoli's U-Boot but the
+recovery cache, and where llvm is installed a test assembles the source to
+the table's bytes. The device tree in the payload gains
+`cheesecake-button-i2c4` under `pinctrl@10005000`, where Cannoli's names a
+node of its own, and `i2c@11008000` is enabled as Cannoli's is: the edit is
+`dtc`'s, and made on Cannoli's tree it reproduces Cannoli's patched tree
+byte for byte.
+
+**What is assumed**, and what stops a run where it is wrong: slot B's sizes
+are Cannoli's, `boot_b` 13676544 bytes and `uboot_b` 1032192, and the access
+loader reports a Cheesecake's before anything is flashed. The bootloader is
+taken to run the recovery loader written to `uboot_b`, as a Cannoli's does
+and a Brownie's did not; where it does not, the run stops at the restart
+into TWRP with nothing written to slot A. The USB pads, the button the hook
+reads and the board revision the recovery boots are the guide's to list.
+
+TeamWin, OmniROM and [minimal-manifest-twrp][cannoli-manifest] provide the
+recovery sources, as for Cannoli.
+
+[twrp-cheesecake]: https://github.com/Gamer92000/twrp_device_amazon_cheesecake
 
 ### Laser
 

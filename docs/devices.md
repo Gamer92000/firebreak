@@ -1238,8 +1238,14 @@ read as biscuit's are.
 
 The Echo Dot with Clock (5th Generation) of 2022, model `AEOCZ`. Read on
 2026-11-23, and on 2026-11-26 for 8888, from all 6 OTAs ftvdb lists: Fire OS 6
-6562, 8149, 8338, 8344, 8349 and 8888. ftvdb has no other cheesecake OTA, and
-none is Fire OS 5. No kit here unlocks it, and no route reaches it.
+6562, 8149, 8338, 8344, 8349 and 8888, and each read whole again on
+2026-12-14 with firebreak's own reader, every partition as the CSV says.
+ftvdb has no other cheesecake OTA, and none is Fire OS 5. No kit here
+unlocks it; `unlock --device cheesecake` declares cannoli's route for it,
+over its own images, and `stock --device cheesecake BUILD` puts back any of
+the six. Nothing of the route has run on a cheesecake.
+[cheesecake.md](cheesecake.md) is its guide: what was read from its images,
+what is assumed from cannoli, and what has run.
 
 ### Builds
 
@@ -1264,6 +1270,27 @@ none is Fire OS 5. No kit here unlocks it, and no route reaches it.
 | TEE | bytes | md5 | sha256 |
 | --- | --- | --- | --- |
 | 1 | 647168 | `eec080091894dafc600bba39b1803345` | `bbf5c171464eed2f8ed2639f4c562a3c6bf9151a70bf4cc83240baddb7e114a5` |
+
+### Anti-rollback
+
+cheesecake's bootloader is its own image, one in all 6 builds, and carries
+cannoli's anti-rollback messages, for the TEE, the U-Boot, the SCP, the
+MCUPM and its own version. Its code is not read, and the route treats it as
+it treats cannoli's.
+
+- `tee1`, `tee2`, `uboot`, `scp` and `mcupm` are FITs whose
+  `/configurations/conf-1` declares an `anti-rollback-version`, which the
+  bootloader reads before it starts the image.
+- **Every one of the 6 builds declares the same versions**: TEE 2, U-Boot 2,
+  SCP 0 and MCUPM 0, and 1 for the bootloader, in the GFH header of its
+  image. Read from each OTA's images with firebreak's own readers on
+  2026-12-14. So no listed build refuses another after it has run, and none
+  raises the eFuse over another.
+- The route writes no TEE and no bootloader on a cheesecake. `stock` and
+  `unlock` read the version the Echo's two U-Boot volumes declare before
+  they write, and refuse a build whose U-Boot declares less
+  ([cheesecake.md](cheesecake.md#the-efuse)). This has run against the six
+  OTAs' images on a computer, and on no Echo.
 
 ### Partition hashes
 

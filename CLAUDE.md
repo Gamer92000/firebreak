@@ -5,7 +5,9 @@ Generation) (model RS03QR, codename biscuit), the Echo (2nd Generation)
 (radar), the Echo Dot (3rd Generation) (donut) and the Echo Dot (5th
 Generation) (cannoli, over its own NAND route; docs/cannoli.md is its
 guide). The Echo Dot (4th Generation) (brownie) declares cannoli's route;
-docs/brownie.md is its guide. README.md has how to
+docs/brownie.md is its guide. So does the Echo Dot with Clock (5th
+Generation) (cheesecake), whose route has run on no Cheesecake: docs/cheesecake.md
+is its guide and lists what it assumes from cannoli. README.md has how to
 install and run it. `docs/unlocking.md` says why each step is there; read the
 section for a step **before** you touch it. Most of it was measured on
 hardware rather than reasoned out. Its sections are the general process, and
@@ -22,7 +24,7 @@ the command, `FIREBREAK_*`, and the paths a run writes on an Echo and on the
 computer. Only the repository and the project in `pyproject.toml` are
 gamer-firebreak. A run asks PyPI about `gamer-firebreak`, so that it never
 offers the official `firebreak` as an upgrade of itself: that package has
-none of the Cannoli, Brownie and Laser routes. A failed run, and `report`,
+none of the Cannoli, Brownie, Cheesecake and Laser routes. A failed run, and `report`,
 send people to this repository's issues, not to firebreak's Discord or
 tracker.
 

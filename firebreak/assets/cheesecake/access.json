@@ -1,0 +1,12 @@
+{
+  "changes": [
+    {
+      "new": "00008052c0035fd6",
+      "offset": 283872,
+      "old": "fd7bbfa9fd030091"
+    }
+  ],
+  "image_size": 1980032,
+  "patched_payload_sha256": "d5f38ed9ee80b077b51b298693ba117cfe27d39e0f4c1f733bdc896ddfd9d2ea",
+  "stock_payload_sha256": "ea6cec642de027f0b6e6fce7d5c609825ddedfb2aa00426194c930f35d327bb6"
+}

@@ -285,7 +285,11 @@ brownie, the Echo Dot (4th Generation), declares the same route,
 `bl2-brownie-v1.0.0`, in `firebreak/devices/brownie.py`: twelve steps, as
 every build of it ships one firmware and there is nothing to bring an Echo
 up to, and with its recovery loader started in the RAM rather than written
-to `uboot_b`. What the route needs of one such Echo is a frozen `Nand` table
+to `uboot_b`. cheesecake, the Echo Dot with Clock (5th Generation), declares
+it as `bl2-cheesecake-v1.0.0`, in `firebreak/devices/cheesecake.py`:
+Cannoli's thirteen steps with no `Upgrade`, for the same reason, and its
+recovery loader written to `uboot_b` as Cannoli's is. What the route needs
+of one such Echo is a frozen `Nand` table
 (`firebreak/plugin.py`), and `cannoli.nand()` returns the one of the device a
 run is aimed at. Cannoli's own tables stay where they were, in
 `firebreak/cannoli*.py`; another Echo's go in its device module. A table
@@ -299,15 +303,16 @@ what order. The stock images are those of one build: where `stock` takes
 more than one, `cannoli.nand(build=...)` gives the table of another. A table
 may also name `boot`, the boot image of every surveyed stock build: the unlock
 hashes slot A's boot image against it to tell what the Echo holds, as
-Cannoli's and Brownie's do. Where it is empty, nothing is read and every
-Echo gets the unlock's own build. A table also names what the Echo's
+Cannoli's, Brownie's and Cheesecake's do. Where it is empty, nothing is read
+and every Echo gets the unlock's own build. A table also names what the Echo's
 bootloader checks against its eFuse: `rollback`, the volumes of each kind of
 firmware image, and `bootloader`, the raw partitions that hold the bootloader
 itself. Before firmware is written, `stock`, `Upgrade` and the unlock read,
 in TWRP, the version each of the Echo's images declares, and refuse a build
 whose image of a kind declares less. A table names what its route writes: Cannoli's
-names four kinds and its bootloader, and Brownie's, which writes no TEE and
-no bootloader, its two U-Boot volumes alone. Where both are empty, nothing is
+names four kinds and its bootloader, and Brownie's and Cheesecake's, which
+write no TEE and no bootloader, their two U-Boot volumes alone. Where both
+are empty, nothing is
 read and no build is refused. A table that is not finished stops a run
 before the Echo is touched: a patch table that is not there is a `FatalError`
 naming the device's guide, and a volume size of `0` matches nothing a loader
@@ -320,7 +325,7 @@ protocol says. Cannoli's are:
 | --- | --- |
 | `LoadRam` | asks for the Echo's power to be cut, listens for the bootloader, and starts an image in its RAM, where it answers as a fastboot with the unlock's `product` |
 | `Backup` | backs up slot A, slot B and `misc` to this computer, under the data directory |
-| `Upgrade` | brings a unit on firmware before 8349 up to it, after one question about the anti-rollback eFuse, and writes the bootloader only where it differs; brownie's plan has none |
+| `Upgrade` | brings a unit on firmware before 8349 up to it, after one question about the anti-rollback eFuse, and writes the bootloader only where it differs; brownie's and cheesecake's plans have none |
 | `Repack` | builds the rooted system image on this computer, from the stock one, what firebreak downloaded and the layers it was given |
 
 The standard steps say the rest: `FastbootFlash` for slot B, through the
@@ -341,8 +346,9 @@ The table asks the questions the route needs: before the first write, about
 the eFuse, and about the bootloader. The state `stale-twrp`, a TWRP on a
 unit whose protected volumes are not 8349's, runs `Upgrade`; after it the
 Echo is an ordinary `unlocked-twrp`. Both are Cannoli's alone: its table
-lists the volumes an upgrade writes, and brownie's lists none, so a brownie
-is never `stale-twrp` and is asked neither question. A rooted Echo on its way
+lists the volumes an upgrade writes, and brownie's and cheesecake's list
+none, so neither of those Echos is ever `stale-twrp` or asked either
+question. A rooted Echo on its way
 back to stock is started in its loader again, since nothing in Fire OS
 selects slot B.
 

@@ -168,8 +168,8 @@ class Nand:
     system_limit: int
     # The loader images this Echo's route makes, each by the patch table of its own
     # under `assets`. None is Cannoli's five, whose recovery loader is written to
-    # uboot_b; an Echo whose route starts its recovery loader in the RAM, as
-    # Brownie's does, names four.
+    # uboot_b; Cheesecake's name those five, by their own tables; an Echo whose
+    # route starts its recovery loader in the RAM, as Brownie's does, names four.
     recipes: dict[str, str] | None = None
     # The boot image of every surveyed stock build, by build number: the size and the
     # SHA-256 of each. Hashed against slot A's boot image, it tells what the Echo

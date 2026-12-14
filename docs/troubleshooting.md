@@ -58,9 +58,12 @@ rest on:
   TWRP runs. Two Dots whose ring turned, on 2026-12-04 and 2026-12-08, were
   taken for a boot loop before the kernel and for a recovery missing its
   board's device tree; the first finished its install from a MacBook. On
-  Brownie, TWRP fills its ring in orange once its adb is ready.
+  Brownie, TWRP fills its ring in orange once its adb is ready. On an Echo
+  Dot with Clock (5th Generation), Cheesecake, nothing in the recovery drives
+  the clock display, and no Cheesecake has run it.
 - TWRP is not an Amazon or a MediaTek device on USB. It is Google's
-  `18d1:d001`, named `Cannoli-TWRP` or `Brownie-TWRP`. A search for an Amazon
+  `18d1:d001`, named `Cannoli-TWRP`, `Brownie-TWRP` or `Cheesecake-TWRP`. A
+  search for an Amazon
   device in Device Manager finds nothing: on Windows without a driver it is
   under Other devices, and `adb devices` stays empty.
 - On Windows, TWRP has answered adb: two installs run natively from Windows

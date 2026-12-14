@@ -173,7 +173,7 @@ def test_survey_takes_options_before_it(*, tmp_path: pathlib.Path) -> None:
         ),
         (
             ["unlock", "--overlay", "anywhere.zip"],
-            "--overlay goes with --device brownie or cannoli, and unlock",
+            "--overlay goes with --device brownie or cannoli or cheesecake, and unlock",
         ),
         # stock takes no layer: its parser knows no --overlay at all
         (

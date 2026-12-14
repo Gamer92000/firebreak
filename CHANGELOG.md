@@ -6,6 +6,18 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- `unlock --device cheesecake` and its `stock` declare cannoli's route for
+  the Echo Dot with Clock (5th Generation), over its own images: the six
+  builds ftvdb lists, 8888 the default, each rooted where it stands since
+  all six ship one bootloader, U-Boot, TEE, SCP and MCU firmware. The five
+  loaders are cannoli's patch logic against cheesecake's own U-Boot, under
+  its own key; the recovery, the adb daemon, the policy tool and the UBI
+  helper come from cheesecake's own recovery tree; a layer may name any of
+  the six builds. `cannoli.nand()` returns the table of the device a run is
+  aimed at, as for brownie, and the wait for TWRP says only what is known of
+  the clock display, which is that nothing in the recovery drives it.
+  Nothing of it has run on a Cheesecake: the guide lists what was read from
+  the OTAs and what is assumed from cannoli.
 - `unlock --device cannoli` and `--device brownie` lock the rooted system's
   adb to this computer's key, as Fire OS 6 on the eMMC Echoes is locked:
   the image firebreak makes carries the key as `/adb_keys`, labeled
