@@ -16,8 +16,9 @@ PyPI has no Cannoli.
 > [!IMPORTANT]
 > Community supported. This Echo's route is kept by its author,
 > Gamer92000, not by firebreak's maintainer, who has not tested it. It
-> needs a soldered USB connection. Its rooted Fire OS and its TWRP take adb
-> from any computer: there is no adb key. [What has run on an
+> needs a soldered USB connection. Its rooted Fire OS takes adb from this
+> computer's key alone, unless `--insecure-adb` opens it to any computer;
+> its TWRP takes adb from any computer. [What has run on an
 > Echo](#what-has-run-on-an-echo) is listed at the end.
 
 Cannoli stores its firmware in NAND UBI volumes and has no published amonet
@@ -152,10 +153,19 @@ Every write is read back and compared, and slot B is checked unchanged
 before slot A is ever selected. `--force` skips the questions. With another
 adb device plugged in too, name this Echo with `ANDROID_SERIAL`.
 
-Rooted Fire OS has a root adb shell over USB that asks for no key; its
-network listener stays off. SELinux stays enforcing, with only the root `su`
-domain permissive. The system starts no updater service and blocks Amazon's
-update hosts.
+Rooted Fire OS has a root adb shell over USB that takes this computer's adb
+key alone: the image carries it as `/adb_keys`, so firebreak reads
+`~/.android/adbkey` before anything is written, and starts adb once to make
+one where there is none. Another computer is refused, and `unlock` from
+there roots the Dot again through the loader, with that computer's key.
+`unlock --device cannoli --insecure-adb` leaves the root shell open to any
+computer, with no key. Either way its network listener stays off. TWRP
+takes adb from any computer. No locked image has run on a Dot yet: if the
+first boot's adb refuses this computer, the run stops and says to run the
+command again with `--insecure-adb`, since a plain run would lock it the
+same way. SELinux stays enforcing, with only the root
+`su` domain permissive. The system starts no updater service and blocks
+Amazon's update hosts.
 
 ## A port on top: layers
 
@@ -188,12 +198,9 @@ layer the Dot keeps the build it runs, as
 [a Dot on build 8888](#a-dot-on-build-8888) says.
 
 A layer goes into the image while slot A is written, which a run does from
-TWRP. On a Dot in rooted Fire OS the command writes nothing, whatever build
-the Dot runs: it says the Dot is rooted and that it did not put the layer
-on. Start TWRP, holding Volume Up from before the power goes on until it
-answers, and run the command again: from TWRP it puts the layer's build on
-where the Dot runs another, makes the image with the layer in it and
-writes slot A, as it does after a run that stopped.
+TWRP. On a Dot in rooted Fire OS the command takes the Dot into TWRP
+through the loader, as it does a stock Dot, and roots it again with the
+layer, as [Run again on a rooted Dot](#run-again-on-a-rooted-dot) says.
 
 A manifest names four things:
 
@@ -221,6 +228,37 @@ script][eda-overlay].
 
 [eda]: https://github.com/Gamer92000/echo-dot-assist
 [eda-overlay]: https://github.com/Gamer92000/echo-dot-assist/blob/main/scripts/overlay.py
+
+## Run again on a rooted Dot
+
+`unlock` on a Dot in rooted Fire OS roots it again, through the loader and
+TWRP, where the image slot A holds is not what the run asks for:
+
+- **Layers are given**: the layers' build goes on with the layers in it.
+- **The Dot runs a build firebreak lists that is older than 8349**, 8149,
+  8338 or 8344: firebreak asks first, then puts rooted 8349 in its place,
+  as an unlock puts the newest build on firebreak's other Echoes. That keeps
+  the Dot's setup and the rest of `/data`, but replaces its system, so
+  anything added there, a layer among them, has to be put on again. The
+  question names TWRP's write to slot B too, and `--force` answers for it.
+  A Dot on 8349 or 8888 has nothing newer to take.
+- **Its adb is not what the run asks for**: locked where the run was given
+  `--insecure-adb`, or open where it was not. The Dot's own build is rooted
+  again, with the adb asked for.
+
+A Dot locked to another computer's key refuses this one, and firebreak says
+so: `unlock` roots it again the same way, with this computer's key, and
+`stock` puts stock back through the loader as it does from rooted Fire OS.
+
+Otherwise the run says the Dot is rooted and writes nothing. The way back
+in is a first unlock's: the power cut, slot B's TWRP written again, and the
+same checks. The backup is the one the first unlock made on this computer;
+one made by a release whose TWRP was another is refused, with
+`Resume requires the same image bundle`. On a computer that holds none, the
+run backs up the Dot as it finds it, rooted. A run that stops after it was
+asked about 8349, before slot A is written, roots the build slot A holds
+when run again from TWRP, and says so: run the command again from rooted
+Fire OS to be asked again. None of this has run on an Echo.
 
 ## The eFuse
 
@@ -328,7 +366,9 @@ holds.
 
 A Dot that is already rooted on 8349 stays there, since `unlock` keeps the
 build it runs. To move it to 8888, put stock 8888 back on both slots first
-with [Restore stock](#restore-stock), then unlock again.
+with [Restore stock](#restore-stock), then unlock again. A Dot rooted on
+8149, 8338 or 8344 is asked whether 8349 goes on in its place, as [Run
+again on a rooted Dot](#run-again-on-a-rooted-dot) says.
 
 ## If a run stops
 
@@ -493,8 +533,13 @@ Not yet run on an Echo:
   by its boot image;
 - a layer putting its build on a Dot: `unlock --overlay` on a Dot that runs
   another build, from stock or from TWRP, which is put on the layer's
-  build, has run on a computer and on no Dot, as has the command run again
-  on a rooted Dot, with a layer or without;
+  build, has run on a computer and on no Dot;
+- the command run again on a rooted Dot, to put a layer on, 8349 in place
+  of an older build, or another adb;
+- the image locked to the computer's adb key: `/adb_keys` in it, with
+  `ro.adb.secure=1`. Every Dot rooted before it had no key. That adbd reads
+  `/adb_keys` and asks for a key by `ro.adb.secure` is read from its own
+  strings, and the label from the stock policy and `file_contexts.bin`;
 - the reads [the eFuse check](#the-efuse) makes in TWRP, of the version each
   of a Dot's images declares, and its refusal of a build: both have run on
   a computer against the images of all eight OTAs, and on no Dot;

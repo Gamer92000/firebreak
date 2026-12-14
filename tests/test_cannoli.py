@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import pytest
 from conftest import FASTBOOT_SAID, FitTree
 
-from firebreak import cannoli, identify, overlay, route, ubi
+from firebreak import cannoli, fireos, identify, overlay, route, ubi
 from firebreak.devices import (
     BISCUIT,
     BUILDS,
@@ -1072,7 +1072,10 @@ def test_an_older_build_that_ships_other_firmware_is_brought_to_8349_as_before(
 
 @pytest.mark.usefixtures("rig", "parts")
 def test_an_older_build_that_ships_the_unlock_s_firmware_is_rooted_in_place(
-    monkeypatch: pytest.MonkeyPatch, parts: pathlib.Path, tmp_path: pathlib.Path
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    parts: pathlib.Path,
+    tmp_path: pathlib.Path,
 ) -> None:
     # 8149 ships 8349's firmware byte for byte, so the loaders fit it: it is rooted
     # where it stands, from its own system and with its own boot image. No Dot has
@@ -1093,6 +1096,34 @@ def test_an_older_build_that_ships_the_unlock_s_firmware_is_rooted_in_place(
     assert echo.holds["system_a"] == BUILT
     assert echo.holds["boot_a"] == (older / "boot.img").read_bytes()
     assert echo.holds["boot_a"] != (parts / "boot.img").read_bytes()
+    # A run from rooted 8149 that was asked to put 8349 on and stopped before slot A
+    # was written lands here too: it is told how to be asked again
+    assert (
+        "Slot A holds Fire OS 6 8149, which firebreak roots where it stands. Run the"
+        " command again once the Echo is in rooted Fire OS to be asked about 8349 in"
+        " its place."
+    ) in " ".join(capsys.readouterr().out.split())
+
+
+@pytest.mark.usefixtures("rig", "parts")
+def test_an_older_build_whose_upgrade_was_confirmed_is_rooted_on_the_unlock_s(
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    parts: pathlib.Path,
+    tmp_path: pathlib.Path,
+) -> None:
+    # A run that found the Dot in rooted 8149 asked to put 8349 in its place: the root
+    # from TWRP takes 8349, not the build slot A holds
+    repacked = repacking(monkeypatch, tmp_path)
+    older = beside("8149", parts, monkeypatch)
+    echo = cannoli.Recovery()
+    echo.holds["boot_a"] = (older / "boot.img").read_bytes()
+    monkeypatch.setattr(name="upgrade_confirmed", target=cannoli.SESSION, value=True)
+    cannoli.stage_root()
+    assert cannoli.asked == []
+    assert repacked[0]["stock"] == parts / "system.img"
+    assert "roots where it stands" not in capsys.readouterr().out
+    assert echo.holds["boot_a"] == (parts / "boot.img").read_bytes()
 
 
 @pytest.mark.usefixtures("rig", "parts", "newer")
@@ -1797,6 +1828,16 @@ def test_restoring_stock_through_the_loader_asks_to_put_stock_back(
             False,
             State.UNLOCKED_BOOTED,
         ),
+        (
+            "device",
+            {
+                "getprop ro.adb.secure": "1",
+                "getprop ro.product.device": "cannoli",
+                "id -u": "0",
+            },
+            False,
+            State.UNLOCKED_BOOTED,
+        ),
     ],
 )
 def test_state_names_what_the_echo_is_doing(
@@ -1966,8 +2007,6 @@ def test_the_asks_tell_of_the_soldered_cable_not_a_button(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(route, "title", lambda: "Echo Dot (5th Generation)")
-    assert "USB loader" in route.unlock_ask(device=declaration.CANNOLI)
-    assert "test pads" in route.unlock_ask(device=declaration.CANNOLI)
     assert "soldered cable" in route.usb_ask(device=declaration.CANNOLI)
     assert route.waiting_line(device=declaration.CANNOLI) == ""
     assert "fastboot mode" in route.unlock_ask(device=BISCUIT)
@@ -2032,6 +2071,19 @@ def test_the_layers_given_are_baked_into_the_image_in_the_order_given(
     cannoli.stage_root()
     assert repacked[0]["overlays"] == (first, second)
     assert echo.holds["system_a"] == BUILT
+
+
+@pytest.mark.usefixtures("rig")
+def test_the_loader_stage_asks_nothing_more_after_an_upgrade_was_confirmed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A rooted Dot on an older build was asked whether its build is put in place, in
+    # words that name TWRP's write to slot B too
+    monkeypatch.setattr(cannoli, "wait_recovery", lambda _recovery: None)
+    monkeypatch.setattr(name="upgrade_confirmed", target=cannoli.SESSION, value=True)
+    cannoli.stage_loader()
+    assert cannoli.asked == []
+    assert cannoli.Transport(None).actions[0] == ("ram", "access", "cannoli")
 
 
 @pytest.mark.usefixtures("rig")
@@ -2156,6 +2208,7 @@ def test_the_root_stage_backs_up_repacks_writes_slot_a_and_selects_it(
     assert repacked == [
         {
             "daemon": tmp_path / "adbd" / "adbd",
+            "key": fireos.adb_key(),
             "nand": cannoli.nand(),
             "overlays": (),
             "recovery": echo,
@@ -2205,6 +2258,18 @@ def test_the_root_stage_keeps_8888_asking_first_because_no_dot_has_run_it(
 
 
 @pytest.mark.usefixtures("rig", "parts")
+def test_the_root_stage_leaves_adb_open_with_insecure_adb(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    repacked = repacking(monkeypatch, tmp_path)
+    monkeypatch.setattr(name="insecure_adb", target=cannoli.ARGUMENTS, value=True)
+    fireos.HOST_KEY.unlink()  # no key is read: the run needs none
+    cannoli.Recovery().holds["boot_b"] = b"twrp"
+    cannoli.stage_root()
+    assert repacked[0]["key"] is None
+
+
+@pytest.mark.usefixtures("rig", "parts")
 def test_the_root_stage_refuses_a_unit_that_still_needs_the_upgrade() -> None:
     echo = cannoli.Recovery()
     echo.firmware = "2022"
@@ -2241,8 +2306,10 @@ def test_the_route_tables_cannoli_like_any_other_device() -> None:
             State.NONE,
             State.STALE_TWRP,
             State.STOCK_BOOTED,
+            State.UNLOCKED_BOOTED,
             State.UNLOCKED_TWRP,
         }
+        assert table[State.UNLOCKED_BOOTED] is table[State.NONE]
         assert table[State.NONE].passes == route.INTO_TWRP
         assert table[State.NONE].needs == (declaration.RECOVERY, route.ota_build)
         assert table[State.STALE_TWRP].needs == (

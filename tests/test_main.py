@@ -180,6 +180,10 @@ def test_a_fifth_codename_digit_names_a_patch_not_another_dot(
         (["--device", "biscuit", "bootrom"], "bootrom takes no --device"),
         (["stock", "--device", "biscuit"], "stock takes no --device"),
         (["--insecure-adb", "stock"], "stock takes no --insecure-adb"),
+        (
+            ["--insecure-adb", "stock", "--device", "cannoli"],
+            "stock takes no --insecure-adb",
+        ),
         (["twrp", "--insecure-adb"], "unrecognized arguments: --insecure-adb"),
     ],
 )
@@ -386,6 +390,22 @@ def test_an_option_before_a_command_that_does_not_take_it_is_refused(
     with pytest.raises(SystemExit):
         main.parsed()
     assert "report takes no --force" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("device", ["brownie", "cannoli"])
+def test_insecure_adb_reaches_a_loader_unlock(
+    *, device: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran(device=main.DEVICES[device], monkeypatch=monkeypatch)
+    monkeypatch.setattr(
+        name="argv",
+        target=sys,
+        value=["firebreak", "unlock", "--device", device, "--insecure-adb"],
+    )
+    with pytest.raises(SystemExit):
+        main.cli()
+    assert main.ARGUMENTS.insecure_adb is True
+    assert main.ARGUMENTS.target.device is main.DEVICES[device]
 
 
 @pytest.mark.parametrize(

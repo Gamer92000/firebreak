@@ -187,6 +187,12 @@ It asks you to power-cycle the Echo once the slot is written, then checks
 what booted: slot B, keyless root USB adb, SELinux enforcing, and the adb
 network listener off.
 
+The bundle's root adb takes any computer on USB, with no key: the OS
+builder makes no image locked to one, and firebreak writes the bundle as it
+is. So the install says so before its first write, and goes on. `unlock
+--device laser --bundle "$LASER_BUNDLE" --insecure-adb` says you know, and
+the note is left out. Keep a rooted Laser off USB ports you do not trust.
+
 The installer needs no USB serial: it reads the Echo's from the loader it
 starts in RAM and uses it to find the Echo over adb afterwards. `--serial`
 only names the Echo beforehand, for when other devices are on USB.

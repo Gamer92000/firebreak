@@ -69,6 +69,7 @@ PAD = 4096
 PREFIXES = (b"user.", b"trusted.", b"security.")
 REFERENCE = struct.Struct("<Q")  # where an out-of-line xattr value lies
 REG = struct.Struct("<IIII")
+SELINUX = b"security.selinux"  # the xattr that holds a node's label
 SHORT = 32767  # how far from its first inode a directory header's entries reach
 STORED = 2 + METADATA  # what a full metadata block stored as it is takes in the image
 SUPER = struct.Struct("<IIIIIHHHHHHQQQQQQQQ")
@@ -175,8 +176,13 @@ class Node:
             found = found.children[part]
         return found
 
-    def put(self, path: str, content: bytes, *, like: str) -> None:
+    def put(
+        self, path: str, content: bytes, *, label: bytes | None = None, like: str
+    ) -> None:
         """Add a file at `path`, or replace what is there, looking like the node `like`.
+
+        Where `label` is given, the file takes it as its SELinux label in place of the
+        label of `like`.
 
         Raises:
             FatalError: When `like` is not in the tree, or `path` not in a directory.
@@ -194,7 +200,7 @@ class Node:
             model.gid,
             model.mtime,
             content,
-            xattrs=model.xattrs,
+            xattrs=model.xattrs if label is None else relabeled(model.xattrs, label),
         )
 
 
@@ -1080,6 +1086,14 @@ def read(data: bytes) -> Node:
 
     """
     return Reader(data).tree()
+
+
+# The xattrs of a node with its SELinux label replaced, or added where it has none.
+def relabeled(held: List, label: bytes) -> List:
+    return (
+        *((name, value) for name, value in held if name != SELINUX),
+        (SELINUX, label),
+    )
 
 
 def same(one: Node, other: Node, path: str = "") -> None:

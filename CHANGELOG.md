@@ -6,6 +6,32 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- `unlock --device cannoli` and `--device brownie` lock the rooted system's
+  adb to this computer's key, as Fire OS 6 on the eMMC Echoes is locked:
+  the image firebreak makes carries the key as `/adb_keys`, labeled
+  `adb_keys_file` in the SquashFS itself, and `default.prop` sets
+  `ro.adb.secure=1`. `--insecure-adb`, which these routes refused, leaves it
+  open to any computer, as every rooted Dot was before. adb listens on USB
+  alone either way, and TWRP stays open. `squashfs.Node.put` takes a
+  `label`, and `cannoli_repack.repack` a `key`. No image with a key has run
+  on an Echo.
+- `unlock` on a Cannoli or Brownie in rooted Fire OS roots it again,
+  through the bootloader's USB loader and TWRP, where the image in slot A
+  is not what the run asks for: layers given go on with their build; a
+  listed build older than 8349, one that ships 8349's firmware, is asked
+  about and has 8349 put in its place, as an unlock offers the newest build
+  on the other Echoes; and an adb lock not as asked is set again on the
+  Echo's own build. A rooted Dot whose adb refuses this computer's key is
+  said to be one, and taken through the loader by `unlock`, which roots it
+  again with this computer's key, and by `stock`, where it was told there
+  was nothing to restore. The rooted state no longer needs
+  `ro.adb.secure` to be 0. A first boot whose adb refuses this computer's
+  key stops the run with `--insecure-adb` named, since a plain run would
+  lock the Dot to the same key again. Run on a computer and on no Echo.
+- `unlock --device laser` takes `--insecure-adb`. The bundle's root adb is
+  open to any computer on USB, since the OS builder makes no keyed image:
+  without the flag the run says so before its first write and goes on.
+
 - Brownie's `stock` takes all six builds ftvdb lists, 6562, 8149, 8338,
   8344, 8349 and 8888 (Fire OS 6575.1), declared as Cannoli's are, and
   `firebreak builds` lists them. `stock --device brownie BUILD` puts a build
@@ -248,6 +274,10 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- A run that starts a stage from the state it ends in, as a rooted Echo
+  rooted again or a Dot taken back in through its loader does, counts the
+  stages after it and fetches what they need up front, where its step
+  counter showed `?` and each download waited for its stage.
 - A run asks PyPI about `gamer-firebreak`, not `firebreak`, the repository is
   `Gamer92000/gamer-firebreak`, and the project in `pyproject.toml` is named
   the same. Nothing is on PyPI under the new name, so a run no longer offers
@@ -282,17 +312,12 @@ This project adheres to [Semantic Versioning](https://semver.org).
   builder itself took 8349's U-Boot and refused the same with one byte of
   its payload changed, and the restore stage ran against a stand-in for
   7577. On no Dot.
-- `unlock` run again on a rooted Dot or Echo says what the run does. A Dot
-  rooted on 8149, 8338 or 8344 was told the run would "install 8349 over
-  it", layer or none. It kept the build, and nothing in this route starts
-  a rooted Echo's TWRP, so after that the run waited ten minutes and
-  stopped. It is told the Dot is rooted now, and nothing is written. With
-  a layer it wrote nothing too, and where the Echo was not told that, it
-  said only that the Echo is rooted: it now says that it did not put the
-  layer on, which build it puts on where the Echo runs another, and to
-  run the command again from TWRP, started with Volume Up. The question
-  before the first write names the build a layer is made for, where that
-  build was first named in TWRP. Run on a computer and on no Echo.
+- `unlock` run again on a rooted Dot no longer tells a Dot rooted on 8149,
+  8338 or 8344 that it installs 8349 over it, and then waits ten minutes for
+  a TWRP nothing started: it asks, and puts 8349 on through the loader. The
+  question before the first write names the build a layer is made for,
+  where that build was first named in TWRP. Run on a computer and on no
+  Echo.
 - A Cannoli or Brownie run from a slow computer no longer stops at the
   jump with `BL2 response mismatch (expected d5, got d7)`. The image's
   checksum was taken after the upload, between the bootloader's last ack

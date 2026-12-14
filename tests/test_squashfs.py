@@ -388,6 +388,21 @@ def test_only_a_zstd_squashfs_4_in_128k_blocks_is_read() -> None:
     assert head.fragment_table < head.id_table < head.xattr_table
 
 
+def test_put_gives_a_file_the_label_asked_for_and_keeps_its_model_s_other_xattrs() -> (
+    None
+):
+    root = tree()
+    root.children["model"] = file(b"m", xattrs=(SHARED, LABEL))
+    root.children["bare"] = file(b"b")
+    keys = b"u:object_r:adb_keys_file:s0"
+    root.put("relabelled", b"r", label=keys, like="model")
+    root.put("labelled", b"l", label=keys, like="bare")
+    again = round_trip(root)
+    assert again.at("relabelled").xattrs == (SHARED, (squashfs.SELINUX, keys))
+    assert again.at("labelled").xattrs == ((squashfs.SELINUX, keys),)
+    assert again.at("model").xattrs == (SHARED, LABEL)
+
+
 def test_put_replaces_a_file_keeping_what_it_looks_like_and_adds_like_a_model() -> None:
     root = tree()
     small = root.at("small")

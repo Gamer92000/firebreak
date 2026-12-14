@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from firebreak import cannoli_build, cannoli_repack, identify, overlay, updates
+from firebreak import cannoli_build, cannoli_repack, fireos, identify, overlay, updates
 from firebreak.android.ota import extract
 from firebreak.cache import CACHE, fetch, unpack
 from firebreak.devices import BUILDS, DEFAULT_BUILDS, LOADER_UNLOCKS, brownie
@@ -248,6 +248,10 @@ LIMITS = {
 # Windows lists a new device before its driver binds.
 LISTED = 2
 LISTENING = "listening: connect the Echo's power now"  # the progress line while it does
+LOADER_WAY = (
+    "Its TWRP is started through the bootloader's USB loader: firebreak asks for the"
+    " Echo's power to be cut and connected again, with the USB cable left plugged in."
+)
 MADE = CACHE / "cannoli-made"
 NO_BACKUP = (
     "Slot A's boot image is incomplete, as a run that stopped while it was written"
@@ -370,6 +374,7 @@ class Carrying:
     daemon: pathlib.Path | None = None
     image: pathlib.Path | None = None  # the system image built here, when one was
     checks: dict[str, bytes] | None = None  # its files, for recovery's kernel to read
+    key: bytes | None = None  # the adb key the rooted system lets in, or None for any
     layers: tuple[overlay.Overlay, ...] = ()
     tools: pathlib.Path | None = None
 
@@ -408,6 +413,7 @@ class Carrying:
         elif isinstance(step, Repack):
             built, self.checks = repacked(
                 daemon=self.daemon,
+                key=self.key,
                 overlays=self.layers,
                 parts=self.parts,
                 recovery=self.recovery,
@@ -871,30 +877,6 @@ def layers() -> tuple[overlay.Overlay, ...]:
     return given
 
 
-# What a run that found the Echo in rooted Fire OS says of the layers it was given. They
-# go into the image while slot A is written, and nothing starts the Echo's TWRP from
-# there: the run from TWRP puts them on, on the build they name.
-def layers_left_off(*, build: str, given: tuple[overlay.Overlay, ...]) -> str:
-    device = ARGUMENTS.target.device
-    wanted = layer_build(device=device, given=given)
-    layers, was = (
-        ("The layers given were", "they are")
-        if len(given) > 1
-        else ("The layer given was", "it is")
-    )
-    named = (
-        f", and {was} made for {wanted}, which firebreak puts on the Echo"
-        + (f" in place of {build}" if build in BUILDS[device] else "")
-        if wanted != build
-        else ""
-    )
-    return (
-        f"{layers} not put on by this run: a layer goes into the image while slot A is"
-        f" written{named}. Hold Volume Up from before the power goes on until TWRP"
-        " answers, then run the command again"
-    )
-
-
 def loader_version(data: bytes) -> int | None:
     r"""Read the anti-rollback version a bootloader declares in its own header.
 
@@ -975,9 +957,10 @@ def port_denied(*, port: str) -> str:
     )
 
 
-def repacked(
+def repacked(  # ruff: ignore[too-many-arguments]
     *,
     daemon: pathlib.Path | None,
+    key: bytes | None,
     overlays: tuple[overlay.Overlay, ...],
     parts: Parts,
     recovery: Recovery,
@@ -988,12 +971,49 @@ def repacked(
     )
     return cannoli_repack.repack(
         daemon=daemon / "adbd",
+        key=key,
         nand=nand(),
         overlays=overlays,
         recovery=recovery,
         stock=parts.image("system"),
         tools=tools,
     )
+
+
+# Why a run that found this Echo in rooted Fire OS `build` roots it again: layers given,
+# a listed build older than the unlock's, or an adb the image it runs leaves otherwise.
+# Each is set in the system image slot A holds. None where the Echo is left as it is.
+def rerooting(*, adb: str | None, build: str) -> str | None:
+    device, target = ARGUMENTS.target.device, ARGUMENTS.target.installs.build
+    given = layers()
+    listed = build in BUILDS[device] and same_firmware(build=build)
+    if given:
+        wanted = layer_build(device=device, given=given)
+        why = (
+            f"A layer goes into the image while slot A is written, so firebreak roots"
+            f" Fire OS 6 {wanted} with the "
+            + ("layers" if len(given) > 1 else "layer")
+            + " given."
+        )
+    elif listed and fireos.outdated(build=build):
+        confirm(
+            force=SESSION.no_wait,
+            what=f"This {device.title} runs rooted Fire OS 6 {build}. firebreak"
+            f" roots Fire OS 6 {target} in its place: it installs TWRP in slot B"
+            " again and replaces slot A's system. That keeps its setup and the rest"
+            " of /data, but anything added to /system, layers included, has to be"
+            " put on again",
+        )
+        SESSION.upgrade_confirmed = True
+        why = f"firebreak roots Fire OS 6 {target} in its place."
+    elif listed and adb is not None:
+        why = (
+            f"This run leaves its adb {adb}, which the image slot A holds sets, so"
+            f" firebreak roots Fire OS 6 {build} again."
+        )
+    else:
+        return None
+    return f"This {device.title} runs rooted Fire OS 6 {build}. {why} {LOADER_WAY}"
 
 
 # Tell whether this computer holds a backup of the Echo that the unlock goes on from:
@@ -1026,8 +1046,9 @@ def ring() -> str:
 # The Fire OS `unlock` roots this Echo with: where layers are given, the one build they
 # are made for, whichever the Echo holds; else the build slot A holds where firebreak
 # lists it and it ships the firmware of the unlock's own build, and the unlock's over
-# any other, as over a boot image a stopped run left incomplete. A build not yet rooted
-# on this Echo is asked about first.
+# any other, as over a boot image a stopped run left incomplete, or over an older build
+# the run was asked to replace. A build not yet rooted on this Echo is asked about
+# first.
 def rooted_build(recovery: Recovery, given: tuple[overlay.Overlay, ...] = ()) -> str:
     device, target = ARGUMENTS.target.device, ARGUMENTS.target.installs.build
     if not nand().boot:
@@ -1048,8 +1069,18 @@ def rooted_build(recovery: Recovery, given: tuple[overlay.Overlay, ...] = ()) ->
                     f" for {wanted}, which firebreak puts on it"
                 )
             build = wanted
-        elif held in BUILDS[device] and same_firmware(build=held):
+        elif (
+            held in BUILDS[device]
+            and same_firmware(build=held)
+            and not (SESSION.upgrade_confirmed and fireos.outdated(build=held))
+        ):
             build = held
+            if fireos.outdated(build=held):
+                say(
+                    text=f"Slot A holds Fire OS 6 {held}, which firebreak roots where"
+                    " it stands. Run the command again once the Echo is in rooted"
+                    f" Fire OS to be asked about {target} in its place."
+                )
         else:
             build = target
     if not BUILDS[device][build].verified:
@@ -1083,8 +1114,10 @@ def stage_loader() -> None:
     """Start the Echo in its USB loader and write slot B, up to its reboot."""
     unlock = LOADER_UNLOCKS[ARGUMENTS.target.device]
     stock = ARGUMENTS.target.unlock is None
-    asked = stock_write(build=ARGUMENTS.build) if stock else first_write()
-    confirm(force=SESSION.no_wait, what=asked)
+    if stock:
+        confirm(force=SESSION.no_wait, what=stock_write(build=ARGUMENTS.build))
+    elif not SESSION.upgrade_confirmed:
+        confirm(force=SESSION.no_wait, what=first_write())
     recovery = Recovery(usb_serial(), product=nand().product)
     carrying = Carrying(
         made=made(unlock=unlock),
@@ -1197,6 +1230,7 @@ def stage_root() -> None:
     given = (
         layers()
     )  # read first: one that cannot be read stops before the Echo is touched
+    key = fireos.lock_key()
     recovery = Recovery(usb_serial(), product=nand().product)
     recovery.check()
     require(
@@ -1216,6 +1250,7 @@ def stage_root() -> None:
     save(loaders_of(parts, 0))
     carrying = Carrying(
         daemon=adbd,
+        key=key,
         layers=given,
         made=Made(nand().made),
         parts=parts,
@@ -1224,8 +1259,7 @@ def stage_root() -> None:
         tools=tools,
         transport=Transport(recovery),
     )
-    begin = unlock.plan.index(Backup())
-    tail = unlock.plan[begin:]
+    tail = unlock.plan[unlock.plan.index(Backup()) :]
     last = max(i for i, step in enumerate(tail) if isinstance(step, LoadRam))
     carrying.run(tail[:last])
     current = recovery.volumes()
@@ -1289,7 +1323,6 @@ def state() -> State:
         rooted = (
             adb_shell(command="getprop ro.product.device") == nand().product
             and adb_shell(command="id -u") == "0"
-            and adb_shell(command="getprop ro.adb.secure") == "0"
         )
         if rooted:
             return State.UNLOCKED_BOOTED

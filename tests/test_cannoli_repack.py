@@ -332,10 +332,35 @@ def test_the_repack_builds_the_image_here_with_the_os_builder_s_edits(
     assert asked[-1] == ("shell", f"rm -rf {repack.POLICY}")
 
 
+def test_the_repack_leaves_adb_open_with_no_key(inputs: dict) -> None:
+    image, checks = build(inputs, Echo())
+    tree = squashfs.read(image)
+    assert "adb_keys" not in tree.children
+    assert "adb_keys" not in checks
+    assert b"\nro.adb.secure=0\n" in tree.at("default.prop").content
+
+
+def test_the_repack_locks_adb_to_the_key_it_is_given(inputs: dict) -> None:
+    key = b"QAAAAKEY= someone@computer\n"
+    image, checks = repack.repack(key=key, recovery=Echo(), **inputs)
+    tree = squashfs.read(image)
+    keys = tree.at("adb_keys")
+    assert keys.content == key
+    assert (keys.mode, keys.uid, keys.gid) == (0o644, 0, 0)
+    assert keys.xattrs == ((squashfs.SELINUX, repack.ADB_KEYS),)
+    assert b"\nro.adb.secure=1\n" in tree.at("default.prop").content
+    assert b"ro.secure=0\nro.debuggable=1\n" in tree.at("default.prop").content
+    assert set(checks) == {*repack.EDITED, *repack.WRITTEN, "adb_keys"}
+    assert checks["adb_keys"] == key
+
+
 def test_the_root_properties_leave_every_other_property_alone() -> None:
     edited = repack.root_properties(PROPS)
     assert edited == (
         b"ro.secure=0\nro.debuggable=1\nro.adb.secure=0\nro.build.id=NS6575\n\nservice.adb.tcp.port=-1\n"
+    )
+    assert repack.root_properties(PROPS, secure=True) == edited.replace(
+        b"ro.adb.secure=0", b"ro.adb.secure=1"
     )
     with pytest.raises(FatalError, match=r"ro\.adb\.secure"):
         repack.root_properties(PROPS.replace(b"ro.adb.secure=1\n", b""))

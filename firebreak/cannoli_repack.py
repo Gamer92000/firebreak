@@ -7,6 +7,7 @@ recovery only sees the policy, and at the end the image it writes.
 
 from __future__ import annotations
 
+import functools
 import pathlib
 import re
 import tempfile
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from firebreak.plugin import Nand
 
 ADB_FLAG = b"if [ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 ]; then"
+ADB_KEYS = b"u:object_r:adb_keys_file:s0"  # the label adbd may read /adb_keys by
 ADB_OFF = 4
 ADB_ON = b"if true; then"
 EDITED = (
@@ -86,10 +88,13 @@ def disable_updates(text: bytes) -> bytes:
     return edited
 
 
-# Rewrites one stock file as the rooted system has it.
-def edited(name: str, text: bytes, fstab: str = FSTAB) -> bytes:
+# Rewrites one stock file as the rooted system has it. `secure` locks adb to the keys
+# in /adb_keys; without it, adb takes any computer.
+def edited(
+    name: str, text: bytes, fstab: str = FSTAB, *, secure: bool = False
+) -> bytes:
     by_name: dict[str, Callable[[bytes], bytes]] = {
-        "default.prop": root_properties,
+        "default.prop": functools.partial(root_properties, secure=secure),
         fstab: unverified,
         "init.fosflags.sh": enable_adb,
         "init.mt851x_amazon.rc": disable_updates,
@@ -173,6 +178,7 @@ def push(recovery: Recovery, work: pathlib.Path, name: str, data: bytes) -> None
 def repack(  # ruff: ignore[too-many-arguments]
     *,
     daemon: pathlib.Path,
+    key: bytes | None = None,
     nand: Nand | None = None,
     overlays: Sequence[overlay.Overlay] = (),
     recovery: Recovery,
@@ -196,7 +202,13 @@ def repack(  # ruff: ignore[too-many-arguments]
     tree.put("sbin/adbd", daemon.read_bytes(), like="sbin/adbd")
     tree.put("init.firebreak.rc", ROOTED_RC, like="init.rc")
     for name in edited_files:
-        tree.put(name, edited(name, tree.at(name).content, fstab), like=name)
+        tree.put(
+            name,
+            edited(name, tree.at(name).content, fstab, secure=key is not None),
+            like=name,
+        )
+    if key is not None:
+        tree.put("adb_keys", key, label=ADB_KEYS, like="default.prop")
     for layer in overlays:
         layer.apply(tree)
     say(text="Building the rooted system image on this computer; this takes a moment")
@@ -207,16 +219,18 @@ def repack(  # ruff: ignore[too-many-arguments]
     written = (
         *edited_files,
         *WRITTEN,
+        *(("adb_keys",) if key is not None else ()),
         *(file.path for layer in overlays for file in layer.files),
     )
     return image, {name: tree.at(name).content for name in written}
 
 
-def root_properties(text: bytes) -> bytes:
+def root_properties(text: bytes, *, secure: bool = False) -> bytes:
     for key, value in PROPERTIES:
+        wanted = b"1" if secure and key == b"ro.adb.secure" else value
         text, count = re.subn(
             rb"^" + re.escape(key) + rb"=.*$",
-            key + b"=" + value,
+            key + b"=" + wanted,
             text,
             flags=re.MULTILINE,
         )

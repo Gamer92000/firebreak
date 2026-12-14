@@ -68,6 +68,11 @@ LOADERS = {
     "verity": "48222d2cb19baafd613d1f632acdd8e3a72f070f6eb10ab58b5ca323f031acaa",
 }
 MISC_SIZE = 0x80000
+OPEN_ADB = (
+    "The bundle's rooted system leaves its root adb open to any computer on USB:"
+    " laser-os-builder makes no image locked to an adb key. Pass --insecure-adb to"
+    " go on without this note."
+)
 OPEN_GRACE = 0.9
 PARTITIONS = {
     "boot_a": 0x1000000,
@@ -397,11 +402,12 @@ def preloader() -> list[str]:
     return sorted(found)
 
 
-def run(
+def run(  # ruff: ignore[too-many-arguments]
     *,
     bundle_dir: pathlib.Path,
     check: bool,
     force: bool,
+    insecure_adb: bool = False,
     select_a: bool,
     serial: str | None,
 ) -> None:
@@ -431,6 +437,8 @@ def run(
         )
         say(text="The loader stays in fastboot until the Echo is power-cycled.")
         return
+    if not insecure_adb:
+        warn(text=OPEN_ADB)
     confirm(
         force=force,
         what="write the rooted system to Laser's slot B and select it (slot A"

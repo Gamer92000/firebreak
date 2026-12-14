@@ -333,6 +333,28 @@ def test_a_port_unopenable_beyond_its_grace_is_left_until_it_comes_back(
     assert windows.warnings == [f"{PORT} stayed unopenable for 0.9 s: busy"]
 
 
+@pytest.mark.parametrize("insecure", [False, True])
+def test_a_write_says_the_bundle_leaves_adb_open_unless_told_it_is_known(
+    *,
+    capsys: pytest.CaptureFixture[str],
+    insecure: bool,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    validated: dict[str, bytes],
+) -> None:
+    rig(monkeypatch)
+    laser.run(
+        bundle_dir=make_bundle(tmp_path, validated),
+        check=False,
+        force=True,
+        insecure_adb=insecure,
+        select_a=False,
+        serial=SERIAL,
+    )
+    told = " ".join(capsys.readouterr().out.split())
+    assert ("leaves its root adb open to any computer" in told) is not insecure
+
+
 def test_after_a_reset_a_dead_port_is_left_until_it_comes_back(
     windows: Windows,
 ) -> None:
@@ -847,6 +869,7 @@ def test_laser_cli_dispatches_without_emmc(
             "bundle_dir": pathlib.Path("bundle"),
             "check": True,
             "force": False,
+            "insecure_adb": False,
             "select_a": False,
             "serial": serial,
         }
@@ -906,6 +929,14 @@ def test_laser_cli_refuses_incomplete_or_unrelated_options(
     argv(monkeypatch, *arguments)
     with pytest.raises(SystemExit):
         __main__.cli()
+
+
+def test_laser_cli_takes_insecure_adb(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = argv(
+        monkeypatch, "unlock", "--device", "laser", "--bundle", "b", "--insecure-adb"
+    )
+    __main__.cli()
+    assert [call["insecure_adb"] for call in calls] == [True]
 
 
 def test_load_bundle_verifies_and_cuts_the_system_image(

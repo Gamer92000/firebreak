@@ -4512,8 +4512,58 @@ each put back where the stock one was, looking as it did, which is how the
 existing owners, modes and SELinux xattrs are kept. It forces the stock
 FOS-flags ADB-enable branch and neutralizes its
 four ADB-disable calls. Without these edits, the stock script can reset the
-persistent USB configuration to `none` during boot. ADB on rooted slot A
-asks for no host key, and OTA blocking follows the existing Fire OS 6 route.
+persistent USB configuration to `none` during boot. OTA blocking follows the
+existing Fire OS 6 route.
+
+ADB on rooted slot A is locked to the computer's key, as on Fire OS 6,
+unless `--insecure-adb` asks otherwise: `default.prop` gets
+`ro.adb.secure=1` in place of 0, and the key goes into the image as
+`/adb_keys`, read before anything is written and named as `adbkey.pub`
+names it, 0644 and owned by root as `default.prop` is. The root is the
+read-only SquashFS, so nothing on the Echo labels the file later, as
+`init.aosp.rc` restorecons it on the eMMC Echoes: the image gives it
+`u:object_r:adb_keys_file:s0` itself, the label the stock
+`file_contexts.bin` names for adb's keys, a type the stock policy has.
+`/adb_keys` is then one of the files the Echo's kernel reads back from the
+mounted image. firebreak's adbd is AOSP's, which reads `/adb_keys` and asks
+for a key where `ro.adb.secure` is 1; its strings carry both. With
+`--insecure-adb` the image is made as before, `ro.adb.secure=0` and no
+`/adb_keys`. `service.adb.tcp.port` is -1 either way, so adb listens on USB
+alone. TWRP stays open: its recovery sets `ro.adb.secure=0`, and it is what
+a Dot that refuses the computer's key is taken into. No image with a key
+has run on an Echo, so a first boot whose adb refuses the computer stops
+the run with `--insecure-adb` named: a plain run would lock the Dot to the
+same key again, and fail the same way.
+
+A run that finds the Dot in rooted Fire OS takes it as rooted by its
+product and its root shell, whatever `ro.adb.secure` says. A Dot locked to
+another computer is on USB as `unauthorized`. The state takes that as a
+stock Dot, but stock Fire OS starts with adb off on both Dots, so on these
+routes it can only be a Dot locked to another key, or one whose adb gives
+no root shell, rooted some other way or another Echo's: the run says so, and
+neither command ends there as it does for a stock Echo. `unlock` goes
+through the loader and roots the Dot again on its build, with this
+computer's key, and `stock` puts stock back through the loader. A rooted
+Dot is rooted again, through the loader and TWRP, for three things the
+image in slot A sets: layers given, which go in only while slot A is
+written; a build firebreak lists that ships the
+unlock's firmware and is older than the unlock's, which is asked about
+first and then has the unlock's build put in its place, as an unlock puts
+the newest build on the eMMC Echoes; and an adb lock not what the run asks
+for. The rooted build of the TWRP pass is the held one in the last case,
+the layers' where layers are given, and the unlock's where that was asked
+for. A build that is not listed keeps its adb, as Fire OS 6 does. Otherwise
+the run says the Dot is rooted and writes nothing. The upgrade's question
+names TWRP's write to slot B as well, so the loader stage asks no second
+one. A Dot taken back in this way goes through the stock Dot's route,
+backup and checks included, and the backup is the one the first unlock
+made: its label is the recovery's hash, so a backup made by a release with
+another recovery stops the run with `Resume requires the same image
+bundle`. A computer that holds no backup of the Dot makes one of it as it
+is, rooted. The answer to the upgrade's question lasts the run: a run that
+stops after it, before slot A is written, leaves TWRP in slot B and the
+old build in slot A, and the next run, from TWRP, roots the build slot A
+holds and says how to be asked again. None of this has run on an Echo.
 
 The daemon is AOSP `android-7.1.1_r58`'s `system/core/adb`, built by the
 recovery tree without its remount and verity services: those are what
@@ -4568,10 +4618,10 @@ touched. A layer must name its build, since a port is built against one
 system's programs, and a layer that names none is refused: where that is
 not the build the Echo runs, `unlock` puts it on the Echo before it bakes
 the layer in, and says so, in the question before its first write. A layer
-goes into the image while slot A is written, and nothing in this route
-starts an Echo's TWRP from rooted Fire OS: a run that finds it there writes
-nothing, with a layer or without, and with one says that it did not put the
-layer on. Echo Dot Assist ships one with its update
+goes into the image while slot A is written, so a run that finds the Echo
+in rooted Fire OS with a layer takes it into TWRP through the loader and
+roots the layer's build again with it, as the rooted Dot's paragraph above
+says. Echo Dot Assist ships one with its update
 bundle; without a layer nothing of any port is in the image.
 
 Before writing A, the host checks recovery identity, the 8349 TEE/SCP/MCUPM
@@ -4891,6 +4941,15 @@ the block lies well inside both.
 writes only the `misc` block with slot A selected. Slot A is untouched
 stock, so that one write is a complete return. With `--check` it writes
 nothing.
+
+**adb stays open.** The OS builder seals `ro.adb.secure=0` into the image,
+under verity, and the route checks it reads 0 once slot B is up: a bundle
+whose image asks for a key is one this route has not run. A locked image
+would need the builder to put the computer's key in it before it is sealed,
+and it makes none. So `--insecure-adb` changes nothing on this Echo but the
+note: without it the run says, before its first write, that the bundle's
+root adb takes any computer on USB, and goes on. The listener on Wi-Fi is
+off either way, and checked.
 
 **Measured on one unit on 8349, 2026-11-26.** Sealed uploads accepted, 8
 of 8; unsealed ones refused after a correct checksum, 3 of 3. Ten pieces,

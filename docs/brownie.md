@@ -17,8 +17,9 @@ Brownie.
 > Community supported. This Echo's route is kept by its author,
 > Gamer92000, not by firebreak's maintainer, who has not tested it. It
 > needs a soldered USB connection, and one of the pads carries 12 V: read
-> [Connect USB](#connect-usb) first. Its rooted Fire OS and its TWRP take
-> adb from any computer: there is no adb key. [What has run on an
+> [Connect USB](#connect-usb) first. Its rooted Fire OS takes adb from this
+> computer's key alone, unless `--insecure-adb` opens it to any computer;
+> its TWRP takes adb from any computer. [What has run on an
 > Echo](#what-has-run-on-an-echo) is listed at the end: the whole route
 > and `stock` have run on one Echo, the recovery's download has not.
 
@@ -521,13 +522,18 @@ has not.
 A port goes on as a layer, `--overlay LAYER.zip`, exactly as on Cannoli;
 [cannoli.md](cannoli.md#a-port-on-top-layers) has the format. A layer names
 the Fire OS build it is made for, any of the six, and the Echo comes out on
-that build, whatever it ran. Run again on an Echo in rooted Fire OS, the
-command says the Echo is rooted and writes nothing; with a layer it says
-too that it did not put the layer on. A layer goes on an Echo that is
-rooted already from its TWRP, started with Volume Up: from there the
-command carries on with the backup, puts the layer's build on where the
-Echo runs another, makes the image with the layer in it and writes slot A
-again, as it does for a run that stopped.
+that build, whatever it ran.
+
+Rooted Fire OS takes adb from this computer's key alone, as on Cannoli, and
+`--insecure-adb` leaves it open to any computer. Run again on an Echo in
+rooted Fire OS, the command roots it again through the loader and TWRP for
+the three reasons [Cannoli's](cannoli.md#run-again-on-a-rooted-dot) does:
+layers given, a listed build older than 8349, 8149, 8338, 8344 or 6562,
+which is asked about first and has 8349 put in its place, or an adb that is
+not what the run asks for. An Echo locked to another computer's key is
+taken back in the same way, by `unlock` and by `stock`. Otherwise it says
+the Echo is rooted and writes nothing. From TWRP, started with Volume Up,
+the command carries on with the backup, as it does for a run that stopped.
 
 ## Other builds
 
@@ -686,9 +692,9 @@ and the Echo restarted into rooted Fire OS with root adb and the port
 starting. A first run wrote all three the same way and then stopped at that
 listening: nothing power-cycled the Echo in the three minutes it listens for,
 and it ended with `No preloader appeared`. Run again from TWRP, it wrote all
-three again and went on. From rooted Fire OS the command says the Echo is
-rooted and writes nothing, layer or none. With a layer it says too that the
-layer was not put on, which has not run on an Echo.
+three again and went on. That firebreak, from rooted Fire OS, said the Echo
+was rooted and wrote nothing, layer or none; it now roots the Echo again,
+which has not run on an Echo.
 
 On 2026-12-06 the same Echo ran both commands whole. `stock` put Amazon's
 8349 back on it, and the Echo came up in stock Fire OS. From that stock
@@ -718,6 +724,11 @@ Not yet run on an Echo:
   already on the build the layer was made for, 8349; `unlock --overlay` on
   an Echo on another build, stock or rooted, has run on a computer and on no
   Echo;
+- the command run again on a rooted Echo, through the loader, to put a layer
+  on, 8349 in place of an older build, or another adb;
+- the image locked to the computer's adb key, `/adb_keys` with
+  `ro.adb.secure=1`: the Echo above had no key. The table's adb row is that
+  image's, made with `--insecure-adb` today;
 - any Echo but that one.
 
 Until each has, treat a first run as a test: keep the soldered connection,

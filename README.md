@@ -215,9 +215,8 @@ commands for the Echo Dot (4th Generation):
   community supported
       kept by its author, not by firebreak's maintainer, who has not
       tested it. It has run on one Echo. It needs a soldered USB
-      connection, one of whose pads carries 12 V, and its rooted Fire OS
-      and its TWRP take adb from any computer, with no key. See
-      docs/brownie.md.
+      connection, one of whose pads carries 12 V, and its TWRP takes adb
+      from any computer, with no key. See docs/brownie.md.
 
 commands for the Echo Dot (5th Generation):
   stock [BUILD]
@@ -233,9 +232,8 @@ commands for the Echo Dot (5th Generation):
         eFuse.
   community supported
       kept by its author, not by firebreak's maintainer, who has not
-      tested it. It needs a soldered USB connection, and its rooted Fire
-      OS and its TWRP take adb from any computer, with no key. See
-      docs/cannoli.md.
+      tested it. It needs a soldered USB connection, and its TWRP takes
+      adb from any computer, with no key. See docs/cannoli.md.
 
 commands for the Echo Show 5 (2nd Generation):
   stock [BUILD]
@@ -280,7 +278,8 @@ commands for the Echo Spot (1st Generation):
 commands for the Amazon Echo (4th Generation), Laser 8349:
   unlock --device laser --bundle DIRECTORY
       Root slot B through a RAM-booted access loader; slot A stays
-      stock. See docs/laser.md to build the required local image bundle.
+      stock, and root adb takes any computer, with no key. See
+      docs/laser.md to build the required local image bundle.
 
 Run it again with another of these to move the Echo there.
 
@@ -376,10 +375,14 @@ A later `unlock` without it locks the Echo again, from TWRP. On the Echo Dot
 (2nd Generation)'s Fire OS 5, either change erases the Echo, and the run asks
 first.
 
-On the Echo Dot (5th Generation), Cannoli, there is no key to keep: its
-rooted Fire OS and its TWRP take adb from any computer, and the same wires
-that reach its bootloader are the way back in. The Echo Dot (4th Generation),
-Brownie, works the same way.
+On the Echo Dot (5th Generation), Cannoli, rooted Fire OS is locked to the
+key the same way, and adb listens on USB alone, so `--insecure-adb` opens it
+to any computer on USB. Its TWRP takes adb from any computer. `unlock` from
+another computer, or after losing the key, goes back in through the same
+wires that reach its bootloader, and roots it again with that computer's
+key. The Echo Dot (4th Generation), Brownie, works the same way. The Amazon
+Echo (4th Generation), Laser, takes adb from any computer on USB whatever
+the run is given: its bundle holds no key.
 
 ## Documentation
 

@@ -38,7 +38,7 @@ from test_cannoli_repack import (
 )
 
 from firebreak import __main__ as main
-from firebreak import cannoli, cannoli_build, overlay, route, squashfs, ubi
+from firebreak import cannoli, cannoli_build, fireos, overlay, route, squashfs, ubi
 from firebreak import cannoli_repack as repack
 from firebreak.devices import BUILDS, DEFAULT_BUILDS, LOADER_UNLOCKS, TARGETS
 from firebreak.devices import brownie as declaration
@@ -1679,6 +1679,7 @@ def test_the_root_stage_backs_up_repacks_writes_slot_a_and_selects_it(
     assert repacked == [
         {
             "daemon": tmp_path / "adbd" / "adbd",
+            "key": fireos.adb_key(),
             "nand": declaration.NAND,
             "overlays": (),
             "recovery": echo,
@@ -1827,8 +1828,10 @@ def test_the_route_tables_brownie_with_no_stale_state_to_upgrade_from() -> None:
             State.LOADER,
             State.NONE,
             State.STOCK_BOOTED,
+            State.UNLOCKED_BOOTED,
             State.UNLOCKED_TWRP,
         }
+        assert table[State.UNLOCKED_BOOTED] is table[State.NONE]
         assert table[State.NONE].passes == route.INTO_TWRP
         assert table[State.NONE].needs == (declaration.RECOVERY, route.ota_build)
         assert table[State.UNLOCKED_TWRP].needs == (

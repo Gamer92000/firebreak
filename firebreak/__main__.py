@@ -127,13 +127,13 @@ UNTESTED = {
     "brownie": (
         "kept by its author, not by firebreak's maintainer, who has not tested it."
         " It has run on one Echo. It needs a soldered USB connection, one of whose"
-        " pads carries 12 V, and its rooted Fire OS and its TWRP take adb from any"
-        " computer, with no key. See docs/brownie.md."
+        " pads carries 12 V, and its TWRP takes adb from any computer, with no"
+        " key. See docs/brownie.md."
     ),
     "cannoli": (
         "kept by its author, not by firebreak's maintainer, who has not tested it."
-        " It needs a soldered USB connection, and its rooted Fire OS and its TWRP"
-        " take adb from any computer, with no key. See docs/cannoli.md."
+        " It needs a soldered USB connection, and its TWRP takes adb from any"
+        " computer, with no key. See docs/cannoli.md."
     ),
 }
 WRITE_TEST = "write-test"
@@ -539,6 +539,7 @@ def laser_run(options: argparse.Namespace) -> None:
         bundle_dir=options.bundle,
         check=options.check,
         force=options.force,
+        insecure_adb=options.insecure_adb,
         select_a=options.select_a,
         serial=options.serial,
     )
@@ -640,9 +641,11 @@ def option_parents(*, hidden: bool = False) -> dict[str, argparse.ArgumentParser
         (
             "--insecure-adb",
             (
-                "let any computer use the rooted Echo's root adb, over USB and"
-                " Wi-Fi port 5555, with no key; anyone on its network gets a"
-                " root shell. Without it, adb takes only this computer's key"
+                "let any computer use the rooted Echo's root adb, with no key,"
+                " over USB and, where its root listens there, Wi-Fi port 5555,"
+                " where anyone on its network gets a root shell. Without it,"
+                " adb takes only this computer's key, but on a Laser, whose"
+                " bundle holds none"
             ),
         ),
         (
@@ -751,11 +754,13 @@ def parsed() -> argparse.Namespace:
         WRITE_TEST: set(),
     }.get(options.command, {"factory_reset", "force", "insecure_adb"})
     if laser_options(parser, options):
-        takes = {"device", "force"}
+        takes = {"device", "force", "insecure_adb"}
     elif loader_rules(parser, options):
         takes = {"device", "force"}
         if options.command == STOCK:
             takes |= {"end_in_fireos", "no_wait"}
+        else:
+            takes.add("insecure_adb")
     for option in sorted(
         {
             "device",
@@ -874,7 +879,8 @@ def target_help() -> str:
         "commands for the Amazon Echo (4th Generation), Laser 8349:",
         "  unlock --device laser --bundle DIRECTORY",
         "      Root slot B through a RAM-booted access loader; slot A stays",
-        "      stock. See docs/laser.md to build the required local image bundle.",
+        "      stock, and root adb takes any computer, with no key. See",
+        "      docs/laser.md to build the required local image bundle.",
     ])
     return "\n".join(lines)
 
