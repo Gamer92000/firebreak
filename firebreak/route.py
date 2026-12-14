@@ -740,7 +740,10 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
         if current == State.UNLOCKED_BOOTED == target.goal and not resetting:
             version = adb_shell(command="getprop ro.build.version.name")
             build = build_number(name=version)
-            if (
+            given = ()
+            if target.device in LOADER_UNLOCKS:
+                given = cannoli.layers()
+            elif (
                 not installed
                 and build in BUILDS[target.device]
                 and outdated(build=build)
@@ -755,6 +758,8 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
                 seen = None
                 continue
             warn(text=f"The {title()} is rooted: {version}, with root adb{locked()}.")
+            if given and not installed:
+                say(text=cannoli.layers_left_off(build=build, given=given))
             if done:
                 credit_note(target=target)
             cache_note()

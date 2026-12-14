@@ -254,9 +254,23 @@ verifies its loaders under, the boot command its recovery loader embeds,
 where it embeds one, the volume sizes it expects and the stock images' sizes
 and hashes, the fstab and the ramdisk's own init file by name, the FIT
 configuration the recovery boots, and which volumes an upgrade writes and in
-what order. A table that is not finished stops a run before the Echo is
-touched: a patch table that is not there is a `FatalError` naming the
-device's guide, and a volume size of `0` matches nothing a loader reports.
+what order. The stock images are those of one build: where `stock` takes
+more than one, `cannoli.nand(build=...)` gives the table of another. A table
+may also name `boot`, the boot image of every surveyed stock build: the unlock
+hashes slot A's boot image against it to tell what the Echo holds, as
+Cannoli's and Brownie's do. Where it is empty, nothing is read and every
+Echo gets the unlock's own build. A table also names what the Echo's
+bootloader checks against its eFuse: `rollback`, the volumes of each kind of
+firmware image, and `bootloader`, the raw partitions that hold the bootloader
+itself. Before firmware is written, `stock`, `Upgrade` and the unlock read,
+in TWRP, the version each of the Echo's images declares, and refuse a build
+whose image of a kind declares less. A table names what its route writes: Cannoli's
+names four kinds and its bootloader, and Brownie's, which writes no TEE and
+no bootloader, its two U-Boot volumes alone. Where both are empty, nothing is
+read and no build is refused. A table that is not finished stops a run
+before the Echo is touched: a patch table that is not there is a `FatalError`
+naming the device's guide, and a volume size of `0` matches nothing a loader
+reports.
 
 A step only one unlock has lives in that device's module, as the `DeviceStep`
 protocol says. Cannoli's are:
@@ -278,8 +292,9 @@ image, is made from those; so is the rooted system image, which a `Write`
 then hands to recovery with the files to read back through a loop device
 first. A port goes on as a layer (`firebreak/overlay.py`, `--overlay`), the
 one thing a run takes that is not pinned: its manifest is checked as it is
-read, and its mirror scripts run on the computer, so it is the user's to
-trust.
+read, and names the one Fire OS build the layer is made for, which
+`unlock` puts on the Echo; its mirror scripts run on the computer, so it
+is the user's to trust.
 
 The table asks the questions the route needs: before the first write, about
 the eFuse, and about the bootloader. The state `stale-twrp`, a TWRP on a

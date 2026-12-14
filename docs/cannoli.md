@@ -1,6 +1,9 @@
 # Root an Echo Dot (5th Generation)
 
-Use this guide for **Cannoli, NS6575/build 8349**. firebreak puts rooted
+Use this guide for **Cannoli, NS6575/build 8349**, and for **6575.1/build
+8888**: the same route roots a Dot on 8888 on 8888, as
+[a Dot on build 8888](#a-dot-on-build-8888) says, and `stock` puts back any
+of the eight builds firebreak lists. firebreak puts rooted
 stock Fire OS in slot A and headless TWRP in slot B, and keeps userdata.
 Once the install has finished, hold Volume Up during power-on to enter the
 recovery. The bootloader that holds Volume Up is the one firebreak writes to
@@ -87,7 +90,8 @@ size before anything is written. None of it is Amazon's except the OTA.
 
 | Piece | Where from | What it is |
 | --- | --- | --- |
-| The 8349 OTA | Amazon's own server, as for every device | the stock system, boot, bootloader, TEE, SCP and MCUPM images |
+| The 8349 OTA | Amazon's own server, as for every device | the stock system, boot, bootloader, U-Boot, TEE, SCP and MCUPM images; downloaded whatever build `stock` puts back, since TWRP and the loaders are made from it |
+| Another build's OTA, where `stock` is given the build | the same | that build's own stock images |
 | `twrp-cannoli-<version>-<date>.zip` | [the recovery's release][recovery] | the TWRP ramdisk and its headless graphics library; firebreak packs the recovery image around Amazon's stock kernel |
 | `adbd-<hash>.zip` | [the recovery tree's release][recovery] | the daemon that gives rooted Fire OS its root adb shell; built from AOSP |
 | `ubivol.img` | the same release | the helper recovery uses to write and read back UBI volumes |
@@ -96,7 +100,11 @@ size before anything is written. None of it is Amazon's except the OTA.
 The pieces live in firebreak's cache, so a second run downloads nothing.
 The [recovery tree][twrp-builder] builds the four archives from pinned
 sources; a maintainer publishes them, and nobody who roots an Echo needs that
-repository.
+repository. `stock 8888` downloads the 8888 OTA as well, for the system and
+the boot image it puts back; so does `stock` with any other build it is
+given, and for the firmware a build before 8149 puts back. TWRP, and the
+loaders that run in the Echo's RAM, are made from the 8349 OTA whatever the
+build.
 
 [recovery]: https://github.com/Gamer92000/twrp_device_amazon_cannoli/releases
 [twrp-builder]: https://github.com/Gamer92000/twrp_device_amazon_cannoli
@@ -163,13 +171,34 @@ uv run firebreak unlock --device cannoli --overlay hassmic-cannoli-overlay.zip
 ```
 
 `--overlay` may be given more than once; the layers go on in the order
-given. Each layer is read when the command starts, and one that is missing
-or is not a layer stops firebreak before the Echo is touched. Without a
-layer the image is plain rooted stock, and `stock --device cannoli` takes
-no layer.
+given. Each layer is read when the command starts, and one that is missing,
+is not a layer or names no Fire OS build stops firebreak before the Echo
+is touched. Without a layer the image is plain rooted stock, and
+`stock --device cannoli` takes no layer.
 
-A manifest names three things:
+A layer is made for one Fire OS build, and its manifest must name it: a
+port is built against one system's programs. `unlock` puts that build on
+the Dot before it bakes the layer in, whatever the Dot held: the question
+before its first write names the build, and so does the run where that is
+not the build the Dot runs. So a Dot on 8888, given a layer made for 8349,
+comes out on rooted 8349 with the port on it. A layer may name only a build
+firebreak lists for the Dot and roots where it stands, every build from
+8149 on, and layers made for more than one build are refused. Without a
+layer the Dot keeps the build it runs, as
+[a Dot on build 8888](#a-dot-on-build-8888) says.
 
+A layer goes into the image while slot A is written, which a run does from
+TWRP. On a Dot in rooted Fire OS the command writes nothing, whatever build
+the Dot runs: it says the Dot is rooted and that it did not put the layer
+on. Start TWRP, holding Volume Up from before the power goes on until it
+answers, and run the command again: from TWRP it puts the layer's build on
+where the Dot runs another, makes the image with the layer in it and
+writes slot A, as it does after a run that stopped.
+
+A manifest names four things:
+
+- **The Fire OS build** the layer is made for, as `firebreak builds` names
+  it.
 - **Files**, each with its place in the image and its mode. A file takes its
   owner and its SELinux label from a node the stock image holds already, the
   one its `like` names: `system/bin` for a system program, `init.rc` for an
@@ -193,7 +222,43 @@ script][eda-overlay].
 [eda]: https://github.com/Gamer92000/echo-dot-assist
 [eda-overlay]: https://github.com/Gamer92000/echo-dot-assist/blob/main/scripts/overlay.py
 
-## A factory unit on the 2022 launch firmware
+## The eFuse
+
+A Dot's bootloader keeps a version in its eFuse for each kind of firmware it
+starts: the TEE, the U-Boot, the SCP and the MCUPM. Before it starts an image
+it reads the version the image declares. One that declares less than the
+eFuse's is refused and never starts; one that declares more is burned into
+the eFuse first. The bootloader's own version is burned upward only. So a
+Dot that has run a newer firmware may be left unable to start an old one
+that is written back to it.
+
+firebreak writes no build the eFuse would refuse. Before `stock` writes
+anything, before the unlock's firmware upgrade does, and before the unlock
+writes its bootloader and slot A, it reads in TWRP
+the version each of the Dot's own images declares, and stops where the
+build's TEE, U-Boot, SCP, MCUPM or bootloader declares less:
+
+> Fire OS 8349's TEE declares anti-rollback version 2, below the 3 this
+> Echo's firmware already runs, so its eFuse would refuse it. Nothing was
+> written
+
+An image that is no firmware firebreak can read declares nothing, so a Dot
+whose volumes hold no usable image is stopped for nothing. A read that fails,
+or that adb cuts short, stops the run with nothing written. Where `stock`
+writes an image of a kind that declares more than the Dot's own, or the
+Dot's declare none firebreak can read, as on a factory unit, its question
+says the write may be one-way and names the kinds, as the upgrade's
+question does.
+
+Every build firebreak lists declares the same versions, TEE 2, U-Boot 2, SCP
+0 and MCUPM 0, with 1 for the bootloader, read from each OTA with
+firebreak's own readers; [the devices doc](devices.md#cannoli) has it in
+full. So no listed build is refused after another has run, and the check
+stops nothing among the eight. It is there for a build firebreak has not
+read, should its firmware declare more: running it raises the eFuse, and the
+bootloader would then refuse every listed build.
+
+### A factory unit on the 2022 launch firmware
 
 A unit still on the 2022 launch firmware cannot boot the rooted system: its
 TEE, SCP and MCUPM predate 8349. firebreak sees this from recovery, after
@@ -202,16 +267,68 @@ slot B is installed, and asks one question before it writes:
 > upgrade nine Cannoli volumes to stock 8349, which is one-way: the first
 > 8349 TEE boot burns the anti-rollback eFuse
 
-That upgrade is one-way. An Amazon OTA to 8349 makes the same commitment;
-the 2022 firmware cannot return afterwards. firebreak writes the nine
+That upgrade may be one-way. The 2022 firmware is in no OTA firebreak can
+read, so what its images declare is not known, and a unit that has run
+8349's firmware may find the 2022 firmware refused afterwards. An Amazon OTA
+to 8349 takes the same step. No listed build after 8349 declares more than
+8349 does, so none of them raises the eFuse again. firebreak writes the nine
 volumes from the pinned OTA, reads the protected ones back, and then writes
 the bootloader's four raw partitions, with recovery's own `flash_image`, and
 only those that differ from 8349's: a
 launch unit's bootloader does not start the 8349 SCP, which leaves the light
 ring dark. The install then continues by itself. A unit someone upgraded
 with the earlier `cannoli-upgrade` command gets the bootloader written
-during the install, with a question of its own, since nothing in that is
-one-way.
+during the install, with a question of its own. The bootloader burns its
+own version into the eFuse, upward only, so where the Dot's declares less
+than 8349's, or nothing firebreak can read, that question says the write
+may be one-way.
+
+## A Dot on build 8888
+
+Dots ship on, and Amazon updates them to, **8888, Fire OS 6575.1**.
+`unlock --device cannoli` roots a Dot on 8888 on **8888**, as it roots a Dot
+on 8349 on 8349. Where firebreak's other Echoes keep a build from 8349 on,
+this route keeps one from 8149 on: every build from 8149 on ships 8349's
+firmware.
+
+In TWRP, firebreak tells which build slot A holds by hashing its boot image
+against the builds the survey read. Then:
+
+- **8149 or newer**: rooted on that build. The rooted system image is made on
+  this computer from that build's own OTA, and that build's stock boot image
+  goes back on.
+- **Before 8149, or the 2022 firmware**: rooted 8349 is put on it, as every
+  Dot was before. Such a Dot has another TEE, and 7577, 6562 and 4936
+  another U-Boot and bootloader than the loaders' patches were made for.
+  Its TEE, SCP and MCUPM are brought up to 8349's first, with the question
+  about the eFuse.
+- **A boot image left half-written**, as a run that stopped while it wrote
+  `boot_a` leaves it, or an empty `boot_a`: rooted 8349 is written over it,
+  or the build a layer names, and firebreak says so. That needs the backup
+  the stopped unlock made on this computer, since none can be made of a
+  half-written slot; without it firebreak stops with nothing written, and
+  [Restore stock](#restore-stock) puts a stock build back.
+- **Any other build**: firebreak stops, and nothing is written to slot A.
+  TWRP is in slot B; [Restore stock](#restore-stock) puts a stock build back.
+
+8149, 8338, 8344 and 8888 ship 8349's bootloader, U-Boot, TEE, SCP and MCUPM
+byte for byte; only their boot images and their systems are their own. So
+firebreak's loaders fit each of them unchanged, and the question about the
+eFuse goes only to a Dot whose TEE, SCP and MCUPM are not 8349's. Read from
+their OTAs on 2026-12-13: 7577's U-Boot differs from 8349's in 32 bytes,
+all of them its version, date and build number, and every patch fits it at
+its offset, but its TEE and its bootloader are another's. 6562's U-Boot and
+4936's are other builds: 7 and 5 of the 71 changes in the five patch
+tables do not find their bytes in them where they were made to go.
+
+One question is new on a Dot on any build but 8349. No Dot has yet run rooted
+8149, 8338, 8344 or 8888, and firebreak says so before it writes it;
+`--force` answers for it. TWRP is made from the 8349 OTA whatever the Dot
+holds.
+
+A Dot that is already rooted on 8349 stays there, since `unlock` keeps the
+build it runs. To move it to 8888, put stock 8888 back on both slots first
+with [Restore stock](#restore-stock), then unlock again.
 
 ## If a run stops
 
@@ -288,14 +405,39 @@ Those operations have not been validated for Cannoli's NAND layout.
 uv run firebreak stock --device cannoli
 ```
 
-This puts the stock 8349 system, boot image and bootloader back on both
-slots from the OTA, read back and compared, and selects slot A. It works
-from TWRP, from rooted Fire OS and from an Echo that shows nothing on USB.
-TWRP and the rooted bootloaders go with it: afterwards the Echo is Amazon's
-own on both slots, and the only way back in is the bootloader's USB loader.
-Userdata is not touched, so a port that went on as a layer loses its files
-in the system image and keeps its data under `/data`. The backup is not
-needed for it.
+This puts the stock 8349 system, boot image and U-Boot back on both slots
+from the OTA, read back and compared, and selects slot A. Where the Dot's
+bootloader, TEE, SCP or MCUPM is not 8349's, those are put back too, from
+the same OTA; a Dot on 8149 or a later build has 8349's firmware already and
+is written none of them. On a factory unit that is the same upgrade
+[the unlock asks about](#a-factory-unit-on-the-2022-launch-firmware), and
+the question before the first write says it may be one-way. It works from
+TWRP, from rooted Fire OS and from an
+Echo that shows nothing on USB. TWRP and the rooted bootloaders go with it:
+afterwards the Echo is Amazon's own on both slots, and the only way back in
+is the bootloader's USB loader. Userdata is not touched, so a port that went
+on as a layer loses its files in the system image and keeps its data under
+`/data`. The backup is not needed for it.
+
+To put another listed build back instead, name it:
+
+```sh
+uv run firebreak stock --device cannoli 8888
+```
+
+`firebreak builds` lists the eight, newest first: 8888, 8349, 8344, 8338,
+8149, 7577, 6562 and 4936. Each is put back from its own OTA, with its own
+system and boot image. 8338, 8344 and 8888 ship 8149's firmware, as 8349
+does, so with one of them `stock` writes what it writes with no build, under
+another system and boot image. A build before 8149 brings its own bootloader,
+TEE, SCP and MCUPM as well, where the Dot's differ. All eight declare the
+same anti-rollback versions, so [the eFuse](#the-efuse) refuses none of them
+after another has run, and firebreak reads the Dot's own versions before it
+writes to be sure of it. Each build but 8349 asks first, since no Dot has
+yet been restored to another with it. TWRP, and the loaders that run in the
+Echo's RAM, are made from the 8349 OTA whatever the build: firebreak's
+patches were made for 8349's U-Boot alone. The U-Boot `stock` writes is the
+build's own, unpatched.
 
 ## What has run on an Echo
 
@@ -324,12 +466,40 @@ route had gone back into the bootloader 20 s into the first boot, instead of
 waiting for the new system's adb as it does now, for up to ten minutes. A run
 that stops is picked up by running the command again, as that Dot showed.
 
+On 2026-12-11 a reader [reported][8888-report] the install on a Dot that
+shipped on 8888, Fire OS 6575.1, from a MacBook with platform-tools 37.0.3:
+`unlock --device cannoli --overlay`, the thirteen steps in about five minutes,
+no question about the eFuse, and `Fire OS 6.5.7.5 (NS6575/8349), with root adb`
+at the end, the port running. The firebreak of that day kept no build: it put
+rooted 8349 on the Dot. So the report is of the loaders, the recovery and the
+firmware checks on a Dot that was on 8888, and not of rooted 8888. That is one
+Dot and one report. Read from the
+8888 OTA on a computer, on 2026-12-13: its bootloader, U-Boot, TEE, SCP and
+MCUPM hash as 8349's, its `init.fosflags.sh` is 8349's file, and the seven
+edits apply to its system files.
+
+[8888-report]: https://github.com/Gamer92000/echo-dot-assist/issues/355
+
 Not yet run on an Echo:
 
 - `stock` writing slot B: slot A's images were compared with the OTA's after
   that run, slot B's not, since `unlock` wrote TWRP there next;
+- `stock` with any build but 8349, 8888 included: every image it writes was
+  read from that build's OTA on a computer and checked against the survey,
+  and none has been written to a Dot. For a build before 8149 that includes
+  the TEE, SCP and MCUPM it puts back where the Dot's differ;
+- the unlock keeping 8149, 8338, 8344 or 8888: the rooted image made from
+  that build's system has booted on no Dot, nor has the read of a Dot's build
+  by its boot image;
+- a layer putting its build on a Dot: `unlock --overlay` on a Dot that runs
+  another build, from stock or from TWRP, which is put on the layer's
+  build, has run on a computer and on no Dot, as has the command run again
+  on a rooted Dot, with a layer or without;
+- the reads [the eFuse check](#the-efuse) makes in TWRP, of the version each
+  of a Dot's images declares, and its refusal of a build: both have run on
+  a computer against the images of all eight OTAs, and on no Dot;
 - the firmware upgrade and the bootloader step, on a unit that needs them;
-- any Dot but that one;
+- any Dot but those two;
 - Windows with this recovery. Two installs ran end to end from native
   Windows on the earlier route, with TWRP answering adb (2026-11-18 and
   2026-11-26). On this one, two Dots on Windows stopped after the restart

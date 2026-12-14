@@ -23,8 +23,10 @@ Generation) or an Echo Dot (3rd Generation) over USB, or returns it to stock.
 Run it again with another target to move the device. A stopped run picks up
 where it left off. It also roots an Echo Dot (5th Generation), Cannoli on
 NS6575/build 8349, with nothing to build, and an Amazon Echo (4th
-Generation), Laser on the same build; see [the Cannoli guide](docs/cannoli.md)
-and [the Laser guide](docs/laser.md). The same route is declared for an Echo
+Generation), Laser on the same build; a Dot Amazon has updated to 8888 is
+rooted on 8888. See
+[the Cannoli guide](docs/cannoli.md) and [the Laser guide](docs/laser.md).
+The same route is declared for an Echo
 Dot (4th Generation), Brownie; see the
 [Brownie guide](docs/brownie.md). All three are community supported: kept
 by their author, not tested by firebreak's maintainer, and reached over USB
@@ -199,14 +201,14 @@ commands for the Echo Dot (2nd Generation):
 
 commands for the Echo Dot (4th Generation):
   stock [BUILD]
-      Amazon's Fire OS 8349 put back on both slots, TWRP gone, keeping
-      userdata, as Cannoli's route does; needs the soldered USB
-      connection.
+      Amazon's Fire OS BUILD, 8349 when left out, put back on both slots,
+      TWRP gone, keeping userdata, as Cannoli's route does; needs the
+      soldered USB connection.
   unlock [TARGET], where TARGET is one of:
     fireos6, the default
-        root adb on Fire OS 6 8349, keeping the Echo's setup, with TWRP in
-        slot B; firebreak makes the rooted system image itself, as it does
-        for Cannoli.
+        root adb on the Fire OS 6 an Echo holds, in place where firebreak
+        lists it, keeping its setup; firebreak makes the rooted system image
+        itself, with TWRP in slot B, as it does for Cannoli.
   community supported
       kept by its author, not by firebreak's maintainer, who has not
       tested it. It has run on one Echo. It needs a soldered USB
@@ -216,13 +218,16 @@ commands for the Echo Dot (4th Generation):
 
 commands for the Echo Dot (5th Generation):
   stock [BUILD]
-      Amazon's Fire OS 8349 put back on both slots, TWRP gone, keeping
-      userdata; needs the soldered USB connection
+      Amazon's Fire OS BUILD, 8349 when left out, put back on both slots
+      with its TEE, SCP and MCUPM, TWRP gone, keeping userdata; needs the
+      soldered USB connection.
   unlock [TARGET], where TARGET is one of:
     fireos6, the default
-        root adb on Fire OS 6 8349, keeping the Echo's setup, with TWRP in
-        slot B; firebreak makes the rooted system image itself, and a 2022
-        unit is brought to 8349 first, which burns the anti-rollback eFuse
+        root adb on the Fire OS 6 a Dot holds, in place where firebreak
+        lists it from 8149 on, keeping its setup; firebreak makes the rooted
+        system image itself, with TWRP in slot B, and a Dot on older
+        firmware is brought to 8349 first, which may burn the anti-rollback
+        eFuse.
   community supported
       kept by its author, not by firebreak's maintainer, who has not
       tested it. It needs a soldered USB connection, and its rooted Fire

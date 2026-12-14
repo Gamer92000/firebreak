@@ -129,6 +129,7 @@ def layer(
 
     """
     manifest = {
+        "build": "8349",
         "files": [
             {"like": "sbin/adbd", "member": "tool", "mode": "755", "path": path},
             {

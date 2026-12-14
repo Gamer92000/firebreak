@@ -36,6 +36,10 @@ MEGA = 1e6
 MIRROR = "https://l6zdb1htmt.pf994ltf9n.workers.dev/"
 MIRROR_TIMEOUT_SECONDS = 8
 PARTIAL_SUFFIXES = (".crdownload", ".download", ".part", ".tmp")
+PER_BUILD = {
+    "brownie-parts": "brownie-parts-8349",
+    "cannoli-parts": "cannoli-parts-8349",
+}
 SYSTEM_SLICE_BYTES = 128 << 20
 WHERE_FROMS = "com.apple.metadata:kMDItemWhereFroms"
 
@@ -448,6 +452,15 @@ def make_cache() -> None:
                     shutil.move(dst=str(CACHE / path.name), src=str(path))
         with contextlib.suppress(OSError):
             source.rmdir()
+    for old, new in PER_BUILD.items():
+        source = CACHE / old
+        if not source.is_dir():
+            continue
+        if (CACHE / new).exists():
+            shutil.rmtree(ignore_errors=True, path=source)
+        else:
+            with contextlib.suppress(OSError):
+                source.replace(target=CACHE / new)
 
 
 def names_in(*, directory: pathlib.Path) -> set[str]:

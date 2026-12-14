@@ -18,7 +18,7 @@ import sys
 import textwrap
 from typing import TYPE_CHECKING
 
-from firebreak import __version__, laser, overlay
+from firebreak import __version__, cannoli, laser, overlay
 from firebreak.backup import backup
 from firebreak.cache import make_cache
 from firebreak.devices import (
@@ -331,8 +331,9 @@ other commands:
                 action="append",
                 default=[],
                 help="a layer to bake into the rooted system image, as a port ships"
-                " beside its update bundle (with --device cannoli or brownie); may"
-                " be given more than once",
+                " beside its update bundle (with --device cannoli or brownie); the Echo"
+                " is put on the Fire OS build the layer names first; may be given more"
+                " than once",
                 metavar="LAYER",
                 type=pathlib.Path,
             )
@@ -578,9 +579,11 @@ def loader_rules(parser: argparse.ArgumentParser, options: argparse.Namespace) -
         parser.error(
             f"{options.device} takes unlock and stock only; see docs/{device.name}.md"
         )
+    read: list[overlay.Overlay] = []
     for path in given:  # read now, before anything is written anywhere
         try:
-            overlay.load(path)
+            read.append(overlay.load(path))
+            cannoli.layer_build(device=device, given=tuple(read))
         except FatalError as error:
             parser.error(f"{path}: {error.message}")
     return True

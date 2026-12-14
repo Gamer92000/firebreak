@@ -167,6 +167,16 @@ class Nand:
     # uboot_b; an Echo whose route starts its recovery loader in the RAM, as
     # Brownie's does, names four.
     recipes: dict[str, str] | None = None
+    # The boot image of every surveyed stock build, by build number: the size and the
+    # SHA-256 of each. Hashed against slot A's boot image, it tells what the Echo
+    # holds. Empty where no builds were surveyed: every Echo then gets the unlock's
+    # own build.
+    boot: dict[str, tuple[int, str]] = dataclasses.field(default_factory=dict)
+    # What the bootloader checks against the eFuse before it starts an image, by what
+    # holds it: the volumes of each kind. Before firmware is written, the version each
+    # of the Echo's images declares is read, and an image of a kind is refused whose is
+    # lower. Empty where none was read: nothing is then compared.
+    rollback: dict[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
 
 
 @dataclasses.dataclass(frozen=True)

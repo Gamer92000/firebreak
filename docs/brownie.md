@@ -1,6 +1,9 @@
 # Root an Echo Dot (4th Generation)
 
-Use this guide for **Brownie, NS6575/build 8349**. firebreak declares the
+Use this guide for **Brownie, NS6575/build 8349**. `stock` puts back any of
+the six builds firebreak lists, and `unlock` roots an Echo on the build it
+holds, 8888 included, as [Other builds](#other-builds) says. firebreak
+declares the
 same route for it as for the Echo Dot (5th Generation),
 `unlock --device brownie`: rooted stock Fire OS in slot A, headless TWRP in
 slot B, userdata kept. Hold Volume Up from before the power goes on until
@@ -45,8 +48,10 @@ its manifest and [the partition table](devices.md#brownie).
 | The root edits | all seven files the route rewrites are where Cannoli has them, with the same lines; only the fstab is named `fstab.mt8512` |
 | Fire OS | 7.1.2, `armeabi-v7a`, model `AEOBN`, `ro.product.device` `brownie` |
 
-All six builds ftvdb lists, 6562 to 8888, ship one bootloader, one U-Boot
-and one TEE, so the route has no firmware floor to bring an Echo up to: its
+All six builds ftvdb lists, 6562 to 8888, were read the same way on
+2026-12-13, each of the twelve partitions whole, and each is as the
+partition table says. They ship one bootloader, one U-Boot and one TEE, so
+the route has no firmware floor to bring an Echo up to: its
 plan has no `Upgrade` step and writes no bootloader. The Echo this was all
 run on came on Fire OS 6 8149, and its slot A held that build's boot and
 system images and the one U-Boot; it started the 8349 kernel in TWRP. Its
@@ -474,7 +479,8 @@ without systemd's `uaccess`.
 
 | Piece | Where from | What it is |
 | --- | --- | --- |
-| The 8349 OTA | Amazon's own server | the stock system, boot and bootloader images |
+| The 8349 OTA | Amazon's own server | the stock system, boot and bootloader images; downloaded whatever build `stock` puts back, since TWRP and the loaders are made from it |
+| Another build's OTA, where `stock` is given the build | the same | that build's own stock images |
 | `twrp-brownie-<version>-<date>.zip` | [Brownie's release][recovery] | the TWRP ramdisk and its headless graphics library |
 | `brownie-adbd-<hash>.zip`, `brownie-tools-<hash>.zip`, `ubivol.img` | [Brownie's release][recovery] | the adb daemon, `magiskpolicy` and the UBI helper |
 
@@ -509,21 +515,50 @@ write. The run is Cannoli's without its firmware upgrade:
 4. Slot A gets that image, the stock boot image and the rooted bootloader,
    each read back and compared, and the bootloader selects slot A.
 
-The rooted system is 8349's, and so is the boot image that goes to slot A:
-an Echo on another build is brought to 8349 by these writes, as an Amazon OTA
-would bring it, since every build ships the same bootloader, U-Boot and TEE.
-Nothing of the route writes those, nor `system_b`.
-
 [What has run on an Echo](#what-has-run-on-an-echo) lists what has, and what
 has not.
 
 A port goes on as a layer, `--overlay LAYER.zip`, exactly as on Cannoli;
-[cannoli.md](cannoli.md#a-port-on-top-layers) has the format. Run again on an
-Echo that is in rooted Fire OS, the command says it is rooted and writes
-nothing, with a layer or without. A layer goes on an Echo that is rooted
-already from its TWRP, started with Volume Up: from there the command
-carries on with the backup, makes the image with the layer in it and writes
-slot A again, as it does for a run that stopped.
+[cannoli.md](cannoli.md#a-port-on-top-layers) has the format. A layer names
+the Fire OS build it is made for, any of the six, and the Echo comes out on
+that build, whatever it ran. Run again on an Echo in rooted Fire OS, the
+command says the Echo is rooted and writes nothing; with a layer it says
+too that it did not put the layer on. A layer goes on an Echo that is
+rooted already from its TWRP, started with Volume Up: from there the
+command carries on with the backup, puts the layer's build on where the
+Echo runs another, makes the image with the layer in it and writes slot A
+again, as it does for a run that stopped.
+
+## Other builds
+
+Echoes ship on, and Amazon updates them to, other builds than 8349, **8888,
+Fire OS 6575.1** among them. `unlock --device brownie` roots an Echo on
+8888 on **8888**, as it roots an Echo on 8349 on 8349. All six builds
+firebreak lists ship one bootloader, U-Boot and TEE, and the loaders are
+patches on that U-Boot, so each of them is rooted where it stands, where
+firebreak's other Echoes keep a build from 8349 on. In TWRP, firebreak
+tells which build slot A holds by hashing its boot image against the six
+the survey read. Then:
+
+- **A listed build**: rooted on that build. The rooted system image is
+  made on this computer from that build's own OTA, and that build's stock
+  boot image goes back on. No Echo has yet run rooted 8149, 8338, 8344,
+  6562 or 8888, and firebreak says so before it writes it; `--force`
+  answers for it. The one Echo the route ran on was on 8149, and got
+  rooted 8349, as every Echo did before.
+- **A boot image left half-written**, as a run that stopped while it wrote
+  `boot_a` leaves it, or an empty `boot_a`: rooted 8349 is written over it,
+  or the build a layer names, and firebreak says so. That needs the backup
+  the stopped unlock made on this computer; without it firebreak stops with
+  nothing written.
+- **Any other build**: firebreak stops, and nothing is written to slot A.
+  TWRP is in slot B; [Restore stock](#restore-stock) puts a stock build
+  back.
+
+The route puts no other firmware on an Echo for any of these: the U-Boot it
+writes to `uboot_a` is the one every build ships, with its patches on, and
+it writes no TEE and no bootloader at all, nor `system_b`. TWRP is made
+from the 8349 OTA whatever the Echo holds.
 
 ## Afterwards
 
@@ -552,6 +587,43 @@ after seven.
 Do not use TWRP's generic wipe, format, or ZIP installation on this Echo.
 Those operations have not been validated for its NAND layout.
 
+## The eFuse
+
+An Echo's bootloader keeps a version in its eFuse for each kind of firmware
+it starts, on a Brownie its TEE and its U-Boot. Before it starts an image it
+reads the version the image declares. One that declares less than the
+eFuse's is refused and never starts; one that declares more is burned into
+the eFuse first. The bootloader's own version is burned upward only. So an
+Echo that has run a newer firmware may be left unable to start an old one
+that is written back to it. This is the code a Dot's bootloader has for two
+kinds fewer, read on 2026-12-13 from the one bootloader all six builds
+ship; [the devices doc](devices.md#brownie) has it.
+
+firebreak writes no build the eFuse would refuse. On a Brownie the route
+writes no TEE and no bootloader, so its U-Boot is what the eFuse can refuse:
+the stock one that `stock` puts back, and the rooted one that `unlock`
+installs, which is that U-Boot with its patches. Before `stock` or
+`unlock` writes anything it reads in TWRP the version each of the two U-Boot
+volumes declares, and stops where the build's declares less:
+
+> Fire OS 8349's U-Boot declares anti-rollback version 1, below the 2 this
+> Echo's firmware already runs, so its eFuse would refuse it. Nothing was
+> written
+
+A volume that holds no U-Boot firebreak can read declares nothing, so an
+Echo whose volumes hold no usable image is stopped for nothing; a read that
+fails or comes back short stops the run. Every listed build's U-Boot is the
+one `unlock` writes. Where the Echo's U-Boot declares less than the build's,
+or none firebreak can read, `stock`'s question says the write may be
+one-way.
+
+Every build firebreak lists declares TEE 1 and U-Boot 1, with 1 for the
+bootloader, read from each OTA with firebreak's own readers. So no listed
+build is refused after another has run, and the check stops nothing among
+the six. It is there for a build firebreak has not read, should its
+firmware declare more. What a Brownie on firmware older than 6562 carries,
+nothing has read.
+
 ## Restore stock
 
 ```sh
@@ -564,6 +636,22 @@ not touched, stock's own U-Boot goes back to `uboot_b` with the rest, and
 `uboot_a` loses the button hook with it. It ran on a Brownie on
 2026-12-06, which had rooted Fire OS and a port on it, and the Echo came up
 in stock Fire OS.
+
+To put another listed build back instead, name it:
+
+```sh
+uv run firebreak stock --device brownie 8888
+```
+
+`firebreak builds` lists the six, newest first: 8888, 8349, 8344, 8338,
+8149 and 6562. Each is put back from its own OTA, with its own system and
+boot image; the U-Boot is one in all six. All six declare the same
+anti-rollback versions, so [the eFuse](#the-efuse) refuses none of them
+after another has run, and firebreak reads the Echo's own before it writes
+to be sure of it. Each build but 8349 asks first, since no Echo has yet
+been restored to another with it. TWRP, and the loaders that run in the
+Echo's RAM, are made from the 8349 OTA whatever the build, so `stock 8888`
+downloads both OTAs.
 
 ## What has run on an Echo
 
@@ -599,7 +687,8 @@ starting. A first run wrote all three the same way and then stopped at that
 listening: nothing power-cycled the Echo in the three minutes it listens for,
 and it ended with `No preloader appeared`. Run again from TWRP, it wrote all
 three again and went on. From rooted Fire OS the command says the Echo is
-rooted and writes nothing, layer or none.
+rooted and writes nothing, layer or none. With a layer it says too that the
+layer was not put on, which has not run on an Echo.
 
 On 2026-12-06 the same Echo ran both commands whole. `stock` put Amazon's
 8349 back on it, and the Echo came up in stock Fire OS. From that stock
@@ -616,6 +705,19 @@ Not yet run on an Echo:
   cache. The release's recovery was built from the tree's tag and differs
   from that one only by its build stamps; its daemon, policy tool and UBI
   helper are the programs that ran;
+- `stock` with any build but 8349, and `unlock` on any build but 8349:
+  every image was read from its OTA on a computer and checked against the
+  survey, and the seven edits apply to each build's system files. The
+  policy of 8888 is 8349's. Neither has run on an Echo;
+- the read of an Echo's build by its boot image, the reads [the eFuse
+  check](#the-efuse) makes in TWRP, and its refusal of a build: all have run
+  on a computer against the images of the six OTAs, and on no Echo. The one
+  Echo the route ran on was on 8149 and got rooted 8349; the unlock roots
+  such an Echo on 8149 now;
+- a layer putting its build on an Echo: the run with a layer was on an Echo
+  already on the build the layer was made for, 8349; `unlock --overlay` on
+  an Echo on another build, stock or rooted, has run on a computer and on no
+  Echo;
 - any Echo but that one.
 
 Until each has, treat a first run as a test: keep the soldered connection,

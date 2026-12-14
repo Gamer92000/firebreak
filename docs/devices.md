@@ -912,7 +912,9 @@ their Builds tables carry.
   TEE's FIT and would read a version from it, but the values that come back are
   not the 0x0001 to 0x0104 every other device here reports, so the header is
   being matched inside wrapped data and no TEE version is published for these
-  six.
+  six. cannoli's and brownie's `brhgptlk` have an anti-rollback check of
+  their own, read from their code and from the `anti-rollback-version` each
+  FIT declares: [cannoli](#cannoli) and [brownie](#brownie) say what.
 - The LK is not a partition of its own except on laser, where `lk` holds an
   `EMMC_BOOT` image. On the other five, boot0 wraps it: four `brhgptlk` copies,
   byte-identical to each other in every build, holding their GPT at 0x800.
@@ -987,9 +989,11 @@ read as biscuit's are.
 
 The Echo Dot (4th Generation) of 2020, model `AEOBN`. Read on 2026-11-23, and on
 2026-11-26 for 8888, from all 6 OTAs ftvdb lists: Fire OS 6 6562, 8149, 8338,
-8344, 8349 and 8888. ftvdb has no other brownie OTA, and none is Fire OS 5. No
-kit here unlocks it; `unlock --device brownie` declares cannoli's route for
-it. Its OTAs name themselves `brownie_mt8512_nand`, so
+8344, 8349 and 8888, and each read whole again on 2026-12-13 with firebreak's
+own reader, every partition as the CSV says. ftvdb has no other brownie OTA,
+and none is Fire OS 5. No kit here unlocks it; `unlock --device brownie`
+declares cannoli's route for it, and `stock --device brownie BUILD` puts
+back any of the six. Its OTAs name themselves `brownie_mt8512_nand`, so
 the SoC is an MT8512 and the flash is NAND.
 
 Its firmware lives in NAND UBI volumes, as cannoli's does, so it takes
@@ -1034,6 +1038,29 @@ the Echo, and what has run on one.
 | TEE | bytes | md5 | sha256 |
 | --- | --- | --- | --- |
 | 1 | 512000 | `6ac7acd850c75572309cb141ad68e0c5` | `4c02dc7230510933b346df2dda972fc9eb36739aa76cc315aeefdea743cf31f1` |
+
+### Anti-rollback
+
+brownie's is cannoli's, in the one bootloader all 6 builds ship: read on
+2026-12-13 from its code.
+
+- `tee1`, `tee2` and `uboot` are FITs whose `/configurations/conf-1` declares
+  an `anti-rollback-version`. Where the eFuse `PL_AR_EN` is set, the
+  bootloader reads it before it starts the image, with the eFuse's version
+  for that kind: an image that declares less is refused,
+  `[ANTI-ROLLBACK] Binary tee version rollback!`, and one that declares more
+  is burned into the eFuse before it starts. It has no SCP and no MCUPM to
+  check, where cannoli's has.
+- The bootloader's own version is in the GFH header of its image, at `0x40bc`
+  as cannoli's is, and is only burned upward.
+- **Every one of the 6 builds declares TEE 1, U-Boot 1 and 1 for the
+  bootloader**, read from each OTA's images with firebreak's own readers. So
+  no listed build is refused after another has run.
+- The route writes no TEE and no bootloader on a brownie. `stock` reads the
+  version the Echo's two U-Boot volumes declare before it writes, and
+  refuses a build whose U-Boot declares less
+  ([brownie.md](brownie.md#the-efuse)). What a brownie on firmware older
+  than 6562 carries is not read.
 
 ### Partition hashes
 
@@ -1093,8 +1120,12 @@ read as biscuit's are.
 
 The Echo Dot (5th Generation) of 2022, model `AEOCA`. Read on 2026-11-23, and on
 2026-11-26 for 8888, from all 8 OTAs ftvdb lists: Fire OS 6 4936, 6562, 7577,
-8149, 8338, 8344, 8349 and 8888. ftvdb has no other cannoli OTA, and none is
-Fire OS 5. No kit here unlocks it; `unlock --device cannoli` does, on 8349.
+8149, 8338, 8344, 8349 and 8888; the six but 8349 and 8888 again on
+2026-12-13, each partition read out of the OTA with firebreak's own reader
+and found as the CSV says. ftvdb has no other cannoli OTA, and none is Fire
+OS 5. No kit here unlocks it; `unlock --device cannoli` does, on 8349 and on
+8888, each rooted as it stands, and `stock --device cannoli BUILD` puts back
+any of the eight.
 
 Its firmware lives in NAND UBI volumes, so it takes none of this repository's
 eMMC routes: its recovery tree publishes a recovery, an adb daemon, a policy
@@ -1124,7 +1155,16 @@ own section there.
 - `mcupm` is one image in all 8 builds, from 2022. `scp` is two: 4936's and one
   in every build from 6562.
 - 4 `uboot` images, 3 TEEs and 4 sets of `brhgptlk` copies cover the 8 builds,
-  31 distinct images in all. `/system` is 131088384 bytes in every build.
+  31 distinct images in all. `/system` is 131088384 bytes in every build. Each
+  of the three is 4936's, 6562's, 7577's or 8149's, and every build from 8149
+  ships 8149's. So `stock` writes a build's own firmware only where it
+  differs from what the Echo holds.
+- **8888 is 8349 with another `boot` and another `system`.** Its `uboot`,
+  `tee1`, `tee2`, `scp`, `mcupm` and four `brhgptlk` copies hash as 8349's,
+  read again on 2026-12-13 from the OTA that `stock --device cannoli 8888`
+  pins. That is why the route's loaders and recovery, made from 8349, fit a
+  Dot on 8888 with no upgrade. `unlock` also reads these eight `boot` hashes
+  to tell which build a Dot holds.
 - `reserve_0` to `reserve_2` are 4096 bytes of zeros, as brownie's are.
 
 ### TEE images
@@ -1138,6 +1178,42 @@ own section there.
 - Each cannoli TEE is numbered here, so a number is always cannoli's own. TEE 1
   ships in 4936, TEE 2 in 6562 and 7577, and TEE 3 from 8149. Every OTA writes
   its TEE to both `tee1` and `tee2`, and the two are equal in all 8 builds.
+
+### Anti-rollback
+
+cannoli's is not the preloaders', and is not read from build strings: its
+`brhgptlk` images compare each firmware image with the eFuse themselves. This
+was read on 2026-12-13 from their code, which is the same in all four,
+4936's, 6562's, 7577's and 8149's.
+
+- `tee1`, `tee2`, `uboot`, `scp` and `mcupm` are FITs whose
+  `/configurations/conf-1` declares an `anti-rollback-version`. The
+  bootloader reads it before it starts the image.
+- Where the eFuse `PL_AR_EN` is set, it reads the eFuse's version for that
+  kind, TEE, U-Boot, SCP or MCUPM. An image that declares less is refused,
+  `[ANTI-ROLLBACK] Binary tee version rollback!`, and is not started. One
+  that declares more is burned into the eFuse before it starts,
+  `[ANTI-ROLLBACK] Updated efuse version`. Whether a Dot's `PL_AR_EN` is set
+  is not read.
+- The bootloader's own version is in the GFH header of its image, and is only
+  burned upward: `[ANTI-ROLLBACK] Updated lk efuse version from %d to %d!`,
+  or `[ANTI-ROLLBACK] lk version has not changed: %d`. Nothing in the
+  bootloader refuses one that declares less. Whether BL2, which starts it,
+  reads a version at all is not read.
+- **Every one of the 8 builds declares the same versions**: TEE 2, U-Boot 2,
+  SCP 0 and MCUPM 0, and 1 for the bootloader. Read from each OTA's images
+  with firebreak's own readers. So no listed build refuses another after it
+  has run, and none raises the eFuse over another.
+- The 2022 launch firmware is in no OTA here, so what it declares is not
+  read. A factory-new 2022 unit was reported to answer
+  `antirback_tee_version: 2` and `antirback_lk_version: 1` in stock fastboot
+  before anything was written to it (2026-11-20,
+  [echo-dot-assist #213](https://github.com/Gamer92000/echo-dot-assist/issues/213)).
+  No `brhgptlk` here names either variable, so the one that answered was the
+  launch firmware's own.
+- `stock` and the unlock's firmware upgrade read the versions the Echo's own
+  images declare, in TWRP, and refuse a build whose declare less, as
+  [cannoli.md](cannoli.md#the-efuse) says.
 
 ### Partition hashes
 

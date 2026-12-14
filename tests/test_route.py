@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import json
 import types
+import zipfile
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -11,6 +14,9 @@ from firebreak.devices import BISCUIT, DONUT, RADAR, TARGETS, biscuit, radar
 from firebreak.devices import cannoli as declaration
 from firebreak.devices.biscuit import BUILDS
 from firebreak.plugin import Author, ClearBoot0Header
+
+if TYPE_CHECKING:
+    import pathlib
 
 
 class RanOutError(Exception):
@@ -151,6 +157,36 @@ def dot_5_unstyled(monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     }
     monkeypatch.setattr(name="stages", target=route, value=lambda: table)
     return ran
+
+
+def layer(directory: pathlib.Path, build: str) -> pathlib.Path:
+    # A layer made for a Fire OS build, holding nothing but its manifest
+    directory.mkdir(exist_ok=True, parents=True)
+    made = directory / f"{build}.zip"
+    with zipfile.ZipFile(made, "w") as zipped:
+        zipped.writestr(
+            "overlay.json",
+            json.dumps({
+                "build": build,
+                "files": [],
+                "format": 1,
+                "imports": [],
+                "name": "demo",
+                "policy": [],
+                "version": "1",
+            }),
+        )
+    return made
+
+
+def rooted_dot_5(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Aim an unlock at a Dot 5, on its own stage table: no stage of it starts TWRP from
+    # rooted Fire OS, so a run that waits there runs out of states
+    monkeypatch.setattr(
+        name="target",
+        target=route.ARGUMENTS,
+        value=TARGETS[declaration.CANNOLI]["fireos6"],
+    )
 
 
 def said(*, capsys: pytest.CaptureFixture[str]) -> str:
@@ -722,6 +758,71 @@ def test_a_rooted_donut_counts_its_bootloader_request_as_a_step(
     assert route.stages()[route.State.UNLOCKED_BOOTED].steps == 2
 
 
+@pytest.mark.parametrize(argnames="count", argvalues=[1, 2])
+def test_a_rooted_dot_5_given_a_layer_is_told_it_was_not_put_on_by_this_run(
+    *,
+    capsys: pytest.CaptureFixture[str],
+    count: int,
+    monkeypatch: pytest.MonkeyPatch,
+    run: Run,
+    tmp_path: pathlib.Path,
+) -> None:
+    # Rooted on the build the layers are made for: a layer goes on only while slot A is
+    # written, which a run from rooted Fire OS never does, and it says so
+    monkeypatch.setattr(
+        name="overlays",
+        raising=False,
+        target=route.ARGUMENTS,
+        value=tuple(layer(tmp_path / f"{each}", "8349") for each in range(count)),
+    )
+    rooted_dot_5(monkeypatch)
+    run.said["getprop ro.build.version.name"] = "Fire OS 6.5.7.5 (NS6575/8349)"
+    run.states = [route.State.UNLOCKED_BOOTED]
+    route.root()
+    out = said(capsys=capsys)
+    assert "rooted: Fire OS 6.5.7.5 (NS6575/8349), with root adb" in out
+    left_off = ("The layers given were" if count > 1 else "The layer given was") + (
+        " not put on by this run: a layer goes into the image while slot A is written."
+        " Hold Volume Up from before the power goes on until TWRP answers, then run the"
+        " command again"
+    )
+    assert left_off in out
+    assert "Rebooting it into TWRP" not in out
+
+
+def test_a_rooted_dot_5_is_left_on_its_build_till_a_run_from_twrp_puts_a_layer_on(
+    *,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    run: Run,
+    tmp_path: pathlib.Path,
+) -> None:
+    # Rooted on 8149, given a layer made for 8349. No stage of this route starts a
+    # rooted Dot's TWRP: told its TWRP was being rebooted into, the run would write
+    # nothing, wait ten minutes and stop. It writes nothing and says how the layer
+    # goes on.
+    monkeypatch.setattr(
+        name="overlays",
+        raising=False,
+        target=route.ARGUMENTS,
+        value=(layer(tmp_path, "8349"),),
+    )
+    rooted_dot_5(monkeypatch)
+    assert route.State.UNLOCKED_BOOTED not in route.stages()
+    run.said["getprop ro.build.version.name"] = "Fire OS 6574.1 (NS65741/8149)"
+    run.states = [route.State.UNLOCKED_BOOTED]
+    route.root()
+    out = said(capsys=capsys)
+    assert "Rebooting it into TWRP" not in out
+    assert "rooted: Fire OS 6574.1 (NS65741/8149), with root adb" in out
+    assert (
+        "The layer given was not put on by this run: a layer goes into the image while"
+        " slot A is written, and it is made for 8349, which firebreak puts on the Echo"
+        " in place of 8149. Hold Volume Up from before the power goes on until TWRP"
+        " answers, then run the command again"
+    ) in out
+
+
 def test_a_rooted_dot_5_is_said_to_reach_twrp_through_its_loader(
     *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, run: Run
 ) -> None:
@@ -741,6 +842,53 @@ def test_a_rooted_dot_5_is_said_to_reach_twrp_through_its_loader(
     out = said(capsys=capsys)
     assert "Its TWRP is started through the bootloader's USB loader" in out
     assert "Rebooting it into TWRP." not in out
+
+
+def test_a_rooted_dot_5_keeps_its_own_build_where_a_plain_unlock_roots_it(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    # Rooted on 8149, whose firmware is 8349's: nothing is installed over it, where an
+    # older Dot has the default build installed over its build
+    rooted_dot_5(monkeypatch)
+    run.said["getprop ro.build.version.name"] = "Fire OS 6574.1 (NS65741/8149)"
+    run.states = [route.State.UNLOCKED_BOOTED]
+    route.root()
+    out = said(capsys=capsys)
+    assert "Rebooting it into TWRP" not in out
+    assert "rooted: Fire OS 6574.1 (NS65741/8149), with root adb" in out
+    assert "not put on" not in out
+
+
+def test_a_rooted_dot_5_whose_slot_a_this_run_wrote_is_not_told_of_a_layer_left_off(
+    *,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    run: Run,
+    tmp_path: pathlib.Path,
+) -> None:
+    # A run that found TWRP and wrote slot A with the layer in it ends on rooted Fire
+    # OS with that done: it says the Dot is rooted, and not that the layer was left off
+    monkeypatch.setattr(
+        name="overlays",
+        raising=False,
+        target=route.ARGUMENTS,
+        value=(layer(tmp_path, "8349"),),
+    )
+    rooted_dot_5(monkeypatch)
+    ran: list[str] = []
+    table = route.loader_stages() | {
+        route.State.UNLOCKED_TWRP: route.Stage(
+            run=lambda: ran.append("root"), steps=1, then=route.State.UNLOCKED_BOOTED
+        )
+    }
+    monkeypatch.setattr(name="stages", target=route, value=lambda: table)
+    run.said["getprop ro.build.version.name"] = "Fire OS 6.5.7.5 (NS6575/8349)"
+    run.states = [route.State.UNLOCKED_TWRP, route.State.UNLOCKED_BOOTED]
+    route.root()
+    out = said(capsys=capsys)
+    assert ran == ["root"]
+    assert "rooted: Fire OS 6.5.7.5 (NS6575/8349), with root adb" in out
+    assert "not put on" not in out
 
 
 def test_a_rooted_dot_given_factory_reset_reinstalls_from_twrp(

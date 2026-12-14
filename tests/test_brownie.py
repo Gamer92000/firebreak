@@ -5,7 +5,6 @@ import csv
 import dataclasses
 import gzip
 import hashlib
-import io
 import json
 import lzma
 import os
@@ -39,9 +38,9 @@ from test_cannoli_repack import (
 )
 
 from firebreak import __main__ as main
-from firebreak import cannoli, cannoli_build, route, squashfs, ubi
+from firebreak import cannoli, cannoli_build, overlay, route, squashfs, ubi
 from firebreak import cannoli_repack as repack
-from firebreak.devices import BUILDS, LOADER_UNLOCKS, TARGETS
+from firebreak.devices import BUILDS, DEFAULT_BUILDS, LOADER_UNLOCKS, TARGETS
 from firebreak.devices import brownie as declaration
 from firebreak.devices.cannoli import CANNOLI, LoadRam
 from firebreak.mediatek import fit
@@ -180,6 +179,11 @@ class Echo:
         self.actions.append(("command", *arguments))
         return b""
 
+    def head(self, volume: ubi.Volume, size: int) -> bytes:
+        self.actions.append(("head", volume.name, size))
+        default = FIT + b"stock U-Boot" if volume.name.startswith("uboot") else b""
+        return self.holds.get(volume.name, default)[:size]
+
     def raw_carries(self, partition: str, image: pathlib.Path) -> bool:
         self.actions.append(("dump_image", partition))
         return self.holds.get(partition, b"") == image.read_bytes()
@@ -234,6 +238,17 @@ class Loader:
         self.actions.append(("ram", image.stem, product))
 
 
+# 8888's images beside the default build's: its boot image and its system are its own.
+# It is surveyed, so the unlock can tell which build an Echo holds.
+@pytest.fixture
+def newer(monkeypatch: pytest.MonkeyPatch, rig: tuple[Echo, Loader]) -> pathlib.Path:
+    echo, _ = rig
+    directory = beside("8888", declaration.NAND.parts, monkeypatch)
+    # The Echo goes on holding the default build in slot A until a test gives it another
+    assert echo.holds["boot_a"] != (directory / "boot.img").read_bytes()
+    return directory
+
+
 # The OTA's images, already read out, and the tables' pins set to them.
 @pytest.fixture
 def rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Echo, Loader]:
@@ -261,14 +276,24 @@ def rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Echo, 
         (parts / f"{name}.img").write_bytes(
             (b"hsqs" if name == "system" else FIT) + name.encode()
         )
+    # The Echo holds the default build in slot A, which the survey names by its boot
+    # image
+    echo.holds["boot_a"] = (parts / "boot.img").read_bytes()
+    boot = {declaration.BUILD: pinned(parts, "boot.img")}
+    monkeypatch.setattr(declaration, "BOOT", boot)
     pins = {
         name: pinned(parts, image) for name, image in declaration.NAND.images.items()
     }
     monkeypatch.setattr(
         declaration,
         "NAND",
-        dataclasses.replace(declaration.NAND, made=made, parts=parts, stock=pins),
+        dataclasses.replace(
+            declaration.NAND, boot=boot, made=made, parts=parts, stock=pins
+        ),
     )
+    # What an image of this world declares to the anti-rollback check; the real reader
+    # has its own tests
+    monkeypatch.setattr(cannoli, "fit_version", declares)
     monkeypatch.setattr(cannoli, "made", lambda **_: cannoli.Made(made))
     monkeypatch.setattr(
         cannoli,
@@ -316,13 +341,47 @@ def stock(tmp_path: pathlib.Path) -> pathlib.Path:
 
 
 def aimed(module: object, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
-    # Point a module's ARGUMENTS at one of Brownie's targets.
+    # Point a module's ARGUMENTS at one of Brownie's targets, as a run of it is aimed.
     assert isinstance(module.ARGUMENTS, argparse.Namespace)
     arguments = module.ARGUMENTS
+    target = TARGETS[declaration.BROWNIE][name]
+    monkeypatch.setattr(name="target", target=arguments, value=target)
+    # `stock` gets the device's default build where none is named, as `unlock` gets none
+    given = DEFAULT_BUILDS[declaration.BROWNIE] if target.unlock is None else ""
+    monkeypatch.setattr(name="build", target=arguments, value=given)
+
+
+# Another build's images beside the default build's, in a directory of their own: its
+# boot image and its system are its own, and its U-Boot is every build's.
+def beside(
+    build: str, parts: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> pathlib.Path:
+    directory = declaration.NAND.parts.with_name(f"brownie-parts-{build}")
+    directory.mkdir()
+    for image, table in (
+        ("boot.img", "BOOT"),
+        ("system.img", "ROOTFS"),
+        ("uboot.img", ""),
+    ):
+        data = (parts / image).read_bytes()
+        if table:
+            data = f"{build}'s ".encode() + data
+            monkeypatch.setattr(
+                declaration,
+                table,
+                {
+                    **getattr(declaration, table),
+                    build: (len(data), hashlib.sha256(data).hexdigest()),
+                },
+            )
+        (directory / image).write_bytes(data)
+    # The table the route reads carries the survey, which has grown by a build
     monkeypatch.setattr(
-        name="target", target=arguments, value=TARGETS[declaration.BROWNIE][name]
+        declaration,
+        "NAND",
+        dataclasses.replace(declaration.NAND, boot=declaration.BOOT),
     )
-    monkeypatch.setattr(name="build", target=arguments, value="")
+    return directory
 
 
 def boot_image(compression: bytes = b"gzip") -> bytes:
@@ -369,6 +428,15 @@ def boot_image(compression: bytes = b"gzip") -> bytes:
     return bytes(image)
 
 
+# What an image of the fakes' world declares to the anti-rollback check: the digit
+# after its magic where there is one, and otherwise what every surveyed image declares.
+def declares(data: bytes) -> int | None:
+    if data.startswith(FIT):
+        first = data[len(FIT) : len(FIT) + 1]
+        return int(first) if first.isdigit() else 1
+    return None
+
+
 def digest(path: pathlib.Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -388,6 +456,25 @@ def named(code: list[int], at: int, start: int) -> int:
     immediate = ((adrp >> 5 & 0x7FFFF) << 2) | (adrp >> 29 & 3)
     immediate -= 1 << 21 if immediate & 1 << 20 else 0
     return ((start + 4 * at) & ~0xFFF) + (immediate << 12) + (add >> 10 & 0xFFF)
+
+
+# A layer made for `build`, with nothing in it, packed under `tmp_path`.
+def packed(tmp_path: pathlib.Path, build: str) -> pathlib.Path:
+    path = tmp_path / "demo.zip"
+    with zipfile.ZipFile(path, "w") as zipped:
+        zipped.writestr(
+            "overlay.json",
+            json.dumps({
+                "build": build,
+                "files": [],
+                "format": 1,
+                "imports": [],
+                "name": "demo",
+                "policy": [],
+                "version": "1",
+            }),
+        )
+    return path
 
 
 def patch_tables(directory: pathlib.Path, **changes: object) -> Nand:
@@ -512,6 +599,41 @@ def signed(value: int, bits: int) -> int:
     return value - (1 << bits) if value & 1 << bits - 1 else value
 
 
+def test_8888_is_asked_about_until_an_echo_has_run_it(
+    monkeypatch: pytest.MonkeyPatch, rig: tuple[Echo, Loader], tmp_path: pathlib.Path
+) -> None:
+    # No Echo has run rooted 8888, so the unlock says so before it writes it
+    repacking(monkeypatch, tmp_path)
+    newer = beside("8888", declaration.NAND.parts, monkeypatch)
+    echo, _ = rig
+    echo.holds["boot_a"] = (newer / "boot.img").read_bytes()
+    cannoli.stage_root()
+    assert cannoli.asked == [
+        (
+            "rooted Fire OS 6 8888 has not run on an Echo Dot (4th Generation), so this"
+            " run would be its first"
+        )
+    ]
+    assert echo.written() == ["system_a", "boot_a", "uboot_a"]
+    assert echo.holds["boot_a"] == (newer / "boot.img").read_bytes()
+
+
+def test_8888_is_not_asked_about_once_an_echo_has_run_it(
+    monkeypatch: pytest.MonkeyPatch, rig: tuple[Echo, Loader], tmp_path: pathlib.Path
+) -> None:
+    repacking(monkeypatch, tmp_path)
+    builds = BUILDS[declaration.BROWNIE]
+    monkeypatch.setitem(
+        builds, "8888", dataclasses.replace(builds["8888"], verified=True)
+    )
+    newer = beside("8888", declaration.NAND.parts, monkeypatch)
+    echo, _ = rig
+    echo.holds["boot_a"] = (newer / "boot.img").read_bytes()
+    cannoli.stage_root()
+    assert cannoli.asked == []
+    assert echo.holds["boot_a"] == (newer / "boot.img").read_bytes()
+
+
 def test_a_backup_names_brownie_and_suits_no_other_echo(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -540,24 +662,47 @@ def test_a_backup_names_brownie_and_suits_no_other_echo(
     }
 
 
+def test_a_build_firebreak_does_not_know_stops_before_slot_a_is_written(
+    rig: tuple[Echo, Loader],
+) -> None:
+    echo, _ = rig
+    echo.holds["boot_a"] = b"the boot image of a build no survey has read"
+    # The way back is this Echo's own guide, not Cannoli's
+    with pytest.raises(
+        FatalError, match="a Fire OS build firebreak does not know"
+    ) as stopped:
+        cannoli.stage_root()
+    assert "TWRP is in slot B: docs/brownie.md says how" in stopped.value.message
+    assert cannoli.asked == []
+    assert not echo.written()
+
+
+def test_a_layer_made_for_another_build_is_put_on_the_echo(
+    monkeypatch: pytest.MonkeyPatch, rig: tuple[Echo, Loader], tmp_path: pathlib.Path
+) -> None:
+    # An Echo on 8349 and a layer made for 8149: it is put on rooted 8149 with the
+    # layer in it, and asked first, since no Echo has run rooted 8149
+    repacked = repacking(monkeypatch, tmp_path)
+    older = beside("8149", declaration.NAND.parts, monkeypatch)
+    monkeypatch.setattr(
+        cannoli.ARGUMENTS, "overlays", (packed(tmp_path, "8149"),), raising=False
+    )
+    echo, _ = rig
+    cannoli.stage_root()
+    assert cannoli.asked == [
+        (
+            "rooted Fire OS 6 8149 has not run on an Echo Dot (4th Generation), so this"
+            " run would be its first"
+        )
+    ]
+    assert repacked[0]["overlays"][0].build == "8149"
+    assert echo.holds["boot_a"] == (older / "boot.img").read_bytes()
+
+
 def test_a_layer_may_be_baked_into_brownie(
     tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    held = io.BytesIO()
-    with zipfile.ZipFile(held, "w") as zipped:
-        zipped.writestr(
-            "overlay.json",
-            json.dumps({
-                "files": [],
-                "format": 1,
-                "imports": [],
-                "name": "demo",
-                "policy": [],
-                "version": "1",
-            }),
-        )
-    layer = tmp_path / "demo.zip"
-    layer.write_bytes(held.getvalue())
+    layer = packed(tmp_path, declaration.BUILD)
     monkeypatch.setattr(
         name="argv",
         target=sys,
@@ -645,6 +790,28 @@ def test_a_shell_of_adbd_with_no_directory_to_log_in_still_takes_the_ring_over(
     assert not (tmp_path / "brownie-leds.log").exists()
 
 
+@pytest.mark.usefixtures("rig")
+def test_a_u_boot_declaring_more_than_the_build_s_stops_stock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The bootloader refuses a U-Boot that declares less than the eFuse's version, so
+    # the build's is not written over one that declares more
+    echo = cannoli.Recovery()
+    echo.holds["uboot_a"] = FIT + b"2 a U-Boot no survey has read"
+    aimed(cannoli, monkeypatch, "stock")
+    with pytest.raises(
+        FatalError,
+        match=(
+            r"Fire OS 8349's U-Boot declares anti-rollback version 1, below the 2 this"
+            r" Echo's firmware already runs, so its eFuse would refuse it. Nothing was"
+            r" written"
+        ),
+    ):
+        cannoli.stage_restore()
+    assert cannoli.asked == []
+    assert not echo.written()
+
+
 def test_a_unit_is_never_stale_so_nothing_is_upgraded(
     rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -663,13 +830,52 @@ def test_an_echo_with_no_such_ring_has_nothing_to_show(tmp_path: pathlib.Path) -
     assert plays(tmp_path / "leds", tmp_path, seconds=5) == 0
 
 
+@pytest.mark.usefixtures("rig", "newer")
+def test_an_older_listed_build_is_rooted_in_place_asking_first(
+    monkeypatch: pytest.MonkeyPatch, rig: tuple[Echo, Loader], tmp_path: pathlib.Path
+) -> None:
+    # 8149 is listed and ships the U-Boot of every build, so it is rooted where it
+    # stands, from its own system and with its own boot image. The one Echo the route
+    # ran on was on 8149 and got rooted 8349, as every Echo did before; no Echo has
+    # run rooted 8149, so that is asked first
+    repacked = repacking(monkeypatch, tmp_path)
+    older = beside("8149", declaration.NAND.parts, monkeypatch)
+    echo, _ = rig
+    echo.holds["boot_a"] = (older / "boot.img").read_bytes()
+    cannoli.stage_root()
+    assert cannoli.asked == [
+        (
+            "rooted Fire OS 6 8149 has not run on an Echo Dot (4th Generation), so this"
+            " run would be its first"
+        )
+    ]
+    assert repacked[0]["stock"] == older / "system.img"
+    assert echo.written() == ["system_a", "boot_a", "uboot_a"]
+    assert echo.holds["system_a"] == BUILT
+    assert echo.holds["boot_a"] == (older / "boot.img").read_bytes()
+
+
+@pytest.mark.usefixtures("rig", "newer")
+def test_an_ota_part_of_another_build_is_refused_by_the_build_s_own_pins() -> None:
+    # 8888's boot image is not 8349's: a run that asks for 8349 stops on it.
+    tables = declaration.nand(build="8888")
+    with pytest.raises(FatalError) as stopped:
+        cannoli.verify_parts(
+            cannoli.Parts(tables.parts, tables.images), declaration.BUILD
+        )
+    assert stopped.value.message == (
+        "OTA part differs from the pinned 8349 image: boot.img"
+    )
+    cannoli.verify_parts(cannoli.Parts(tables.parts, tables.images), "8888")
+
+
 @pytest.mark.usefixtures("rig")
 @pytest.mark.parametrize("name", ["boot", "system", "uboot"])
 def test_an_ota_part_that_is_not_the_pinned_8349_one_is_refused(name: str) -> None:
     (declaration.NAND.parts / f"{name}.img").write_bytes(FIT + b"another image")
     parts = cannoli.Parts(declaration.NAND.parts, declaration.NAND.images)
     with pytest.raises(FatalError, match="differs from the pinned 8349 image"):
-        cannoli.verify_parts(parts)
+        cannoli.verify_parts(parts, declaration.BUILD)
 
 
 def test_cannoli_keeps_its_own_tables() -> None:
@@ -682,6 +888,29 @@ def test_cannoli_keeps_its_own_tables() -> None:
         assert cannoli.nand() == cannoli.nand()
         assert cannoli.nand().prerequisites
         assert State.STALE_TWRP in route.stages()
+
+
+@pytest.mark.usefixtures("rig")
+def test_declared_reads_the_highest_u_boot_version_off_the_echo() -> None:
+    echo = cannoli.Recovery()
+    echo.holds |= {
+        "uboot_a": FIT + b"the U-Boot",
+        "uboot_b": FIT + b"3 a U-Boot no survey has read",
+    }
+    volumes = echo.volumes()
+    assert cannoli.declared(echo) == {"U-Boot": 3}
+    # Each volume as far as it is used
+    assert ("head", "uboot_a", volumes["uboot_a"].used) in echo.actions
+    assert ("head", "uboot_b", volumes["uboot_b"].used) in echo.actions
+    # A volume being updated, or holding nothing firebreak can read, is not compared,
+    # and no raw partition is read: the route writes no bootloader
+    echo.actions.clear()
+    echo.holds["uboot_b"] = b"erased"
+    volumes["uboot_a"] = dataclasses.replace(volumes["uboot_a"], updating=1)
+    echo.volumes = lambda: volumes
+    assert cannoli.declared(echo) == {}
+    assert not any(action[:2] == ("head", "uboot_a") for action in echo.actions)
+    assert not any(action[:1] == ("raw_head",) for action in echo.actions)
 
 
 def test_every_build_ships_the_uboot_and_tee_the_route_leaves_alone() -> None:
@@ -702,6 +931,84 @@ def test_every_build_ships_the_uboot_and_tee_the_route_leaves_alone() -> None:
     older = builds["Fire OS 6 8149"]
     assert older["boot"] != newest["boot"]
     assert older["system"] != newest["system"]
+
+
+def test_every_listed_build_is_one_a_layer_may_be_made_for() -> None:
+    # What a layer may name is what `unlock` roots where it stands: all six here, where
+    # Cannoli's are those from 8149 on
+    port = overlay.Overlay("port", "1", "6562", (), (), (), {})
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        aimed(cannoli, monkeypatch, "fireos6")
+        for build in BUILDS[declaration.BROWNIE]:
+            given = (dataclasses.replace(port, build=build),)
+            assert cannoli.layer_build(device=declaration.BROWNIE, given=given) == build
+
+
+def test_every_listed_build_is_rooted_where_it_stands() -> None:
+    # Each of the six ships the U-Boot of the default build, so the loaders fit each:
+    # 6562 too, where Cannoli's 6562 has another U-Boot and gets rooted 8349
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        aimed(cannoli, monkeypatch, "fireos6")
+        builds = BUILDS[declaration.BROWNIE]
+        assert [build for build in builds if cannoli.same_firmware(build=build)] == [
+            "6562",
+            "8149",
+            "8338",
+            "8344",
+            "8349",
+            "8888",
+        ]
+
+
+def test_every_stock_build_is_pinned_and_its_ota_is_named_for_brownie_and_it() -> None:
+    builds = BUILDS[declaration.BROWNIE]
+    assert set(declaration.BOOT) == set(declaration.ROOTFS) == set(builds)
+    # The six OTAs ftvdb lists
+    assert set(builds) == {"6562", "8149", "8338", "8344", "8349", "8888"}
+    for build, download in builds.items():
+        assert download.name.startswith("update-kindle-brownie_mt8512_nand-NS")
+        assert f"_user_{build}_" in download.name
+    # Restored to and unlocked from on an Echo: the default build alone
+    assert [build for build, ota in builds.items() if ota.verified] == [
+        declaration.BUILD
+    ]
+    for build in builds:
+        table = declaration.nand(build=build)
+        # One U-Boot in every build; each its own boot image and system
+        assert table.stock["uboot_a"] == declaration.NAND.stock["uboot_a"]
+        assert table.stock["boot_a"] == declaration.BOOT[build]
+        assert table.stock["system_a"] == declaration.ROOTFS[build]
+        assert table.parts.name == f"brownie-parts-{build}"
+
+
+@pytest.mark.usefixtures("rig", "newer")
+def test_extracted_reads_another_build_s_images_out_of_its_ota(
+    newer: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    held = {file.name: file.read_bytes() for file in newer.iterdir()}
+    (newer / "system.img").unlink()
+    asked: list[str] = []
+    filled: list[pathlib.Path] = []
+
+    def extract(*, wanted: tuple[str, ...], work: pathlib.Path, **_: object) -> None:
+        filled.append(work)
+        for name in wanted:
+            if not (work / f"{name}.img").is_file():
+                (work / f"{name}.img").write_bytes(held[f"{name}.img"])
+
+    def download(*, build: str, **_: object) -> pathlib.Path:
+        asked.append(build)
+        return newer / "ota.bin"
+
+    monkeypatch.setattr(cannoli, "extract", extract)
+    monkeypatch.setattr(cannoli.updates, "download", download)
+    assert (
+        cannoli.extracted(build="8888").image("system_a").read_bytes()
+        == held["system.img"]
+    )
+    # The default build's images, kept beside them, are neither read nor written
+    assert asked == ["8888"]
+    assert filled == [newer]
 
 
 @pytest.mark.usefixtures("rig")
@@ -793,6 +1100,29 @@ def test_recovery_is_packed_with_lzma_however_stock_labels_its_own_ramdisk(
     assert entries["prop.default"] == (
         b"ro.adb.secure=1\n\nro.adb.secure=0\nro.twrp.headless=1\n"
     )
+
+
+@pytest.mark.usefixtures("rig", "newer")
+def test_stock_puts_another_listed_build_back_from_its_own_images(
+    newer: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    echo = cannoli.Recovery()
+    aimed(cannoli, monkeypatch, "stock")
+    monkeypatch.setattr(name="build", target=cannoli.ARGUMENTS, value="8888")
+    cannoli.stage_restore()
+    # Every build ships one U-Boot, so no firmware is asked about
+    assert cannoli.asked == [cannoli.stock_write(build="8888")]
+    assert echo.written() == [
+        "system_a",
+        "boot_a",
+        "uboot_a",
+        "system_b",
+        "boot_b",
+        "uboot_b",
+    ]
+    for slot in "ab":
+        for kind in ("boot", "system", "uboot"):
+            assert echo.holds[f"{kind}_{slot}"] == (newer / f"{kind}.img").read_bytes()
 
 
 def test_the_asset_names_are_brownie_s() -> None:
@@ -1033,7 +1363,8 @@ def test_the_ota_is_amazon_s_own_and_pinned() -> None:
     )
     assert ota.verified
     assert main.fireos_version(build="8349", name=ota.name) == "6.5.7.5"
-    assert declaration.CONFIG.adb_off_builds == {declaration.BUILD}
+    # Every build starts stock with adb off: `init.fosflags.sh` is one file in all six
+    assert declaration.CONFIG.adb_off_builds == frozenset(BUILDS[declaration.BROWNIE])
 
 
 @NEEDS_SH
@@ -1256,7 +1587,7 @@ def test_the_restore_puts_the_otas_stock_images_back_on_both_slots_and_no_bootlo
     echo, loader = rig
     echo.holds.update({"boot_b": b"TWRP", "uboot_b": b"the rooted bootloader"})
     cannoli.stage_restore()
-    assert cannoli.asked == [cannoli.STOCK_WRITE]
+    assert cannoli.asked == [cannoli.stock_write(build=declaration.BUILD)]
     assert echo.named == ["brownie"]
     assert echo.written() == [
         "system_a",
@@ -1274,6 +1605,18 @@ def test_the_restore_puts_the_otas_stock_images_back_on_both_slots_and_no_bootlo
             )
     # No raw partition is read of, and no bootloader image is written
     assert not any(action[:1] == ("dump_image",) for action in echo.actions)
+    # The eFuse check reads each U-Boot volume as far as it is used, before anything is
+    # written: what both slots hold declares no more than the build's U-Boot does
+    volumes = echo.volumes()
+    reads = [action for action in echo.actions if action[:1] == ("head",)]
+    assert reads == [
+        ("head", "uboot_a", volumes["uboot_a"].used),
+        ("head", "uboot_b", volumes["uboot_b"].used),
+    ]
+    first = next(
+        index for index, action in enumerate(echo.actions) if action[:1] == ("write",)
+    )
+    assert all(echo.actions.index(read) < first for read in reads)
     assert ("helper", "ubivol.img") in echo.actions
     assert loader.actions == [
         ("ram", "select-a", declaration.BCB),
@@ -1589,11 +1932,22 @@ def test_the_state_names_what_a_brownie_is_doing(
 
 def test_the_stock_pins_are_the_hashes_of_the_otas_partitions() -> None:
     with (ROOT / "firebreak/devices/brownie-partitions.csv").open() as source:
-        rows = [row for row in csv.reader(source) if row[2] == "Fire OS 6 8349"]
-    surveyed = {row[3]: (int(row[4]), row[5]) for row in rows}
-    assert len(surveyed) == 12
-    for volume, image in declaration.NAND.images.items():
-        assert declaration.NAND.stock[volume] == surveyed[image.removesuffix(".img")]
+        rows = list(csv.reader(source))
+    # Each build's table carries what its OTA holds for the three volumes the route
+    # writes
+    for build in BUILDS[declaration.BROWNIE]:
+        surveyed = {
+            row[3]: (int(row[4]), row[5])
+            for row in rows[1:]
+            if row[2] == f"Fire OS 6 {build}"
+        }
+        assert len(surveyed) == 12
+        stock = declaration.nand(build=build).stock
+        for volume, image in declaration.NAND.images.items():
+            assert stock[volume] == surveyed[image.removesuffix(".img")], build
+    surveyed = {
+        row[3]: (int(row[4]), row[5]) for row in rows[1:] if row[2] == "Fire OS 6 8349"
+    }
     assert declaration.NAND.system_limit == surveyed["system"][0]
     assert declaration.NAND.limits["boot_b"] == declaration.NAND.boot_limit
     assert declaration.BOOT_VOLUME == 50 * (0x40000 - 2 * 4096)
@@ -1623,9 +1977,16 @@ def test_the_tables_differ_from_cannoli_s_where_the_echos_do() -> None:
         "uboot_a": "uboot.img",
     }
     assert mine.made.name == "brownie-made"
-    assert mine.parts.name == "brownie-parts"
+    assert mine.parts.name == "brownie-parts-8349"
     assert mine.assets.name == "brownie"
     assert mine.product == "brownie"
+    # Every Brownie build's boot image has been surveyed, so the unlock reads which one
+    # the Echo holds, as Cannoli's does
+    assert mine.boot is declaration.BOOT
+    # Brownie's bootloader was read for what its eFuse checks, its TEE and its U-Boot.
+    # The route writes no TEE and no bootloader, so the U-Boot alone is compared, and
+    # no raw partition is read for it
+    assert mine.rollback == {"U-Boot": ("uboot_a", "uboot_b")}
 
 
 def test_the_udev_rules_reach_the_bootloader_the_loader_and_both_adbs() -> None:
@@ -1641,6 +2002,26 @@ def test_the_udev_rules_reach_the_bootloader_the_loader_and_both_adbs() -> None:
     assert sum(rooted in line for line in rules) == 1
     assert sum(gadget in line for line in rules) == 1
     assert len(rules) == 5
+
+
+def test_the_unlock_names_the_build_by_slot_a_s_boot_image_and_keeps_a_listed_one(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    echo, _ = rig
+    aimed(cannoli, monkeypatch, "fireos6")
+    original, reads = echo.remote_digest, []
+
+    def remote_digest(volume: ubi.Volume, size: int | None = None) -> str:
+        reads.append(volume.name)
+        return original(volume, size)
+
+    monkeypatch.setattr(echo, "remote_digest", remote_digest)
+    # The default build, which has run on an Echo: rooted on its own images, and
+    # asked nothing
+    assert cannoli.installed_build(echo) == declaration.BUILD
+    assert reads == ["boot_a"]
+    assert cannoli.rooted_build(echo) == declaration.BUILD
+    assert cannoli.asked == []
 
 
 def test_the_usb_init_is_cannoli_s_but_for_the_echo_s_name() -> None:

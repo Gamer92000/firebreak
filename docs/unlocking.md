@@ -3841,6 +3841,37 @@ the table. All six builds ship one bootloader, one U-Boot and one TEE, so the
 plan has no `Upgrade` and the route no `stale-twrp`. A stock boot image is
 signed over its kernel and its fourteen device trees, and over no ramdisk.
 
+**Six builds, one U-Boot.** `stock` takes all six builds ftvdb lists, 6562,
+8149, 8338, 8344, 8349 and 8888, declared as Cannoli's are
+(`firebreak/devices/brownie.py`: `BUILDS`, `BOOT` and `ROOTFS`), and
+`firebreak builds` lists them. `brownie.nand(build=...)` gives the table of
+a build: the default build's, with another build's boot image, system and
+directory of images, under `brownie-parts-<build>` where they were under
+`brownie-parts`. The U-Boot is one in all six, so that is all that differs.
+`unlock` reads the build as Cannoli's does, by hashing slot A's boot image
+against `BOOT`, and by `cannoli.same_firmware` keeps every listed build,
+since the six differ in nothing their tables pin but their boot images and
+their systems: an Echo on 8888, or on 6562, is rooted on that build, from
+an image made of its own system, and asked first since no Echo has run it.
+The one Echo the route ran on was on 8149 and got rooted 8349; it would be
+rooted 8149 now. A layer names its build too, and may name any of the six.
+A boot image that none of the six names stops the run
+with nothing written to slot A; a `boot_a` mid-update or empty gets 8349,
+or the layer's build, as on [Cannoli](#cannoli).
+The seven edits apply to each build's system files, `init.fosflags.sh` is
+one file in all six, and 8888's policy is 8349's: all read on 2026-12-13.
+
+**The eFuse, for the U-Boot alone.** Brownie's bootloader carries the same
+anti-rollback code as Cannoli's, for two kinds: it refuses a TEE or a U-Boot
+that declares less than the eFuse's version, and burns the eFuse up to one
+that declares more. Every one of the six builds declares TEE 1, U-Boot 1
+and 1 for the bootloader, read with firebreak's own readers. The route
+writes no TEE and no bootloader on a Brownie, so `Nand.rollback` names its
+two U-Boot volumes alone and `Nand.bootloader` stays empty: `stock` and
+`unlock` read the version each volume declares before they write, and no
+raw partition is read. This has run against the six OTAs' images on a
+computer, and on no Echo.
+
 **The recovery ramdisk is packed lzma and labelled `none`.** Stock labels
 its own ramdisk `gzip`, and gzips it; Cannoli's stock labels its own `none`.
 firebreak now packs every recovery ramdisk with lzma, whatever the stock
@@ -3956,9 +3987,10 @@ declared plan whose steps write UBI volumes rather than GPT partitions.
 [The Cannoli guide](cannoli.md) gives the commands; [the plugins
 doc](plugins.md#an-unlock-that-starts-in-a-usb-loader) the shape.
 
-Nothing for it is built by the user. firebreak downloads the pinned 8349
-OTA and four files from the recovery tree's releases, makes the five loaders
-and the recovery image itself (`firebreak/cannoli_build.py`: the loader
+Nothing for it is built by the user. firebreak downloads the pinned OTAs,
+8349's for TWRP and the loaders, and four files from the recovery tree's
+releases, makes the five loaders and the recovery image itself
+(`firebreak/cannoli_build.py`: the loader
 patches are checked
 preimages of the stock U-Boot payload, and the recovery is the stock kernel
 with the published TWRP ramdisk), and makes the rooted system image on the
@@ -4152,7 +4184,8 @@ call; its `-f` alone fails on every free device.
 
 The image this makes is Amazon's own system with root and nothing else. A
 port for the Echo goes on as a layer, `unlock --overlay LAYER.zip`
-(`firebreak/overlay.py`): a ZIP whose `overlay.json` names files to add,
+(`firebreak/overlay.py`): a ZIP whose `overlay.json` names the one Fire OS
+build the layer is made for, as `firebreak builds` names it; files to add,
 each with its place and mode and a node of the image to take its owner and
 SELinux label from; init files to import after firebreak's own; and policy
 steps after the root rules, either statements for `magiskpolicy` or a
@@ -4160,10 +4193,18 @@ mirror script, which is handed the policy's rules as the tool prints them
 and writes statements to apply. A mirror script runs on the computer
 firebreak runs on, as the PC builder ran Echo Dot Assist's. The manifest is
 checked as it is read: paths relative and inside the image, modes, members
-present, at most so many of each, and the layers are read when the command
-is parsed, so one that cannot be read stops the run before the Echo is
-touched. Echo Dot Assist ships one with its update bundle; without a layer
-nothing of any port is in the image.
+present, at most so many of each, a build `unlock` roots where it stands
+and the same in every layer, and the layers are read when the command is
+parsed, so one that cannot be read stops the run before the Echo is
+touched. A layer must name its build, since a port is built against one
+system's programs, and a layer that names none is refused: where that is
+not the build the Echo runs, `unlock` puts it on the Echo before it bakes
+the layer in, and says so, in the question before its first write. A layer
+goes into the image while slot A is written, and nothing in this route
+starts an Echo's TWRP from rooted Fire OS: a run that finds it there writes
+nothing, with a layer or without, and with one says that it did not put the
+layer on. Echo Dot Assist ships one with its update
+bundle; without a layer nothing of any port is in the image.
 
 Before writing A, the host checks recovery identity, the 8349 TEE/SCP/MCUPM
 images, B image hashes, volume sizes, and mounts, and the final check
@@ -4189,8 +4230,10 @@ the unit the state `stale-twrp` until they are 8349's, so the upgrade runs
 on its own, after one question about the eFuse, and the install goes on from
 `unlocked-twrp`. It writes the stock volumes in an order that keeps the unit
 recoverable as long as it can: slot A first, since the install rewrites
-those anyway, then the co-processor volumes, and the TEE pair last, because
-the first 8349 TEE boot burns the anti-rollback eFuse.
+those anyway, then the co-processor volumes, and the TEE pair last.
+
+Before that question, the eFuse check below runs, and stops the run where the
+Echo's own firmware declares more than 8349's does.
 
 Then the bootloader's four `brhgptlk` partitions, and only those that differ
 from 8349's: a launch unit's bootloader does not start the 8349 SCP, which
@@ -4198,14 +4241,157 @@ leaves the light ring dark. They are raw MTD partitions rather than UBI
 volumes, so recovery's own `flash_image` writes them and `dump_image` reads
 them back, compared over the image's length, since the dump pads its last
 erase block with zeros. A unit someone upgraded by hand gets them during the
-install instead, after a question of its own, since nothing in that is
-one-way.
+install instead, after a question of its own. That was said to be nothing
+one-way, but the bootloader burns its own GFH version into the eFuse, upward
+only, and whether BL2 then refuses a lower one is not read
+([the devices doc](devices.md#cannoli)). So where the Echo's bootloader
+declares less than the build's, or nothing firebreak can read, the
+question, `stock`'s as well as the unlock's, says the write may be one-way
+(`cannoli.bootloader_write`, from the kinds `cannoli.admitted` gives). The
+upgrade's own bootloader write asks nothing more, after `EFUSE`.
 
 The OTA is Amazon's own download, pinned by SHA-256 and cached as every
 other route caches it; its partition images are read out of the payload by
 firebreak's own reader and checked against the manifest, then against the
 pins, before anything is written. A unit that already carries 8349 is asked
 nothing and written nothing.
+
+`stock` takes all eight builds, as the other devices' `stock` take every OTA
+ftvdb lists: 4936, 6562, 7577, 8149, 8338, 8344, 8349 and 8888. Each was read
+again on 2026-12-13 with firebreak's own reader, and every image is the
+survey's row. The firmware changes four times among them: it is 4936's,
+6562's, 7577's or 8149's, and every build from 8149 ships 8149's. So the
+pins are kept per build (`cannoli.STOCK`: its system, its boot image and the
+firmware it ships, which `cannoli.SHIPS` names from the four sets under
+`cannoli.FIRMWARES`), and so are the images read out of an OTA, each build in
+`cannoli-parts-<build>`: one build's never stands in for another's. The
+`cannoli-parts` and `brownie-parts` an older firebreak left held 8349's, so
+`make_cache` moves each to its `-8349` name, where that is not there
+already, and removes it where it is. 8888 is
+8349 with another boot image and another system, and the two systems are
+further apart than two images: 97 of the files differ and 3 are gone, kernel
+modules among them.
+
+`stock BUILD` writes that build's system, boot image and U-Boot to both slots
+and its bootloader's four partitions where the Echo's differ, then its TEE,
+SCP and MCUPM to the volumes where the Echo's differ from the build's
+(`carries`: the pinned size and hash, read off the volume through recovery).
+A Dot on 8149 or a later build is written no firmware volume for any listed
+build, since all of them ship 8149's.
+
+**The eFuse.** A `brhgptlk` image holds anti-rollback code of its own, the
+same in all four among the eight builds. It was read on 2026-12-13 from their
+disassembly, and [the devices doc](devices.md#cannoli) says what it does: in
+short, where the eFuse `PL_AR_EN` is set, the bootloader reads the
+`anti-rollback-version` that a TEE, U-Boot, SCP or MCUPM FIT declares and the
+eFuse's for that kind, refuses the image when it declares less, burns the
+eFuse up to it when it declares more, and burns its own version, from the GFH
+header of its image, upward only. Every one of the eight builds declares TEE
+2, U-Boot 2, SCP 0 and MCUPM 0, and its bootloader 1. So no listed build is
+refused after another has run; a firmware that declares more, in a build
+none of the OTAs holds, would raise the eFuse and have every listed build
+refused after it.
+
+The eFuse holds at least the highest version the Echo's own images declare,
+and no image of a build is written that declares less than that.
+`Nand.rollback` names the volumes of each kind (`cannoli.ROLLBACK`) and
+`Nand.bootloader` the raw partitions; where both are empty, nothing is read
+and nothing is compared, and [Brownie](#brownie) names its two U-Boot
+volumes alone. Before `stock` and the upgrade write
+anything, and before the unlock writes the build's bootloader and slot A,
+`cannoli.declared` reads in TWRP the whole of each firmware volume
+(`Recovery.head`) and the first 256 KiB of each `brhgptlk` partition
+(`Recovery.raw_head`, which has recovery `dump_image` the partition and reads
+the start of the dump), and takes the highest version the Echo's images of a
+kind declare. The unlock writes only firmware that is 8349's, since a Dot
+that carries other firmware is stale and gets the upgrade first, so the
+check there guards nothing a listed build changes; it is read anyway, so
+that a pin changed later cannot write a bootloader the eFuse refuses
+without a read saying so. A bootloader read decides whether a write is
+safe, so `raw_head` checks it as the volume reads are checked: the bytes
+adb brought over must be as many as asked, and their SHA-256 the one
+recovery's shell computes over the same dump, answered under its marker.
+Before, nothing checked that read: one that adb cut short, or a dump that
+came back short or empty, read as a bootloader that declares no version,
+which admitted every build.
+`cannoli.admitted` then stops the run with `Fire OS 8349's TEE
+declares anti-rollback version 2, below the 3 this Echo's firmware already
+runs, so its eFuse would refuse it. Nothing was written`. An image that is
+missing, mid-update or no FIT or bootloader firebreak can parse holds no
+version, so a factory unit's volumes and a recovery's refuse nothing, and a
+pinned OTA whose image declares none is refused itself. A read that fails
+or comes back short stops the run instead: it says nothing of what the
+image declares. `admitted` also gives the kinds whose image of the build
+declares more than the Echo's, or where the Echo's declare none: the first
+boot of one may burn the eFuse up to it. `stock` writes its U-Boot always
+and its TEE, SCP and MCUPM where they differ, so on a factory unit it makes
+the same upgrade the unlock asks about with `EFUSE`, and its question names
+those kinds and says the write may be one-way (`cannoli.stock_write`);
+before this, it asked only to put the build back. The readers are
+`cannoli.fit_version`, the `Fit`
+reader's `anti-rollback-version` properties, and `cannoli.loader_version`,
+the GFH record of type 8, which sits at 0x40bc in each of the four
+bootloaders. On a computer this ran against the images of the eight OTAs,
+every build against a stand-in holding every other's, and none was refused;
+with the stand-in's TEE patched to declare one more, every build was, as 8349
+was with a bootloader so patched. On no Dot has it run.
+
+`stock` writes the build it was given. `unlock` reads the build as the other
+devices' do, in TWRP, and keeps it where it can. They mount the slot's
+`system` and read `ro.build.version.name`; Cannoli keeps each `system` as a
+SquashFS image in a UBI volume, so the route tells the build by its boot image
+instead, a read it already makes of the protected volumes. It hashes the start
+of `boot_a`, at each size of boot image among the surveyed builds and the
+largest size first, and compares that with `cannoli.BOOT`, the survey's eight
+boot images. A build firebreak lists that ships the firmware of the unlock's
+own build is rooted on its own OTA: the system image is repacked from that
+build's, and that build's stock boot image goes back on. The other devices
+keep a build from their target's, 8349, on; this route keeps one from 8149
+on, since 8149, 8338, 8344 and 8888 ship 8349's bootloader, U-Boot, TEE, SCP
+and MCUPM byte for byte, and the loaders are patches on that U-Boot.
+`cannoli.same_firmware` compares every pin of the build's table but its boot
+image and its system (`cannoli.PER_BUILD`). Read from their OTAs on
+2026-12-13: 7577's U-Boot differs from 8349's in 32 bytes of version, date
+and build number, and every patch fits it at its offset, but its TEE and its
+bootloader are another's; 6562's U-Boot and 4936's are other builds, and 7
+and 5 of the 71 changes in the five patch tables do not find their bytes in
+them where they were made to go. So a build before 8149 gets rooted 8349,
+as every build did before. A layer names the build its port is made for,
+and `unlock` puts that one on the Dot first, whichever it held. A boot
+image that none of the eight names stops the
+run before anything is written to slot A, as a build with no OTA stops the
+other devices. A `boot_a` that is mid-update, or holds nothing, is no build:
+that is what a run that stopped while it wrote slot A leaves, and before the
+build was read, `unlock` wrote 8349 over it. It still does, or the build a
+layer names, and says so (`cannoli.INCOMPLETE`), rather than send the Dot to
+`stock` and the soldered connection. That is safe where an unknown complete
+boot image is not: the Dot is not stale, so its firmware is 8349's, and the
+eFuse check runs before the first write. It needs the backup the stopped
+unlock made, on this computer and of this unlock, every file of it whole
+(`cannoli.resumable`, which checks it as the backup step will): the
+backup is reused without reading the Echo, and none can be made of a slot A
+mid-update. Without one, as after a stopped `stock`, the run stops before
+anything is written (`cannoli.NO_BACKUP`), rather than say it writes 8349
+and then stop at the backup. The firmware upgrade does not read
+the build: a factory unit's
+2022 launch firmware may be no surveyed build, and that upgrade is for it.
+
+TWRP in slot B and the loaders are made from the device's default build's OTA
+whatever the Dot holds, because 8349's kernel is the one that has run as a
+recovery. It ran so on a Dot that was on 8888 (reported 2026-12-11, an install
+that ended on rooted 8349). `stock` makes the loaders it starts in the RAM
+from the default build's U-Boot too, whichever build it puts back: the
+patches were made for 8349's alone, and a build before 8149 ships another.
+The U-Boot `stock` writes is the build's own.
+
+The rooted image of 8149, 8338, 8344 or 8888 has booted on no Dot. The
+seven edits apply to every build's system files unchanged, but no build but
+8349 is `verified`, so the unlock asks before it roots another, as `stock`
+asks before it restores a build no Echo has run, and `--force` answers.
+8888's `init.fosflags.sh` is 8349's file, so its stock system is taken to
+start with adb off as 8349's does. A Dot on 8888, or on any other build
+from 8149, is not stale, since its TEE, SCP and MCUPM already are 8349's,
+so it is asked nothing about the eFuse.
 
 The UBI writer resolves volume names through sysfs, rejects mounted targets,
 and uses the character-device `UBI_IOCVOLUP` operation. Removing a busy

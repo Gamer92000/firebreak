@@ -517,6 +517,30 @@ def test_stock_asks_before_a_build_not_verified(
     ]
 
 
+def test_stock_asks_before_cannoli_s_8888_which_no_dot_has_run(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+    ran(device=main.DEVICES["cannoli"], monkeypatch=monkeypatch)
+    monkeypatch.setattr(
+        name="confirm", target=main, value=lambda *, what, **_: asked.append(what)
+    )
+    monkeypatch.setattr(
+        name="argv",
+        target=sys,
+        value=["firebreak", "stock", "8888", "--device", "cannoli"],
+    )
+    with pytest.raises(SystemExit):
+        main.cli()
+    assert main.ARGUMENTS.build == "8888"
+    assert asked == [
+        (
+            "stock 8888 has not been restored to and unlocked from on an Echo Dot (5th"
+            " Generation), so this run would be its first"
+        )
+    ]
+
+
 def test_stock_help_hides_no_wait(*, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         main.build_parser().parse_args(["stock", "--help"])
@@ -590,7 +614,27 @@ def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
         "Echo Dot (3rd Generation), 8349 when left out:",
         "Echo (2nd Generation), 8349 when left out:",
     ]
-    assert blocks[1].split("\n")[1:] == ["  8349          Fire OS 6.5.7.5"]
+    # Every build ftvdb lists, newest first, each but 8349 as not yet restored to and
+    # unlocked from on an Echo
+    assert blocks[1].split("\n")[1:] == [
+        "  8888          Fire OS 6575.1, not yet verified on hardware",
+        "  8349          Fire OS 6.5.7.5",
+        "  8344          Fire OS 6.5.7.5, not yet verified on hardware",
+        "  8338          Fire OS 6.5.7.5, not yet verified on hardware",
+        "  8149          Fire OS 6574.1, not yet verified on hardware",
+        "  6562          Fire OS 6.5.7.3, not yet verified on hardware",
+    ]
+    # On a Dot
+    assert blocks[2].split("\n")[1:] == [
+        "  8888          Fire OS 6575.1, not yet verified on hardware",
+        "  8349          Fire OS 6.5.7.5",
+        "  8344          Fire OS 6.5.7.5, not yet verified on hardware",
+        "  8338          Fire OS 6.5.7.5, not yet verified on hardware",
+        "  8149          Fire OS 6574.1, not yet verified on hardware",
+        "  7577          Fire OS 6.5.7.3, not yet verified on hardware",
+        "  6562          Fire OS 6.5.7.3, not yet verified on hardware",
+        "  4936          Fire OS 6.5.6.1, not yet verified on hardware",
+    ]
     donut = blocks[3].split("\n")[1:]
     assert donut[0] == "  8349          Fire OS 6.5.7.5"
     assert donut[-1] == "  1895          Fire OS 6.5.2.9"

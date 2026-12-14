@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import importlib.metadata
+import json
 import os
 import pathlib
 import re
 import subprocess
 import sys
 import textwrap
+import zipfile
 
 import pytest
 
@@ -20,6 +22,51 @@ PLAIN = {
     "NO_COLOR": "1",
 }
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def test_a_layer_must_name_a_build_unlock_puts_on(*, tmp_path: pathlib.Path) -> None:
+    # Read as the command is parsed: a layer that names no Fire OS build, as those made
+    # before a layer had to, and one made for a build unlock roots on no Dot, each
+    # stop the run there, before the Echo is touched
+    for build, refused in (
+        (None, "it names no Fire OS build"),
+        (
+            "7577",
+            (
+                "is made for Fire OS 6 7577, a build"
+                " unlock puts on no Echo Dot (5th Generation)"
+            ),
+        ),
+    ):
+        layer = tmp_path / f"{build}.zip"
+        manifest = {
+            "files": [],
+            "format": 1,
+            "imports": [],
+            "name": "demo",
+            "policy": [],
+            "version": "1",
+        }
+        manifest |= {"build": build} if build else {}
+        with zipfile.ZipFile(layer, "w") as zipped:
+            zipped.writestr("overlay.json", json.dumps(manifest))
+        finished = subprocess.run(
+            args=[
+                sys.executable,
+                "-m",
+                "firebreak",
+                "unlock",
+                "--device",
+                "cannoli",
+                "--overlay",
+                str(layer),
+            ],
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        assert finished.returncode == 2
+        assert refused in finished.stderr
 
 
 def test_builds_lists_every_build_with_its_fire_os_version() -> None:

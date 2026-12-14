@@ -150,6 +150,36 @@ def test_backup_with_no_serial_suits_any_dot(saved: pathlib.Path) -> None:
         assert ubi.load_backup(saved, serial, "bundle-hash")["serial"] == ""
 
 
+def test_head_reads_a_volume_s_start_and_refuses_what_holds_no_data(
+    recovery: ubi.Recovery, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[str, ...]] = []
+
+    def command(*arguments: str, **_kwargs: object) -> bytes:
+        asked.append(arguments)
+        return b"the TEE"
+
+    monkeypatch.setattr(recovery, "command", command)
+    volume = ubi.Volume("tee1", "/dev/ubi0_2", 9, 100, 0)
+    assert recovery.head(volume, 7) == b"the TEE"
+    assert asked == [("exec-out", "head -c 7 /dev/ubi0_2")]
+    # The Echo answered with less than the volume holds
+    with pytest.raises(FatalError, match="Truncated"):
+        recovery.head(volume, 8)
+    with pytest.raises(FatalError, match="no data"):
+        recovery.head(volume, 0)
+    with pytest.raises(FatalError, match="no data"):
+        recovery.head(volume, 10)
+    # An erased volume, and one in the middle of an update
+    for empty in (
+        ubi.Volume("tee1", "/dev/ubi0_2", 0, 100, 0),
+        ubi.Volume("tee1", "/dev/ubi0_2", 4, 100, 1),
+    ):
+        with pytest.raises(FatalError, match="no data"):
+            recovery.head(empty, 4)
+    assert len(asked) == 2
+
+
 @pytest.mark.parametrize(
     "problem",
     ["serial", "bundle", "volume-set", "size", "hash", "symlink", "incomplete"],
@@ -214,6 +244,80 @@ def test_partial_backup_is_never_overwritten(
     with pytest.raises(FatalError, match="interrupted"):
         recovery.backup(directory, volumes, "bundle")
     assert not (directory / "backup.json").exists()
+
+
+def test_raw_head_dumps_a_partition_reads_its_start_and_takes_the_dump_away(
+    recovery: ubi.Recovery, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = b"MMM\x01" + b"\0" * 12
+    calls: list[object] = []
+    answer = {"count": len(data), "hash": hashlib.sha256(data).hexdigest()}
+
+    def shell(command: str) -> str:
+        calls.append(("shell", command))
+        if "sha256sum" in command:
+            return f"{answer['count']}\n{answer['hash']}  -"
+        return ""
+
+    monkeypatch.setattr(recovery, "shell", shell)
+    monkeypatch.setattr(
+        recovery,
+        "command",
+        lambda *arguments: calls.append(("command", *arguments)) or data,
+    )
+    assert recovery.raw_head("brhgptlk_0", len(data)) == data
+    assert calls == [
+        ("shell", "rm -f /tmp/firebreak-raw; dump_image brhgptlk_0 /tmp/firebreak-raw"),
+        ("command", "exec-out", "head -c 16 /tmp/firebreak-raw"),
+        (
+            "shell",
+            (
+                "set -o pipefail; head -c 16 /tmp/firebreak-raw | wc -c; "
+                "head -c 16 /tmp/firebreak-raw | sha256sum"
+            ),
+        ),
+        ("shell", "rm /tmp/firebreak-raw; sync"),
+    ]
+    # A read adb cut short, a dump shorter than asked, and bytes that are not the
+    # dump's each stop the run, and leave no dump behind
+    with pytest.raises(FatalError, match="Truncated raw read: brhgptlk_1"):
+        recovery.raw_head("brhgptlk_1", len(data) + 1)
+    assert calls[-1] == ("shell", "rm /tmp/firebreak-raw; sync")
+    answer["count"] = len(data) - 1
+    with pytest.raises(FatalError, match="Truncated raw read"):
+        recovery.raw_head("brhgptlk_1", len(data))
+    answer.update(count=len(data), hash="0" * 64)
+    with pytest.raises(FatalError, match="Truncated raw read"):
+        recovery.raw_head("brhgptlk_1", len(data))
+    answer["hash"] = ""
+    with pytest.raises(FatalError, match="Truncated raw read"):
+        recovery.raw_head("brhgptlk_1", len(data))
+    calls.clear()
+
+    def command(*arguments: str) -> bytes:
+        calls.append(("command", *arguments))
+        raise FatalError(message="adb went")
+
+    monkeypatch.setattr(recovery, "command", command)
+    with pytest.raises(FatalError, match="adb went"):
+        recovery.raw_head("brhgptlk_1", 4)
+    assert calls[-1] == ("shell", "rm /tmp/firebreak-raw; sync")
+    calls.clear()
+
+    def dump_fails(command: str) -> str:
+        calls.append(("shell", command))
+        if "dump_image" in command:
+            raise FatalError(message="dump_image failed")
+        return ""
+
+    # A dump that fails part way leaves none of itself behind either
+    monkeypatch.setattr(recovery, "shell", dump_fails)
+    with pytest.raises(FatalError, match="dump_image failed"):
+        recovery.raw_head("brhgptlk_2", 4)
+    assert calls == [
+        ("shell", "rm -f /tmp/firebreak-raw; dump_image brhgptlk_2 /tmp/firebreak-raw"),
+        ("shell", "rm /tmp/firebreak-raw; sync"),
+    ]
 
 
 def test_raw_partition_is_written_with_twrp_s_tools_and_read_back(

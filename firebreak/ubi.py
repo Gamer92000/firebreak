@@ -126,6 +126,16 @@ class Recovery:
             raise FatalError(message=f"{self.title} {FAILED}") from error
         return result.stdout
 
+    # The start of a volume, as far as it is used, read straight off it.
+    def head(self, volume: Volume, size: int) -> bytes:
+        require(
+            0 < size <= volume.used and not volume.updating,
+            "Volume has no data to read",
+        )
+        found = self.command("exec-out", f"head -c {size} {volume.node}")
+        require(len(found) == size, "Truncated UBI read")
+        return found
+
     def push(self, path: pathlib.Path, remote: str) -> None:
         self.command("push", str(path), remote)
         words = self.shell("sha256sum " + shlex.quote(remote)).split()
@@ -142,6 +152,26 @@ class Recovery:
             f"head -c {size} {REMOTE_RAW} | sha256sum"
         ).split()
         return bool(found) and found[0] == digest(image)
+
+    # The first `size` bytes of a raw MTD partition, whole or not at all.
+    def raw_head(self, partition: str, size: int) -> bytes:
+        try:
+            self.shell(f"rm -f {REMOTE_RAW}; dump_image {partition} {REMOTE_RAW}")
+            found = self.command("exec-out", f"head -c {size} {REMOTE_RAW}")
+            counted, _, hashed = self.shell(
+                "set -o pipefail; "
+                f"head -c {size} {REMOTE_RAW} | wc -c; "
+                f"head -c {size} {REMOTE_RAW} | sha256sum"
+            ).partition("\n")
+            require(
+                len(found) == size
+                and counted.strip() == str(size)
+                and hashed.split()[:1] == [hashlib.sha256(found).hexdigest()],
+                "Truncated raw read: " + partition,
+            )
+            return found
+        finally:
+            self.shell(f"rm {REMOTE_RAW}; sync")
 
     # Has recovery mount the image it holds as SquashFS by the loop device, and read
     # files back: the Echo's own kernel parses what firebreak wrote, before a byte of

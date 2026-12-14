@@ -1043,6 +1043,21 @@ def test_make_cache_creates_it_and_moves_old_caches_in(*, cached: pathlib.Path) 
     assert not old.exists()
 
 
+def test_make_cache_keeps_the_images_read_before_they_were_kept_per_build(
+    *, cached: pathlib.Path
+) -> None:
+    for old in ("cannoli-parts", "brownie-parts"):
+        (cached / old).mkdir()
+        (cached / old / "boot.img").write_text(data="8349")
+    (cached / "brownie-parts-8349").mkdir()
+    (cached / "brownie-parts-8349" / "boot.img").write_text(data="kept")
+    cache.make_cache()
+    assert (cached / "cannoli-parts-8349" / "boot.img").read_text() == "8349"
+    assert (cached / "brownie-parts-8349" / "boot.img").read_text() == "kept"
+    assert not (cached / "cannoli-parts").exists()
+    assert not (cached / "brownie-parts").exists()
+
+
 def test_portions_cut_at_the_slice_size(*, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(name="SYSTEM_SLICE_BYTES", target=cache, value=4)
     cut = [b"".join(held) for held in cache.portions(chunks=iter([b"abc", b"defghij"]))]

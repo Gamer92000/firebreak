@@ -19,6 +19,7 @@ ROOTED = ((b"security.selinux", b"u:object_r:rootfs:s0"),)
 SYSTEM = ((b"security.selinux", b"u:object_r:system_file:s0"),)
 TOOL = {"like": "system", "member": "tool", "mode": "755", "path": "system/demo/tool"}
 GOOD = {
+    "build": "8349",
     "files": [TOOL],
     "format": 1,
     "imports": [],
@@ -86,9 +87,10 @@ def test_a_layer_directory_is_made_once_and_shared_by_its_files() -> None:
 
 def test_a_layer_is_read_and_its_file_takes_its_look_from_its_model() -> None:
     layer = overlay.read(zipped())
-    assert (layer.name, layer.version, layer.imports) == (
+    assert (layer.name, layer.version, layer.build, layer.imports) == (
         "demo",
         "2026.11.29.190024",
+        "8349",
         (),
     )
     assert layer.policy == (("rules", MEMBERS["demo.rules"]),)
@@ -114,6 +116,13 @@ def test_a_layer_that_cannot_be_read_as_a_file_is_named(tmp_path: pathlib.Path) 
     assert overlay.load(source).name == "demo"
 
 
+def test_a_layer_that_names_no_build_is_refused() -> None:
+    # A layer made before a layer had to name the Fire OS build it is for
+    manifest = {key: value for key, value in GOOD.items() if key != "build"}
+    with pytest.raises(FatalError, match=r"it names no Fire OS build"):
+        overlay.read(zipped(manifest=manifest))
+
+
 def test_a_layer_with_no_manifest_is_refused() -> None:
     with pytest.raises(FatalError, match=r"no overlay\.json"):
         overlay.read(zipped(manifest=None, members={"tool": b"t"}))
@@ -122,6 +131,10 @@ def test_a_layer_with_no_manifest_is_refused() -> None:
 @pytest.mark.parametrize(
     "fields",
     [
+        {"build": ""},
+        {"build": 8349},
+        {"build": "\x07"},
+        {"build": "b" * 17},
         {"name": "Demo"},
         {"name": 7},
         {"version": "\x07"},

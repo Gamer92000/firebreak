@@ -6,6 +6,107 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- Brownie's `stock` takes all six builds ftvdb lists, 6562, 8149, 8338,
+  8344, 8349 and 8888 (Fire OS 6575.1), declared as Cannoli's are, and
+  `firebreak builds` lists them. `stock --device brownie BUILD` puts a build
+  back on both slots from its own OTA, with its own system and boot image;
+  the U-Boot is one in all six. Before, `stock` took 8349 alone. Each of the
+  five OTAs it did not pin was read with firebreak's own reader on
+  2026-12-13, every partition whole, and each is the survey's row.
+- `unlock` reads the build a Brownie holds and keeps it where it is listed,
+  as Cannoli's does: all six builds ship one bootloader, U-Boot and TEE,
+  so every one of them is rooted where it stands, from an image made of its
+  own system, and asked first since no Echo has run it. The one Echo the
+  route ran on was on 8149 and got rooted 8349. A boot image that none of
+  the six names stops the run with nothing written to slot A, where before
+  the build was never read. The seven edits apply to each build's system,
+  and `init.fosflags.sh` is one file in all six. A layer names its build
+  too, and may name any of the six.
+- Before `stock` writes on a Brownie, it reads in TWRP the anti-rollback
+  version each of the Echo's two U-Boot volumes declares, and stops with
+  nothing written where the build's declares less. Brownie's bootloader
+  carries Cannoli's anti-rollback code for a TEE and a U-Boot, and every one
+  of the six builds declares TEE 1, U-Boot 1 and 1 for the bootloader, so
+  none is refused after another has run. The route writes no TEE and no
+  bootloader on a Brownie, so `Nand.rollback` names its U-Boot volumes
+  alone and no raw partition is read. The pins are kept per build (`BOOT`,
+  `ROOTFS`, and `brownie.nand(build=...)`), and the images read out of an
+  OTA are cached per build, under `brownie-parts-<build>` where they were
+  under `brownie-parts`. None of this has run on an Echo.
+- Cannoli's `stock` takes all eight builds ftvdb lists, 4936, 6562, 7577,
+  8149, 8338, 8344, 8349 and 8888 (Fire OS 6575.1), declared as biscuit's,
+  donut's and radar's builds are, a `BUILDS` table with a `DEFAULT_BUILD`,
+  and `firebreak builds` lists them. `stock --device cannoli BUILD` puts a
+  build back on both slots from its own OTA: its system, boot image and
+  U-Boot, and its bootloader, TEE, SCP and MCUPM where the Echo's differ from
+  the build's. Before, it took 8349 alone. Each of the six OTAs it did not
+  pin was read with firebreak's own reader on 2026-12-13, and every partition
+  is the survey's row.
+- `stock`, the unlock's firmware upgrade and the unlock itself write no
+  build the Echo's eFuse would refuse. Read on 2026-12-13 from the code of
+  the four bootloaders:
+  before it starts a TEE, U-Boot, SCP or MCUPM image, the bootloader compares
+  the `anti-rollback-version` the FIT declares with the eFuse's, refuses the
+  image when it declares less and burns the eFuse up when it declares more;
+  its own version it burns upward only. Every one of the eight builds
+  declares TEE 2, U-Boot 2, SCP 0 and MCUPM 0, and 1 for the bootloader, so
+  none is refused after another has run. Both commands read in TWRP the
+  version each of the Echo's own images declares before they write, and stop
+  with nothing written where the build's image of a kind declares less:
+  `Nand.rollback` names the volumes of each kind, `Recovery.head` and
+  `Recovery.raw_head` read them, `cannoli.declared` takes the highest of a
+  kind and `cannoli.admitted` compares. An image that is no firmware
+  firebreak can parse declares nothing; a read that fails or comes back
+  short stops the run, and `Recovery.raw_head` checks a bootloader's dump
+  by its length and by the SHA-256 recovery's shell gives for it. Where
+  `stock` writes an image of a kind that declares more than the Echo's own,
+  or the Echo's declare none firebreak can read, as on a factory unit, its
+  question names the kinds and says the write may be one-way. The
+  bootloader's own question, in `stock` and in the unlock, says so too
+  where the Echo's bootloader declares less than the build's or nothing
+  readable, since the bootloader burns its own version upward.
+  Brownie's table names its two U-Boot volumes alone, as its own entry says.
+  This has run against the eight OTAs' images on a computer and on no Dot.
+- `unlock` now reads the build a Dot holds and keeps it where it is listed
+  and ships 8349's firmware, as every build from 8149 on does: a Dot on
+  8149, 8338, 8344 or 8888 is rooted on that build, from an image made of
+  its own system, with its stock boot image put back. The other devices'
+  unlocks keep a build from 8349 on. A build before 8149 gets rooted 8349 as
+  before: 7577, 6562 and 4936 ship another TEE and bootloader, and another
+  U-Boot, which the loaders' patches were made for 8349's alone. A build
+  that none of the survey's eight boot images names stops the run with
+  nothing written to slot A, where before the build was never read and every
+  Dot got 8349. A `boot_a` that a stopped run left mid-update, or empty,
+  still gets 8349, or the build a layer names, and the run says so, where
+  this computer holds the stopped unlock's backup; without one it stops
+  with nothing written. The build is read by hashing slot A's boot image
+  (`cannoli.BOOT`, the survey's hashes), since Cannoli's `system` is a
+  SquashFS image in a UBI volume and not a partition to mount. The firmware
+  upgrade reads no build: a factory unit's 2022 launch firmware may be none
+  of the eight, and that upgrade is for it.
+  8149, 8338, 8344 and 8888 ship 8349's bootloader, U-Boot, TEE, SCP and
+  MCUPM byte for byte, each with its own boot image and system. So the
+  route's pins are kept per build (`cannoli.STOCK`, the firmware in four
+  sets under `cannoli.FIRMWARES`, `cannoli.SHIPS` naming the set a build
+  ships), and the images it reads out of an OTA are cached per build, under
+  `cannoli-parts-<build>` where they were under `cannoli-parts`. The
+  `cannoli-parts` and `brownie-parts` an older firebreak left, which held
+  8349's, are moved to `cannoli-parts-8349` and `brownie-parts-8349`.
+  `stock` with another build downloads the 8349 OTA as well, since TWRP
+  and the loaders are made from it.
+  `cannoli.same_firmware` tells whether a build ships the firmware of the
+  unlock's own build, by every pin of its table but its boot image and its
+  system (`cannoli.PER_BUILD`). TWRP and the loaders are still made from the
+  device's default build's OTA, 8349's, whatever the Dot holds. No build but
+  8349 is `verified`: `stock` with another asks before it restores a build
+  no Dot has run, and `unlock` asks before it roots one no Dot has run, as
+  `stock` asks, and `--force` answers. None of that has run on a Dot. One
+  reader's Dot, on 8888, was rooted on 8349 by the firebreak of 2026-12-11,
+  which read no build. 8888's stock system is taken to start with adb off,
+  since its `init.fosflags.sh` is 8349's file. The `stock` target's summary
+  names `BUILD`, as the other devices' do, and the unlock's says it roots a
+  build from 8149 on where the Dot holds it. Where layers are given, the
+  build is the one they name, as the entry on `--overlay` says.
 - `unlock --device cannoli` roots an Echo Dot (5th Generation) on
   NS6575/8349, with nothing to build. It is a device plugin with a declared
   plan, `bl2-cannoli-v1.0.0`: firebreak makes the loaders and the recovery
@@ -17,9 +118,9 @@ This project adheres to [Semantic Versioning](https://semver.org).
   plan, after one question about the anti-rollback eFuse, and the bootloader
   is written only where it differs from 8349's. `stock --device cannoli`
   puts both slots back from the OTA, TWRP gone and userdata kept. Every image
-  the route takes from the OTA is
-  checked, by size and SHA-256, against the 8349 image it was validated
-  with. The route asks for no USB serial and bakes in no adb key: rooted
+  the route takes from the OTA is checked, by size and SHA-256, against the
+  pinned image of its build. The route asks for no USB serial and bakes in no
+  adb key: rooted
   Fire OS and TWRP take adb from any computer. It is community supported and
   has not run on an Echo in this shape; `docs/cannoli.md` says what has. The
   earlier `cannoli-upgrade` command, and the `--bundle`, `--backup`,
@@ -38,13 +139,20 @@ This project adheres to [Semantic Versioning](https://semver.org).
   file back before a byte goes to flash. The image is padded to 4 KiB, as
   mksquashfs pads: unpadded, a block device cut its last sector off and the
   kernel refused it. A command recovery fails is reported with its last line.
-- `unlock --device cannoli --overlay LAYER.zip` bakes a port into the image,
-  as the OS builder baked Echo Dot Assist in: a layer is a ZIP with an
-  `overlay.json` naming files to add, each taking the owner and SELinux
-  label of a node the image holds, init files to import, and policy steps
-  after firebreak's root rules, statements for `magiskpolicy` or a mirror
-  script that runs on the computer. Echo Dot Assist ships one beside its
-  update bundle. Without a layer the image is plain rooted stock.
+- `unlock --device cannoli --overlay LAYER.zip`, or `--device brownie`, bakes
+  a port into the image, as the OS builder baked Echo Dot Assist in: a
+  layer is a ZIP with an `overlay.json` naming the one Fire OS build it is
+  made for (`build`, as `firebreak builds` names it), files to add, each
+  taking the owner and SELinux label of a node the image holds, init files
+  to import, and policy steps after firebreak's root rules, statements for
+  `magiskpolicy` or a mirror script that runs on the computer. A layer must
+  name its build, and may name only one `unlock` roots where it stands, the
+  same in every layer: `unlock` puts that build on the Echo before it bakes
+  the layer in, whatever the Echo held, and says so where the Echo ran
+  another. A layer that names none, another build, or not what an earlier
+  one did stops the command before the Echo is touched. Echo Dot Assist
+  ships one beside its update bundle. Without a layer the image is plain
+  rooted stock.
 - `unlock --device laser` roots an Echo (4th Generation) on NS6575/8349: it
   RAM-loads a sealed loader through the preloader's USB window, rehearses
   the rescue move with nothing written, then writes the rooted system,
@@ -150,6 +258,33 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- `stock --device cannoli` with a build before 8149, 4936, 6562 or 7577, no
+  longer stops with "The stock Cannoli loader is not the one its patches
+  were made for". It made the loaders it starts in the Echo's RAM out of
+  the build's own U-Boot, and the patches were made for 8349's. So the run
+  stopped with the build not put back, after it had written that build's
+  bootloader where the Echo's differed. The loaders are made from the
+  default build's U-Boot now, as TWRP is from its OTA, whatever the build
+  written, and before anything is written. The U-Boot written to the Echo
+  is still the build's own. `stock` also stops, naming it, on a unit that
+  has no volume the build's firmware is written to, where it stopped on a
+  `KeyError`. Its message about a slot A on a build firebreak does not
+  list names the guide of the Echo it is run on, where it named
+  `cannoli.md` on a Brownie. Found in review. Checked on a computer: the
+  builder itself took 8349's U-Boot and refused the same with one byte of
+  its payload changed, and the restore stage ran against a stand-in for
+  7577. On no Dot.
+- `unlock` run again on a rooted Dot or Echo says what the run does. A Dot
+  rooted on 8149, 8338 or 8344 was told the run would "install 8349 over
+  it", layer or none. It kept the build, and nothing in this route starts
+  a rooted Echo's TWRP, so after that the run waited ten minutes and
+  stopped. It is told the Dot is rooted now, and nothing is written. With
+  a layer it wrote nothing too, and where the Echo was not told that, it
+  said only that the Echo is rooted: it now says that it did not put the
+  layer on, which build it puts on where the Echo runs another, and to
+  run the command again from TWRP, started with Volume Up. The question
+  before the first write names the build a layer is made for, where that
+  build was first named in TWRP. Run on a computer and on no Echo.
 - A Cannoli or Brownie run from a slow computer no longer stops at the
   jump with `BL2 response mismatch (expected d5, got d7)`. The image's
   checksum was taken after the upload, between the bootloader's last ack

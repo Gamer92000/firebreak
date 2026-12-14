@@ -1,5 +1,5 @@
 """An optional layer a rooted system image is built with: a ZIP that names files to
-add, init files to import and policy rules to apply.
+add, init files to import and policy rules to apply, and the Fire OS build they are for.
 
 A port for the Echo ships one beside its update bundle. Firebreak takes it with
 `unlock --overlay` and bakes it into the image it makes on the computer, as an image
@@ -7,19 +7,23 @@ builder used to bake a port in; without a layer the image is plain rooted stock.
 manifest, `overlay.json`, says:
 
     {"format": 1, "name": "echo-dot-assist", "version": "2026.11.29.190024",
+     "build": "8349",
      "files": [{"path": "system/hassmic/hassmic", "member": "hassmic",
                 "mode": 493, "like": "system/bin"}],
      "imports": ["init.hassmic.rc"],
      "policy": [{"rules": "cannoli.rules"}, {"mirror": "sepolicy-mirror.sh"},
                 {"rules": "hassmic.rules"}]}
 
-A file takes its owner and its SELinux label from `like`, a node the image already
-holds, and its mode from `mode`; the directories of its path are made the same way.
-Each of `imports` is a file of the layer that init.rc imports after firebreak's own.
-`policy` runs after firebreak's root rules, in order: a `rules` member holds statements
-for magiskpolicy; a `mirror` member is a shell script that is given the policy's rules
-as magiskpolicy prints them, in a file, and writes statements to apply. A script of a
-layer runs on the computer firebreak runs on: take layers from somewhere you trust.
+A layer is made for one Fire OS build, `build`, as `firebreak builds` names it, and
+must name it: `unlock` puts that build on the Echo before it bakes the layer in,
+whatever the Echo held. A file takes its owner and its SELinux label from `like`, a
+node the image already holds, and its mode from `mode`; the directories of its path
+are made the same way. Each of `imports` is a file of the layer that init.rc imports
+after firebreak's own. `policy` runs after firebreak's root rules, in order: a `rules`
+member holds statements for magiskpolicy; a `mirror` member is a shell script that is
+given the policy's rules as magiskpolicy prints them, in a file, and writes statements
+to apply. A script of a layer runs on the computer firebreak runs on: take layers from
+somewhere you trust.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ from firebreak.ui import FatalError
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+BUILD = 16  # at most this many characters in a build
 DAMAGED = "the layer is not one firebreak can read: "
 FILES = 4096  # at most this many files, imports and policy steps named
 FORMAT = 1
@@ -72,10 +77,13 @@ class File:
 
 @dataclasses.dataclass(frozen=True)
 class Overlay:
-    """A layer as read: what it adds to an image, and what it asks of the policy."""
+    """A layer as read: the Fire OS build it is made for, what it adds to an image, and
+    what it asks of the policy.
+    """
 
     name: str
     version: str
+    build: str
     files: tuple[File, ...]
     imports: tuple[str, ...]
     policy: tuple[Step, ...]
@@ -134,6 +142,27 @@ class Overlay:
             + b"".join(f"\nimport /{path}\n".encode() for path in self.imports),
             like="init.rc",
         )
+
+
+def build_of(manifest: Mapping[str, object]) -> str:
+    """Give the Fire OS build a manifest is made for, checked.
+
+    Returns:
+        The build.
+
+    Raises:
+        FatalError: When the manifest names none.
+
+    """
+    value = manifest.get("build")
+    if (
+        not isinstance(value, str)
+        or not value
+        or not value.isprintable()
+        or len(value) > BUILD
+    ):
+        raise FatalError(message=DAMAGED + "it names no Fire OS build")
+    return value
 
 
 def checked(value: object) -> str:
@@ -322,6 +351,7 @@ def read(data: bytes) -> Overlay:
     return Overlay(
         name_of(manifest),
         version_of(manifest),
+        build_of(manifest),
         files,
         tuple(checked(path) for path in imports),
         policy_of(manifest, held),
