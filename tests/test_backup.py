@@ -13,6 +13,7 @@ import pytest
 from firebreak import backup, twrp
 from firebreak.devices import CROWN, RADAR
 from firebreak.devices.radar import BUILDS
+from firebreak.devices.rook import ROOK
 from firebreak.ui import FatalError
 
 if TYPE_CHECKING:
@@ -111,6 +112,14 @@ def restored(*, area: dict, folder: pathlib.Path) -> bytes:
         else:
             data += IMAGE[: extent["length"]]
     return data
+
+
+def test_an_echo_spot_estimates_its_backup_at_its_own_rate() -> None:
+    userdata = backup.Area(
+        name="userdata", node="/dev/block/mmcblk0p13", size=5742313984
+    )
+    assert backup.estimated(area=userdata, rate=ROOK.backup_rate) == 365
+    assert backup.estimated(area=userdata, rate=RADAR.backup_rate) == 995
 
 
 def test_areas_of_lists_a_gap_after_the_last_partition() -> None:

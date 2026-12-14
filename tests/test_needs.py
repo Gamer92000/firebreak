@@ -12,7 +12,6 @@ from firebreak import cache, fireos, plan, route, unlock, updates
 from firebreak.devices import (
     BISCUIT,
     BUILDS,
-    KAMAKIRI_UNLOCKS,
     RADAR,
     TARGETS,
     biscuit,
@@ -115,12 +114,14 @@ class Scan:
             unlocking = bound["unlock"]
             self.found.add(unlocking.source)
             self.maybe |= set(unlocking.payloads.values())
-        elif function is unlock.kamakiri_chain:
-            self.found.add(KAMAKIRI_UNLOCKS[route.ARGUMENTS.target.device].source)
+        elif function is unlock.kaeru_chain:
+            self.found.add(bound["unlock"].source)
         elif function is fireos.write_bridge_to:
             self.maybe.add(
                 BUILDS[route.ARGUMENTS.target.device].get(fireos.MIGRATE_BUILD)
             )
+        elif function is fireos.system_image and "package" not in bound:
+            self.found.add(route.ota_build)
         elif function is unlock.amonet_lk:
             first, *rest = AMONET_LKS[route.ARGUMENTS.target.device]
             self.found.add(first)

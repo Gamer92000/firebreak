@@ -21,6 +21,7 @@ from firebreak.ui import (
     asked_for,
     clock,
     program,
+    replug,
     show,
     title,
 )
@@ -31,6 +32,7 @@ AS_ROOT = (
     " belong to root, and on Linux udev rules let a user open the Echo"
 )
 DOT_TEMPORARY_DIRECTORY = pathlib.PurePosixPath("/tmp")  # ruff: ignore[hardcoded-temp-file]
+FEED_CHUNK = 1 << 20
 MORE_THAN_ONE = (
     "more than one Echo on USB: set ANDROID_SERIAL to one's serial (adb"
     " devices lists them)"
@@ -61,6 +63,8 @@ Then run it again with the new group, which a new login also has:
 
 """  # ruff: ignore[line-too-long]
 PUSH_TRIES = 3
+RECONNECT_WAIT = 120
+SCRIPT_OK = "script-ok"
 STORE_PYTHON = (
     "this Python is the Microsoft Store's. Windows keeps the files it writes"
     " under AppData in a private folder that adb and fastboot cannot see, so"
@@ -90,8 +94,9 @@ def adb_script(*, body: str, name: str, work: pathlib.Path) -> bool:
         file.write(body)
     remote = DOT_TEMPORARY_DIRECTORY / "root-step.sh"
     push_checked(local=local, remote=remote)
-    command = f"sh {remote}; s=$?; rm -f {remote}; exit $s"
-    return run(arguments=["adb", "shell", command], timeout=300).returncode == 0
+    command = f"sh {remote}; s=$?; rm -f {remote}; [ $s = 0 ] && echo {SCRIPT_OK}"
+    output = run(arguments=["adb", "shell", command], timeout=300).stdout
+    return output.strip().split(sep="\n")[-1:] == [SCRIPT_OK]
 
 
 def adb_shell(*, command: str, timeout: float = 300) -> str:
@@ -205,6 +210,12 @@ def fastboot_checked(*, said: str) -> None:
         return
 
 
+def fed(*, piece: pathlib.Path, target: BinaryIO) -> None:
+    with piece.open(mode="rb") as source:
+        while chunk := source.read(FEED_CHUNK):
+            target.write(chunk)
+
+
 def getvar(*, name: str, strict: bool = False) -> str:
     try:
         output = run(arguments=["fastboot", "getvar", name], timeout=30).stdout
@@ -304,10 +315,12 @@ def reconnect(*, read: bool = False, remote: str | pathlib.PurePosixPath) -> Non
         f" the {title()} to reconnect to try again."
     )
     try:
-        run(arguments=["adb", "wait-for-recovery"], timeout=120)
+        run(arguments=["adb", "wait-for-recovery"], timeout=RECONNECT_WAIT)
     except subprocess.TimeoutExpired:
         raise FatalError(
-            message=f"the {title()} did not reconnect over USB in recovery"
+            message=f"the {title()} did not reconnect over USB in recovery within"
+            f" {RECONNECT_WAIT} seconds. A USB port that cannot power the"
+            f" {title()} can cause this. To retry, {replug()} " + asked_for()
         ) from None
     time.sleep(5)
 
@@ -360,7 +373,7 @@ def stream(
         def feed() -> None:
             try:
                 for piece in pieces:
-                    process.stdin.write(piece.read_bytes())
+                    fed(piece=piece, target=process.stdin)
             except (OSError, ValueError):
                 pass
             finally:

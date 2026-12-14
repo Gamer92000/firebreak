@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import dataclasses
 import plistlib
 import re
@@ -12,6 +13,7 @@ import pytest
 
 from firebreak import identify
 from firebreak.devices import BISCUIT, CROWN, RADAR, TARGETS
+from firebreak.devices.rook import ROOK
 from firebreak.states import State
 from firebreak.ui import FatalError, asked_for
 
@@ -33,6 +35,13 @@ AEORD = identify.UsbDevice(
     product_id=0xD001,
     serial="",
     vendor_id=0x18D1,
+)
+ALEXA_ROOK = identify.UsbDevice(
+    manufacturer="Amazon",
+    product="Alexa",
+    product_id=0x0132,
+    serial="G070000000000000",
+    vendor_id=0x1949,
 )
 BOOTROM = identify.UsbDevice(
     manufacturer="",
@@ -60,6 +69,9 @@ KEYBOARD = identify.UsbDevice(
 )
 
 
+ROUND = round(identify.POLL / identify.BOOTROM_POLL)
+
+
 def answered(*, monkeypatch: pytest.MonkeyPatch, stdout: str) -> list[list[str]]:
     asked: list[list[str]] = []
 
@@ -76,6 +88,7 @@ def connected(
     fastboot: str | None = None,
     monkeypatch: pytest.MonkeyPatch,
     recovery: str | None = None,
+    state: str = "recovery",
     usb: list[identify.UsbDevice] | None = None,
 ) -> None:
     monkeypatch.setattr(
@@ -90,7 +103,7 @@ def connected(
     monkeypatch.setattr(
         name="run",
         target=identify,
-        value=lambda **_: types.SimpleNamespace(stdout="recovery\n"),
+        value=lambda **_: types.SimpleNamespace(stdout=f"{state}\n"),
     )
     monkeypatch.setattr(
         name="adb_shell",
@@ -106,6 +119,52 @@ def test_a_booted_dot_is_named_by_its_usb_product(
     assert identify.identify() == identify.Identity(
         device=BISCUIT, how="USB product 'AEOBC'"
     )
+
+
+def test_a_bootrom_ends_the_wait_for_a_device_name_at_its_next_quarter_second(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    connected(monkeypatch=monkeypatch)
+    monkeypatch.setattr(name="short", target=identify.SESSION, value=False)
+    slept: list[float] = []
+    identified: list[identify.Identity] = []
+    read = identify.identify
+    monkeypatch.setattr(
+        name="port_state",
+        target=identify,
+        value=lambda: State.BOOTROM if len(slept) == ROUND + 3 else None,
+    )
+    monkeypatch.setattr(
+        name="identify",
+        target=identify,
+        value=lambda: identified.append(read()) or identified[-1],
+    )
+    monkeypatch.setattr(name="sleep", target=identify.time, value=slept.append)
+    assert identify.named_device().device is None
+    assert slept == [identify.BOOTROM_POLL] * (ROUND + 3)
+    assert len(identified) == 2
+
+
+def test_a_bootrom_libusb_sees_is_seen_through_a_usb_read_that_predates_it(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen = [False]
+    monkeypatch.setattr(name="bootrom_seen", target=identify, value=lambda: seen[0])
+    assert identify.downloading() is None
+    seen[0] = True
+    assert identify.downloading() is State.BOOTROM
+
+
+def test_a_bootrom_port_is_seen_through_a_usb_read_that_predates_it(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ports: dict[str, int | None] = {}
+    monkeypatch.setattr(name="mediatek_ports", target=identify, value=lambda: ports)
+    assert identify.downloading() is None
+    ports["COM3"] = 0x0003
+    assert identify.downloading() is State.BOOTROM
+    ports["COM3"] = 0x2000
+    assert identify.downloading() is State.PRELOADER
 
 
 def test_a_cut_answer_from_a_recovery_names_no_device(
@@ -190,6 +249,17 @@ def test_a_fastboot_with_an_unknown_product_names_no_device(
     )
 
 
+@pytest.mark.parametrize(
+    argnames=("state", "device"),
+    argvalues=[("device", ROOK), ("unauthorized", None)],
+)
+def test_a_fire_os_that_answers_adb_names_its_device(
+    *, device: Device | None, monkeypatch: pytest.MonkeyPatch, state: str
+) -> None:
+    connected(monkeypatch=monkeypatch, recovery="rook", state=state, usb=[ALEXA_ROOK])
+    assert identify.identify().device == device
+
+
 def test_a_long_wait_for_a_device_name_says_so_once(
     *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -200,7 +270,7 @@ def test_a_long_wait_for_a_device_name_says_so_once(
 
     def sleep(seconds: float) -> None:
         slept.append(seconds)
-        if len(slept) == identify.NAME_POLLS + 2:
+        if len(slept) == (identify.NAME_POLLS + 2) * ROUND:
             connected(fastboot="RADAR", monkeypatch=monkeypatch)
 
     monkeypatch.setattr(name="sleep", target=identify.time, value=sleep)
@@ -294,12 +364,12 @@ def test_a_name_two_devices_share_waits_for_the_echo_to_name_its_device(
 
     def sleep(seconds: float) -> None:
         slept.append(seconds)
-        if len(slept) == 2:
+        if len(slept) == 2 * ROUND:
             connected(fastboot="RADAR", monkeypatch=monkeypatch)
 
     monkeypatch.setattr(name="sleep", target=identify.time, value=sleep)
     assert identify.choose_target(device=None, name="stock") == radar["stock"]
-    assert slept == [identify.POLL, identify.POLL]
+    assert slept == [identify.BOOTROM_POLL] * 2 * ROUND
     assert "waiting for the Echo" not in capsys.readouterr().out
 
 
@@ -338,6 +408,33 @@ def test_a_named_device_is_refused_on_another_device(
     )
 
 
+def test_a_port_list_that_fails_leaves_the_usb_read_to_answer(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def failed() -> dict[str, int | None]:
+        message = "SetupDiGetClassDevs failed"
+        raise OSError(message)
+
+    preloader = dataclasses.replace(AEOBC, product_id=0x2000)
+    monkeypatch.setattr(name="mediatek_ports", target=identify, value=failed)
+    monkeypatch.setattr(name="usb_devices", target=identify, value=lambda: [preloader])
+    monkeypatch.setattr(name="usb_read", target=identify.SESSION, value=None)
+    assert identify.downloading() is State.PRELOADER
+
+
+def test_a_preloader_port_outranks_a_bootrom_the_kept_usb_read_still_shows(
+    *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bootrom = dataclasses.replace(AEOBC, product_id=0x0003)
+    monkeypatch.setattr(name="usb_devices", target=identify, value=lambda: [bootrom])
+    monkeypatch.setattr(name="usb_read", target=identify.SESSION, value=None)
+    assert identify.downloading() is State.BOOTROM
+    monkeypatch.setattr(
+        name="mediatek_ports", target=identify, value=lambda: {"COM6": 0x2000}
+    )
+    assert identify.downloading() is State.PRELOADER
+
+
 @pytest.mark.parametrize(
     "error",
     [OSError("ioreg"), subprocess.TimeoutExpired(cmd="ioreg", timeout=30)],
@@ -373,7 +470,7 @@ def test_a_recovery_names_its_device_when_its_usb_product_does_not(
     connected(monkeypatch=monkeypatch, recovery=said, usb=[ECHO])
     assert identify.identify() == identify.Identity(
         device=device,
-        how=f"USB product 'Echo', and recovery's ro.product.device {said!r}",
+        how=f"USB product 'Echo', and adb's ro.product.device {said!r}",
     )
 
 
@@ -397,7 +494,7 @@ def test_a_short_gesture_names_where_to_short_the_device_it_is_given() -> None:
     assert "No one has found the Echo Show 8 (1st Generation)'s test point" in (
         identify.short_gesture(device=CROWN)
     )
-    assert "without --device: biscuit, donut, radar" in identify.short_gesture(
+    assert "without --device: biscuit, cronos, donut, radar" in identify.short_gesture(
         device=None
     )
 
@@ -740,6 +837,10 @@ def test_windows_reads_the_bus_reported_name(
         dataclasses.replace(AEORD, manufacturer=""),
     ]
     assert asked[0][:4] == ["powershell", "-NoLogo", "-NoProfile", "-NonInteractive"]
+    query = base64.b64decode(asked[0][-1]).decode(encoding="utf-16-le")
+    assert "-InstanceId 'USB\\VID_0BB4&PID_0C01\\*'," in query
+    assert "'USB\\VID_0E8D&PID_*'" in query
+    assert "PATTERNS" not in query
 
 
 def test_with_android_serial_only_that_device_counts(

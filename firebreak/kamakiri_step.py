@@ -31,6 +31,7 @@ from firebreak.mediatek.usbdl import (
     Bootrom,
     HandshakeTimeoutError,
     ProtocolMismatchError,
+    ShortReadError,
     UsbdlError,
 )
 from firebreak.ui import (
@@ -108,6 +109,15 @@ def check_device_type(*, live: Client, unlock: Unlock) -> None:
         live.switch_partition(partition=EmmcArea.USER)
     except (OSError, UsbdlError) as error:
         close(client=live)
+        if isinstance(error, ShortReadError) and not error.received:
+            raise FatalError(
+                message=f"the {title()} returned nothing from its flash: {error}."
+                " This is most likely an Echo Dot (3rd Generation) Refresh,"
+                " model C78MP8 (crumpet). Its bootrom answers as a donut's does,"
+                " but it keeps its firmware on NAND rather than eMMC, and"
+                f" firebreak does not unlock it yet. {unwritten()} Unplug it. If"
+                " its label says D9N29T, it is a donut. " + again()
+            ) from error
         raise FatalError(
             message=f"the {title()}'s IDME could not be read: {error}."
             f" {unwritten()} Unplug the {title()}. " + again()
@@ -190,14 +200,17 @@ def kamakiri_step(*, source: pathlib.Path, unlock: Unlock) -> bool:
     authorized()
     PROGRESS.begin(estimate=40, label="waiting for the bootrom")
     client = waited(device_code=unlock.device.hardware_code)
+    PROGRESS.end()
+    say(text="The bootrom answered. The action button can be let go now.")
     authorized(explained=True)
+    PROGRESS.begin(estimate=5, label="starting kamakiri's payload")
     live = exploited(client=client, source=source)
     check_device_type(live=live, unlock=unlock)
     actions = bootrom.check(
         actions=bootloader_plan(amonet=source, live=live, unlock=unlock)
     )
     if PROGRESS.steps:
-        PROGRESS.steps += bootrom.counted(actions=actions)
+        PROGRESS.steps += 1 + bootrom.counted(actions=actions)
     bootrom.execute(actions=actions, payload=live)
     await_fastboot()
     return True

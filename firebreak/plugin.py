@@ -36,10 +36,13 @@ class Device:
     name: str
     product: str
     title: str
+    backup_rate: int = 11 << 19
     device_type_id: str = ""
     fastboot_command: bytes = b""
     fastboot_mode: str = ""
+    full_restore: bool = True
     hardware_code: int | None = None
+    hides_updater: bool = True
     layouts: tuple[Layout, ...] = ()
     models: frozenset[str] = frozenset()
     named_by_bootloader: bool = True
@@ -84,12 +87,8 @@ class Feature(enum.Enum):
     AB_SLOTS = "ab-slots"
     BOOT0 = "boot0"
     RPMB = "rpmb"
+    SCREEN = "screen"
     UBI = "ubi"
-
-
-@dataclasses.dataclass(frozen=True)
-class FireOs5:
-    package: Download
 
 
 @dataclasses.dataclass(frozen=True)
@@ -118,6 +117,11 @@ class FireOs5Chain:
         if version != self.twrp_version:
             return State.AMONET_FIREOS5_TWRP
         return State.AMONET_FIREOS5_BBOE_TWRP
+
+
+@dataclasses.dataclass(frozen=True)
+class FireOs5Magisk:
+    package: Download
 
 
 @dataclasses.dataclass(frozen=True)
@@ -180,6 +184,12 @@ class Nand:
 
 
 @dataclasses.dataclass(frozen=True)
+class OneSlot:
+    build: str
+    package: Download
+
+
+@dataclasses.dataclass(frozen=True)
 class PayloadCommand:
     command: int
     label: str
@@ -207,7 +217,7 @@ class ResetBcb:
 class Target:
     device: Device
     goal: enum.Enum
-    installs: FireOs5 | FireOs6
+    installs: FireOs5Magisk | FireOs6 | OneSlot
     name: str
     summary: str
     unlock: Unlock | None

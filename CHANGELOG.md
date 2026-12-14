@@ -234,9 +234,17 @@ This project adheres to [Semantic Versioning](https://semver.org).
   hold Cannoli's programs byte for byte under archives named for Brownie.
   Nothing comes from Cannoli's release, so changing it never reaches a
   Brownie. Its release is `recovery-2026-12-06`.
-- The `brotli` extra installs Brotli 1.2.1, which publishes wheels for Python
-  3.14. Brotli 1.1.0 had none, so on Python 3.14 the extra was built from
-  source and needed a C compiler.
+- `unlock` roots the Echo Show 5 (2nd Generation), cronos, on Fire OS 6
+  8892, with amonet-cronos v2.0.2 by Rortiz2. As on the Echo Spot, root is
+  Amazon's own `adbd` patched in a boot image built from the OTA, with no
+  Magisk, and adb is locked to the computer's key unless `--insecure-adb` asks
+  otherwise. An older build gets 8892's `/system` over it and keeps its setup.
+  `backup` reads a cronos too. `restore` takes only `--only-userdata` on it.
+- `stock` reaches the Echo Show 5 (2nd Generation): it restores Fire OS 6
+  8892 by the Echo Spot's route, which never clears boot0 and writes the
+  stock preloader last. The wipe before it, which `--factory-reset` also runs,
+  now uses `toybox dd` where TWRP has it, because the Show's own `dd` cannot
+  reach the end of its userdata.
 
 ### Changed
 
@@ -338,6 +346,246 @@ This project adheres to [Semantic Versioning](https://semver.org).
   `contrib/73-brownie.rules` now set
   `ENV{ID_MM_DEVICE_IGNORE}="1"` on `0e8d:2000` so ModemManager does not probe
   the preloader serial port during its brief download window.
+
+## 1.11.1 - 2026-12-13
+
+### Fixed
+
+- `report` names the Echo from its recovery when nothing named it before,
+  such as a TWRP that gives only `Echo` on USB and was still starting, and
+  prints the name as `device in recovery`. Before, it read the recovery but
+  skipped the system image, as it could not tell which Echo it was. Reported
+  by Ddraiga ([#285](https://github.com/bboe/firebreak/pull/285)).
+
+### Changed
+
+- A run that stops because the Echo did not reconnect in recovery now says it
+  waited 2 minutes, that a USB port that cannot power the Echo can cause this,
+  and how to retry from another port. It also asks for `report`'s output if
+  it fails the same way. Before, it said only that the Echo did not
+  reconnect. Reported by Ddraiga
+  ([#286](https://github.com/bboe/firebreak/pull/286)).
+
+## 1.11.0 - 2026-12-13
+
+### Added
+
+- `unlock --insecure-adb` leaves root adb open to any computer, with no key,
+  over USB and over Wi-Fi on port 5555. That includes Fire OS 5, which had no
+  Wi-Fi adb. Without it, adb takes only the key of the computer that ran the
+  unlock, as before. Requested by
+  [Julian Imhof](https://github.com/Gamer92000)
+  ([#282](https://github.com/bboe/firebreak/pull/282)).
+
+- An Echo Spot (1st Generation) shows "Running firebreak" and a ring that
+  fills with the run on its screen for as long as a run works in TWRP, in
+  place of TWRP's own screen. TWRP's screen comes back only where a run ends
+  in TWRP. Within `backup`, `restore` and the `stock` writes, each step fills
+  the ring by its share of the estimated time. Before the `stock` restore
+  writes, a tap on the screen or a volume button cancels it during its
+  10-second countdown.
+
+### Fixed
+
+- `backup` on an Echo Spot (1st Generation) estimated each partition at an
+  Echo Dot (2nd Generation)'s speed, about three times the time it takes.
+- The wipe on an Echo Spot (1st Generation) checked its discard a quarter of
+  the way into `userdata` rather than at its end. The Spot's shell is 32-bit,
+  and the partition's byte count wrapped.
+
+### Changed
+
+- `unlock` on a rooted Echo whose adb is not set as the run asks reboots it
+  into TWRP and sets it. So `unlock` now locks an Echo rooted before 1.2.0, or
+  one unlocked with `--insecure-adb`. On the Echo Dot (2nd Generation)'s Fire
+  OS 5 that reinstall erases the Echo, so the run asks first.
+
+## 1.10.1 - 2026-12-11
+
+### Fixed
+
+- `twrp` no longer leaves an Echo Dot (2nd Generation) unlocked with
+  `unlock fireos5` on amonet v2's bootloader over amonet v1.1.0's partition
+  table, a state that no target ends in and that boots nothing. Where its
+  fastbrick leads there, `twrp` asks, then finishes amonet v2 with the stock
+  table. Reported by [Th0masMa](https://github.com/Th0masMa).
+
+## 1.10.0 - 2026-12-11
+
+### Added
+
+- `stock` takes every Echo Spot (1st Generation) OTA ftvdb lists, 11 builds
+  from Fire OS 5.5.3.1 to 5.5.6.9-9181, and each is verified: restored to
+  and unlocked from on hardware. A second build of one Fire OS version is
+  named by its build number, so `stock 5.5.6.9` is now the first 5.5.6.9
+  build, and the default is 5.5.6.9-9181. `docs/devices.md` covers all 11.
+
+## 1.9.1 - 2026-12-10
+
+### Fixed
+
+- An unlocked Echo Spot (1st Generation) that was never set up can finish
+  Fire OS setup. Setup's update step needs Amazon's updater, which the unlock
+  hid, so setup looped back to Wi-Fi with a network error. The Spot's updater
+  now stays visible, and `unlock` shows it again on a Spot that 1.9.0 hid.
+  The hosts file still blocks every update, and a Spot whose hosts file does
+  not keeps the updater hidden.
+
+## 1.9.0 - 2026-12-10
+
+### Added
+
+- `unlock` reaches the Echo Spot (1st Generation), rook, through Rortiz2's
+  amonet-rook v2.0.0. Its one target, `fireos5`, roots Fire OS 5.5.6.9
+  (690918120) with no Magisk: Amazon's `adbd` keeps root, SELinux stays
+  Enforcing, and adb answers over USB and Wi-Fi on port 5555, locked to the
+  computer that ran the unlock. It writes that build's `/system` only over an
+  older build, so the Echo's setup stays unless `--factory-reset` erases it.
+  Its Fire OS gives only `Alexa` on USB, so a run now also asks a Fire OS that
+  answers adb for `ro.product.device`.
+- `restore --only-userdata` writes back only a backup's userdata, the Echo's
+  setup. It leaves boot0, the bootloaders and the partition table as they are,
+  so it is safe on an Echo Spot (1st Generation), which has no bootrom path.
+  A whole `restore` of a Spot's backup is refused, because it clears boot0
+  first.
+- `stock` reaches the Echo Spot (1st Generation): it restores Fire OS 5.5.6.9
+  and never clears boot0. It writes the stock preloader last, the second of
+  boot0's two copies first, so one whole copy is in place at every moment.
+
+### Changed
+
+- `restore` streams each partition the backup holds as one gzip copy into
+  `gunzip | dd` on the Echo, checked in memory first, instead of rebuilding it
+  to a file. A biscuit's whole restore then needs a few MB free rather than
+  3.6 GiB. A TWRP whose stdin cannot carry the stream gets the files as
+  before.
+- `--factory-reset` is refused by target rather than by name, since
+  `fireos5` takes it on the Echo Spot but not on the Echo Dot (2nd
+  Generation), where the install erases userdata anyway.
+- `unlock fireos5` on the Echo Dot (2nd Generation) waits for the Echo to
+  name itself, as `fireos6` and `stock` do, since the Echo Spot has a
+  `fireos5` too. A Dot names itself on USB in every mode it shows, so only
+  one that shows nothing waits.
+
+### Fixed
+
+- `unlock --factory-reset` erases what userdata held. TWRP's `twrp wipe data`
+  only deleted the files, so their bytes stayed on the eMMC, readable by a
+  backup or anyone with TWRP. The run now formats userdata with `twrp format
+  data`, which discards every block, and checks that a discarded block reads
+  back as zeros.
+  Where it does not, the run warns that the old data may still be readable,
+  asks for a report, and goes on.
+
+## 1.8.0 - 2026-12-07
+
+### Added
+
+- `docs/troubleshooting.md` covers a run that stops at `waiting for TWRP`
+  after the fastbrick because fastboot's replies get lost on the way, as
+  `fastboot getvar all` shows. momro reported it.
+- `docs/devices.md` covers Fire OS 6575.1 builds 8890 and 8892 for crown,
+  checkers and cronos. Each ships 8851's LK and TEE.
+
+### Changed
+
+- Fire OS 6575.1 build 8888, the newest build Amazon offers, is the default on
+  the Echo Dot (2nd Generation), the Echo (2nd Generation) and the Echo Dot (3rd
+  Generation), in place of 8349. `stock` without a build writes it, `unlock
+  --factory-reset` installs it, and a plain `unlock` installs it over an older
+  Fire OS 6, 8349 included, keeping the Echo's setup. That install replaces
+  `/system`, so anything added there since, such as overdub's boot hook, has to
+  be installed again.
+- Before `unlock` installs Fire OS 6 over an older rooted build, it says that
+  the install replaces `/system` and asks to continue. `--force` skips the
+  question. It does not ask when the installed build was never rooted by
+  firebreak 1.1.0 or later, such as on a stock Echo Dot (3rd Generation) just
+  unlocked through its bootrom, or when the run unlocked the Echo from its
+  locked fastboot.
+- `unlock` puts the `user@host` name from `~/.android/adbkey.pub` back into the
+  Echo's `/adb_keys` when that file holds the same key as `adbkey`. Since 1.6.0
+  the run derived the key from `adbkey` and wrote it without a name.
+- The run's hint to unplug an Echo that stays silent after boot-root, the
+  error for one that ignores `adb reboot` after it, and the error for an Echo
+  left in its bootrom say to plug it back in without holding any button.
+  momro asked.
+
+### Fixed
+
+- An Echo Dot (3rd Generation) held into its bootrom no longer waits for the
+  Fire OS download first. With the OTA not yet downloaded, the bootrom's
+  watchdog could restart it into stock before the unlock reached it. The OTA
+  now downloads once TWRP is up, and `Finishing the downloads.` shows only
+  when a step waits for one.
+- After `unlock` installs Fire OS 6 over an older rooted build, the last
+  step ends with its mark before the run says the Echo is rooted. In a terminal
+  its spinner went on drawing until the run exited.
+
+## 1.7.0 - 2026-12-02
+
+### Added
+
+- `stock` writes three more builds to the Echo Dot (3rd Generation): Fire OS
+  6575.1 build 8888, the newest, and Fire OS 6.5.3.7 build 2582 and 6.5.4.1
+  build 2966, the builds one donut shipped with. Each was restored to a
+  donut and unlocked from, so each ships verified. 2582 and 2966 start with
+  adb off, so their restores end after the reboot, as 1895's does. The
+  default stays 8349.
+- `stock` writes Fire OS 6575.1 build 8888, the newest, to the Echo (2nd
+  Generation). It was restored to a radar and unlocked from, so it ships
+  verified. The default stays 8349.
+
+### Fixed
+
+- An Echo Dot (3rd Generation) unlock says when to let go of the action
+  button: `The bootrom answered. The action button can be let go now.` The
+  button gesture said to hold until the run said the bootrom answered, and
+  no line said so. A `starting kamakiri's payload` step follows it.
+- `unlock` upgrades a Fire OS 6 build older than the target to the target, as
+  it does a listed one, even when firebreak does not list that build. A
+  donut on 6.5.4.1 stopped and asked for `--factory-reset`, which erases its
+  setup. Reported by Astronaut Jones and IanC.
+
+## 1.6.2 - 2026-12-01
+
+### Fixed
+
+- An Echo Dot (3rd Generation) plugged in with its action button held after
+  `firebreak unlock` starts is caught in its bootrom on a slow host. The wait
+  for an Echo checked for a bootrom only every 2 s and after a slow probe, so
+  on Windows the bootrom could leave first, and the donut went on to
+  fastboot. Between probes, the wait now asks the serial port list and libusb
+  for a bootrom every 0.25 s. Reported and tested by bedbug1226.
+- On Windows, reading the USB list asks only for Echo IDs. It read every
+  USB device, one PowerShell call each, which took 13 s on one user's PC,
+  long enough for a held donut's bootrom to come and go unseen. Reported
+  and tested by bedbug1226.
+- An Echo Dot (3rd Generation) Refresh, model C78MP8 (crumpet), now stops with
+  a message that says firebreak does not unlock it yet. Its bootrom answers as
+  a donut's does, so the run went on and stopped with an unexplained IDME read
+  error. Nothing is written in either case. Reported by Astronaut Jones;
+  [FixupElectronik](https://github.com/FixupElectronik)'s readings of a
+  crumpet in echo-dot-assist issue 135 showed why.
+- A write's read-back drops the whole disk's cache with `blockdev --flushbufs`
+  before it reads. `drop_caches` alone could leave pages the run had read
+  before the write, so a write that landed whole could stop with "did not
+  verify".
+
+## 1.6.1 - 2026-11-29
+
+### Changed
+
+- The `brotli` extra installs Brotli 1.2.1, which publishes wheels for Python
+  3.14. Brotli 1.1.0 had none, so on Python 3.14 the extra was built from
+  source and needed a C compiler.
+
+### Fixed
+
+- On Windows, a run detects an Echo Dot (3rd Generation) plugged in with its
+  action button held. Its bootrom stays on USB for about 4.6 s, and the probe
+  read the USB list only every 10 s, so it missed the bootrom nearly every
+  time and waited. The probe now asks the serial port list and libusb first,
+  which see it at once.
 - On Linux, a run under `sg plugdev -c`, the command firebreak itself prints
   when a shell predates its user joining `plugdev`, no longer stops with that
   same message. `sg` makes `plugdev` the effective group, which the check now
@@ -509,6 +757,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
   every donut preloader, reports the build timestamp rather than `<none>`. The
   donut table's `pl_build_desc` column holds those timestamps now, and its rows
   split where one covered several preloaders.
+
+### Fixed
+
+- The README's macOS line installs uv as a Homebrew formula. Homebrew has no
+  uv cask, so the line failed before it installed anything. Reported by
+  [Wil Bowes](https://github.com/wilbowes), and by
+  [Peter Petrov](https://github.com/dilirity) in #187.
 
 ## 1.4.5 - 2026-11-20
 
@@ -1239,6 +1494,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 - `unlock` on an Echo (2nd Generation) stopped with a download error rather
   than unlocking it.
+- A stock Dot whose LK is older than Fire OS 5.5.0.3 is unlocked. It reports
+  no `lk_build_desc`, so the unlock could not choose a fastbrick image and
+  stopped before it wrote anything. It now reads `pl_build_desc` too, and
+  takes the default image when neither answers. A Dot that reports
+  `pl_build_desc` without `lk_build_desc` is not that old, and the unlock
+  stops there without writing. Contributed by
+  [Bakey Zhang](https://github.com/yes999zc) in #79.
 
 ## 0.7.0 - 2026-10-21
 
@@ -1250,9 +1512,17 @@ This project adheres to [Semantic Versioning](https://semver.org).
   bootloader's own code. The run builds a payload from that build's `lk.img`,
   turns off the lock check, and erases `boot0` to reach the bootrom. Before,
   every flash returned at once and the run stopped with `the unlock did not
-  start`. 8338 is the first such build.
+  start`. 8338 is the first such build. Reported by
+  [gordon333](https://github.com/gordon333) in #73.
 - `stock [BUILD] --fastboot` leaves the Dot in fastboot at the end, so the next
   run needs no button held.
+
+### Fixed
+
+- The README says that Windows needs a driver for stock fastboot, and how to
+  install it. Without it, the ring stayed solid blue at the fastboot gesture
+  and the run waited with no hint. Reported by
+  [mbaryol](https://github.com/mbaryol) in #72.
 
 ## 0.6.1 - 2026-10-14
 
@@ -1278,7 +1548,8 @@ This project adheres to [Semantic Versioning](https://semver.org).
 ### Fixed
 
 - A run with no cache directory stopped with `FileNotFoundError` before it
-  found the Dot. It now creates the directory.
+  found the Dot. It now creates the directory. Reported by
+  [Bluecube](https://github.com/PurpFrame) in #61.
 
 ## 0.5.0 - 2026-10-14
 

@@ -19,7 +19,8 @@
 > not in `#firebreak-support` or firebreak's issue tracker.
 
 firebreak unlocks and roots an Echo Dot (2nd Generation), an Echo (2nd
-Generation) or an Echo Dot (3rd Generation) over USB, or returns it to stock.
+Generation), an Echo Dot (3rd Generation), an Echo Spot (1st Generation) or an
+Echo Show 5 (2nd Generation) over USB, or returns it to stock.
 Run it again with another target to move the device. A stopped run picks up
 where it left off. It also roots an Echo Dot (5th Generation), Cannoli on
 NS6575/build 8349, with nothing to build, and an Amazon Echo (4th
@@ -40,6 +41,8 @@ wires soldered to test pads.
 > - [Echo Dot (2nd Generation), biscuit](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/)
 > - [Echo (2nd Generation), radar](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/)
 > - [Echo Dot (3rd Generation), donut](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-2018-donut.4801400/)
+> - [Echo Spot (1st Generation), rook](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-spot-2017-rook.4754878/)
+> - [Echo Show 5 (2nd Generation), cronos](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596/)
 >
 > To support that work:
 >
@@ -170,9 +173,9 @@ usage: firebreak [-h] [--credits] [--no-update-check] [--verbose] [--version]
                  COMMAND ...
 
 Change the firmware on an Echo Dot (2nd Generation), an Echo (2nd
-Generation) or an Echo Dot (3rd Generation) over USB: unlock it, or return it
-to stock. It discovers what state the Echo is in and moves it toward the
-target.
+Generation), an Echo Dot (3rd Generation), an Echo Spot (1st Generation) or an
+Echo Show 5 (2nd Generation) over USB: unlock it, or return it to stock. It
+discovers what state the Echo is in and moves it toward the target.
 
 positional arguments:
   COMMAND            the command to run, one of those listed below
@@ -188,14 +191,14 @@ options:
 
 commands for the Echo Dot (2nd Generation):
   stock [BUILD]
-      Amazon's Fire OS BUILD, 8349 when left out, which erases the whole
+      Amazon's Fire OS BUILD, 8888 when left out, which erases the whole
       Dot.
   unlock [TARGET], where TARGET is one of:
     fireos6, the default
-        boot-root.zip's root adb on Fire OS 6 8349, installed over an older
+        boot-root.zip's root adb on Fire OS 6 8888, installed over an older
         Fire OS 6, or over Fire OS 5.5.5.4 through Amazon's bridge build
         4315, if need be, which keeps the Dot's setup; with --factory-reset,
-        Fire OS 6 8349 with TWRP 3.7.0, with the Dot erased.
+        Fire OS 6 8888 with TWRP 3.7.0, with the Dot erased.
     fireos5
         rooted Fire OS 5.5.5.4 on amonet v1.1.0, with TWRP 3.7.0_9-bboe2.
 
@@ -234,25 +237,45 @@ commands for the Echo Dot (5th Generation):
       OS and its TWRP take adb from any computer, with no key. See
       docs/cannoli.md.
 
-commands for the Echo Dot (3rd Generation):
+commands for the Echo Show 5 (2nd Generation):
   stock [BUILD]
-      Amazon's Fire OS BUILD, 8349 when left out, which erases the whole
-      Echo and locks it again.
-  unlock [TARGET], where TARGET is one of:
-    fireos6, the default
-        boot-root.zip's root adb on Fire OS 6 8349, installed over an older
-        Fire OS 6 if need be, which keeps the Echo's setup; with
-        --factory-reset, Fire OS 6 8349, with the Echo erased.
-
-commands for the Echo (2nd Generation):
-  stock [BUILD]
-      Amazon's Fire OS BUILD, 8349 when left out, which erases the whole
+      Amazon's Fire OS BUILD, 8892 when left out, which erases the whole
       Echo.
   unlock [TARGET], where TARGET is one of:
     fireos6, the default
-        boot-root.zip's root adb on Fire OS 6 8349, installed over an older
+        root adb on Fire OS 6 8892, installed over an older build if need
+        be, which keeps the Echo's setup; with --factory-reset, the Echo
+        erased.
+
+commands for the Echo Dot (3rd Generation):
+  stock [BUILD]
+      Amazon's Fire OS BUILD, 8888 when left out, which erases the whole
+      Echo and locks it again.
+  unlock [TARGET], where TARGET is one of:
+    fireos6, the default
+        boot-root.zip's root adb on Fire OS 6 8888, installed over an older
         Fire OS 6 if need be, which keeps the Echo's setup; with
-        --factory-reset, Fire OS 6 8349, with the Echo erased.
+        --factory-reset, Fire OS 6 8888, with the Echo erased.
+
+commands for the Echo (2nd Generation):
+  stock [BUILD]
+      Amazon's Fire OS BUILD, 8888 when left out, which erases the whole
+      Echo.
+  unlock [TARGET], where TARGET is one of:
+    fireos6, the default
+        boot-root.zip's root adb on Fire OS 6 8888, installed over an older
+        Fire OS 6 if need be, which keeps the Echo's setup; with
+        --factory-reset, Fire OS 6 8888, with the Echo erased.
+
+commands for the Echo Spot (1st Generation):
+  stock [BUILD]
+      Amazon's Fire OS BUILD, 5.5.6.9-9181 when left out, which erases the
+      whole Echo.
+  unlock [TARGET], where TARGET is one of:
+    fireos5, the default
+        root adb on Fire OS 5.5.6.9-9181 (690918120), installed over an
+        older Fire OS 5 if need be, which keeps the Echo's setup; with
+        --factory-reset, the Echo erased.
 
 commands for the Amazon Echo (4th Generation), Laser 8349:
   unlock --device laser --bundle DIRECTORY
@@ -328,10 +351,10 @@ and every unlock route, needs nothing beyond the three pinned dependencies.
 
 ### adb after an unlock
 
-An unlocked Echo answers root adb over USB and, on Fire OS 6, over Wi-Fi on
-port 5555. `unlock` lets in only the computer that ran it: the key in that
-computer's `~/.android/adbkey`. Any other computer sees the Echo as
-`unauthorized`. From the computer that ran the unlock:
+An unlocked Echo answers root adb over USB and, on Fire OS 6 and on the Echo
+Spot (1st Generation), over Wi-Fi on port 5555. `unlock` lets in only the
+computer that ran it: the key in that computer's `~/.android/adbkey`. Any other
+computer sees the Echo as `unauthorized`. From the computer that ran the unlock:
 
 ```sh
 adb connect ECHO-IP:5555
@@ -342,9 +365,16 @@ Keep `~/.android/adbkey`. Without it, adb cannot reach rooted Fire OS from
 any computer. TWRP is not locked, so to move to another computer, or after
 losing the key, run `firebreak unlock` from that computer. It asks for the
 button gesture, and the install it does from TWRP lets in that computer's key
-in place of the old one. On Fire OS 5 that install needs `--factory-reset`,
-which erases the Echo's setup: the move that keeps it starts only from a Fire
-OS 5 that lets in the computer's key.
+in place of the old one. On the Echo Dot (2nd Generation)'s Fire OS 5 that
+install needs `--factory-reset`, which erases the Echo's setup: the move that
+keeps it starts only from a Fire OS 5 that lets in the computer's key.
+
+`unlock --insecure-adb` lets in any computer instead, with no key, over USB
+and over Wi-Fi on port 5555, Fire OS 5 included. Anyone on the Echo's network
+then gets a root shell, so use it only where something else guards that port.
+A later `unlock` without it locks the Echo again, from TWRP. On the Echo Dot
+(2nd Generation)'s Fire OS 5, either change erases the Echo, and the run asks
+first.
 
 On the Echo Dot (5th Generation), Cannoli, there is no key to keep: its
 rooted Fire OS and its TWRP take adb from any computer, and the same wires
@@ -381,10 +411,15 @@ firebreak automates work that other people did first.
   [that port](https://github.com/R0rt1z2/amonet/tree/mt8163-biscuit), released
   it with TWRP, and keeps its
   [XDA thread](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/).
-  Rortiz2 also wrote amonet-radar and kamakiri-donut, the unlocks for the
-  [Echo (2nd Generation)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/)
+  Rortiz2 also wrote amonet-radar, kamakiri-donut, amonet-rook and
+  amonet-cronos, the unlocks for the
+  [Echo (2nd Generation)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/),
+  the
+  [Echo Dot (3rd Generation)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-2018-donut.4801400/),
+  the
+  [Echo Spot (1st Generation)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-spot-2017-rook.4754878/)
   and the
-  [Echo Dot (3rd Generation)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-2018-donut.4801400/).
+  [Echo Show 5 (2nd Generation)](https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596/).
   The `bboe` TWRP is a fork of
   [their TWRP tree](https://github.com/R0rt1z2/twrp_device_amazon_echo-mt8163).
   Rortiz2 takes support for that work through

@@ -27,6 +27,16 @@ BUILDS = {
         sha256="4168fce8b6b18271ed71e18e015e2d4f88ee46df75aec8a2672edac9067e1d89",
         verified=True,
     ),
+    "2582": cdn_ota(
+        path="e22ac77bbf2d1d037349667d26d2d403/update-kindle-donut-NS6537_user_2582_0003725203076.bin",
+        sha256="f9f093b6b7a854535ed869da24c50614fb9be404662936739088acd2ab91caf5",
+        verified=True,
+    ),
+    "2966": cdn_ota(
+        path="c393a893ed2fd3de64647aa037b36863/update-kindle-donut-NS6541_user_2966_0004262172292.bin",
+        sha256="7198f8ed202a45b23e82019304fe75db9e70c14d84c9b80133cebf0983eb4b91",
+        verified=True,
+    ),
     "4655": cdn_ota(
         path="321b0118c190c0708bf4f740c78f4be8/update-kindle-donut_puffin-NS6559_user_4655_0009094442884.bin",
         sha256="b528859d7f626fdd758229fca4ec49098efb78fefb177e8a510bd7099a79fd87",
@@ -152,19 +162,24 @@ BUILDS = {
         sha256="ecf40ee592c938a25a89d1205723d0beb898372f29cfd35c5f90df01cf6ac84f",
         verified=True,
     ),
+    "8888": cdn_ota(
+        path="2026/11/25/a98d5c3c-dff1-40dc-8e0a-367a05f2d319/update-kindle-donut_puffin-NS65751_user_8888_0013759592580.bin",
+        sha256="cc792b0aa4178be5a083a563fae51f40f877e60ec2310e35e897c4e7f7564aad",
+        verified=True,
+    ),
 }
 BUTTON_GESTURE = (
     "Unplug it. Press and hold its action button, the circle on top, before you"
     " plug the cable in. Keep holding while you plug it in, until the run says"
     " the bootrom answered."
 )
-DEFAULT_BUILD = "8349"
+DEFAULT_BUILD = "8888"
 FASTBOOT_MODE = (
     "Unplug the USB cable and plug it back in, then press and hold the action"
     " button, the circle on top, a second or two later, until the ring turns"
     " green. A hold from the moment the cable goes in reaches this Echo's"
-    " bootrom instead: a run that says the bootrom answered means this one needs"
-    " starting again, with the hold later."
+    " bootrom instead, and fastboot never comes: then start this again, with"
+    " the hold later."
 )
 DONUT = Device(
     device_type_id="A32DOYMUN6DTXA",
@@ -227,7 +242,7 @@ KAMAKIRI_V1_0_0 = Unlock(
     version="1.0.0",
 )
 CONFIG = DeviceConfig(
-    adb_off_builds=frozenset({"1895"}),
+    adb_off_builds=frozenset({"1895", "2582", "2966"}),
     builds=BUILDS,
     default_build=DEFAULT_BUILD,
     default_target=FIREOS6,

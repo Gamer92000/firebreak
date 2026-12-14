@@ -79,6 +79,24 @@ with open(node, "r+b") as disk:
 """
 BOOT_SECONDS = float(os.environ.get("FIREBREAK_SIM_BOOT_SECONDS", "3"))
 BY_NAME = "/dev/block/platform/mtk-msdc.0/by-name"
+CRONOS_TABLE = (
+    ("kb", 2048, 2048),
+    ("dkb", 4096, 2048),
+    ("lk", 6144, 2048),
+    ("tee1", 8192, 10240),
+    ("logo", 18432, 2048),
+    ("tee2", 20480, 10240),
+    ("expdb", 30720, 32768),
+    ("MISC", 63488, 1024),
+    ("boot", 64512, 32768),
+    ("recovery", 97280, 32768),
+    ("swdl", 130048, 65536),
+    ("system", 195584, 6354944),
+    ("cache", 6550528, 524286),
+    ("persist", 7074814, 32770),
+    ("metadata", 7107584, 80896),
+    ("userdata", 7188480, 8085087),
+)
 DEFAULT_STOCK = "8349"
 DESCRIBE = """\
 import pathlib, sys
@@ -87,6 +105,7 @@ for path in sys.argv[1:]:
     print(build_description(data=pathlib.Path(path).read_bytes()))
 """
 DETACH_SHELL = "mkdir -p /sim/run && cat > /sim/run/loops && /sim/bin/sim-boot detach"
+DEVICES_SECONDS = float(os.environ.get("FIREBREAK_SIM_DEVICES_SECONDS") or 0)
 DONUT_TABLE = (
     ("kb", 2048, 2048),
     ("dkb", 4096, 2048),
@@ -117,6 +136,8 @@ FASTBOOT_REBOOTS = {
 }
 FASTBOOT_SPARSE_UNITS = {"G": 1 << 30, "K": 1 << 10, "M": 1 << 20}
 HALT_SECONDS = 10
+HANDOFF = os.environ.get("FIREBREAK_SIM_HANDOFF") == "1"
+HANDOFF_SECONDS = 4.6
 HERE = pathlib.Path(__file__).resolve().parent
 IDME_BLOCKS = 64
 IDME_BOOT_COUNT = (
@@ -131,7 +152,31 @@ LEGACY_SERVICE_BYTES = 4096
 LK_FIREOS5 = "f379dba-20170906_000423"
 LOCKED = "the command you input is restricted on locked hw"
 MTP_PROPS = ("ro.twrp.version", "sys.usb.config")
+ONE_SLOT_FLAGS = """\
+FOS_FLAGS_ADB_ON=0x2
+FOSFLAGS=$(getprop ro.boot.fos_flags)
+if [ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 ]; then
+    setprop persist.sys.usb.config adb
+else
+    unset_adb_persistent_property
+fi
+"""
 PUSH_SHELL = 'cat > "$1" && { [ "$2" = 0 ] || chmod 666 "$1"; }'
+ROOK_TABLE = (
+    ("kb", 2048, 2048),
+    ("dkb", 4096, 2048),
+    ("lk", 6144, 2048),
+    ("tee1", 8192, 8192),
+    ("logo", 16384, 2048),
+    ("tee2", 18432, 8192),
+    ("expdb", 26624, 32768),
+    ("MISC", 59392, 1024),
+    ("boot", 60416, 32768),
+    ("recovery", 93184, 32768),
+    ("system", 125952, 3407872),
+    ("cache", 3533824, 524286),
+    ("userdata", 4058110, 11215457),
+)
 SECTOR = 512
 SERIAL = "G090SIM000000001"
 SHELL_UID = 2000
@@ -192,6 +237,24 @@ DEVICES = {
         "table": STOCK_TABLE,
         "v2_lk": "63cb91b-20221007_072309",
     },
+    "cronos": {
+        "boot_bytes": 4194304,
+        "default_stock": "8892",
+        "hardware": 0x8163,
+        "kaeru": "bin/cronos-kaeru.bin",
+        "model": "AEOCN",
+        "one_slot": "amonet-cronos-v2.0.2.zip",
+        "ramdisk_flags": True,
+        "sectors": 15273600,
+        "stocks": {
+            "8892": {
+                "lk": "44072a3-20240709_162755",
+                "name": "Fire OS 6575.1 (NS65751/8892)",
+                "number": "0013759593604",
+            },
+        },
+        "table": CRONOS_TABLE,
+    },
     "donut": {
         "boot_bytes": 4194304,
         "device_type": "A32DOYMUN6DTXA",
@@ -234,13 +297,35 @@ DEVICES = {
         "table": STOCK_TABLE,
         "v2_lk": "59779ca-20220524_183401",
     },
+    "rook": {
+        "boot_bytes": 4194304,
+        "default_stock": "690918120",
+        "hardware": 0x8163,
+        "kaeru": "bin/rook-kaeru.bin",
+        "model": "AEORK",
+        "one_slot": "amonet-rook-v2.0.0.zip",
+        "sectors": 15273600,
+        "stocks": {
+            "690917620": {
+                "lk": "c1c79aa-20220824_171625",
+                "name": "Fire OS 5.5.6.9 (690917620)",
+            },
+            "690918120": {
+                "lk": "c1c79aa-20220824_171625",
+                "name": "Fire OS 5.5.6.9 (690918120)",
+            },
+        },
+        "table": ROOK_TABLE,
+    },
 }
 TABLE_BACKUP_SECTORS = 33
 TABLE_PRIMARY_SECTORS = 34
 TOOL_CACHE = "firebreak"
 TWRPS = {
     "bboe": "3.7.0_9-bboe2",
+    "cronos": "3.7.0_9-0",
     "donut": "3.7.0_9-0",
+    "rook": "3.7.0_9-0",
     "v1": "3.2.3-0",
     "v2": "3.7.0_9-0",
 }
@@ -335,7 +420,7 @@ def boot(*, into: str, state: dict) -> None:
     spec = {
         "prefixes": {
             "expdb": sizes(table=known.get("kaeru", {})),
-            "lk_a": sizes(table=known["lk"]),
+            lk_part(device=state["device"]): sizes(table=known["lk"]),
             "tee1": sizes(table=known.get("tee", {})),
             recovery_part(device=state["device"]): sizes(table=known["recovery"]),
         }
@@ -414,6 +499,7 @@ def create(
     *, cache: pathlib.Path, device: str, runner: int, start: str, stock: str
 ) -> None:
     spec = DEVICES[device]
+    stock = stock or spec.get("default_stock", DEFAULT_STOCK)
     if stock not in spec["stocks"]:
         message = (
             f"a simulated {device} has no stock {stock}: {', '.join(spec['stocks'])}"
@@ -482,14 +568,12 @@ def create(
             b"EMMC_BOOT".ljust(SECTOR, b"\0") + b"BRLYT\0SIM STOCK PRELOADER"
         ).ljust(262144, b"\x5a"),
         "/dev/block/mmcblk0rpmb": stock_rpmb(),
-        f"{BY_NAME}/lk_a": stock_lk(
-            cache=cache, description=built["lk"], device=device
-        ),
-        f"{BY_NAME}/lk_b": stock_lk(
-            cache=cache, description=built["lk"], device=device
-        ),
         f"{BY_NAME}/{recovery_part(device=device)}": STOCK_RECOVERY,
     }
+    for part in ("lk",) if "one_slot" in spec else ("lk_a", "lk_b"):
+        stock[f"{BY_NAME}/{part}"] = stock_lk(
+            cache=cache, description=built["lk"], device=device
+        )
     if "kit" in spec:
         with zipfile.ZipFile(cache / spec["kit"]) as kit:
             tee = member(archive=kit, suffix="bin/tee-donut.bin")
@@ -507,22 +591,7 @@ def create(
         for node, data in stock.items():
             local.write_bytes(data)
             write_image(local=local, node=node, state=state)
-    inside(
-        command="mkdir -p /sim/stock/system/etc"
-        f" && printf 'ro.build.version.name={built['name']}\\n'"
-        " > /sim/stock/system/build.prop"
-        " && printf '127.0.0.1 localhost\\n' > /sim/stock/system/etc/hosts"
-        " && printf 'ro.adb.secure=1\\n' > /sim/stock/default.prop"
-        " && printf 'service otad /system/bin/otad\\n    class main\\n"
-        "service update_engine /system/bin/update_engine\\n    class late_start\\n'"
-        " > /sim/stock/init.sim.rc"
-        " && i=0 && for p in system_a userdata cache system_b; do i=$((i + 1));"
-        " E2FSPROGS_FAKE_TIME=1700000000 mke2fs -q -F -t ext4"
-        " -U 5eed0000-0000-4000-8000-$(printf %012x $i)"
-        " -E hash_seed=5eed0000-0000-4000-8000-000000000000"
-        f" $( case $p in system_?) echo -d /sim/stock;; esac ) {BY_NAME}/$p; done",
-        state=state,
-    )
+    make_stock_system(built=built, device=device, state=state)
     make_venv()
     link_downloads(cache=cache)
     if start == "no-light":
@@ -535,10 +604,7 @@ def create(
         record(entry={"event": "unplugged"})
     else:
         if start == "twrp":
-            if "kit" in spec:
-                write_kamakiri(state=state)
-            else:
-                write_amonet_v2(state=state)
+            write_unlock(state=state)
         boot(into=STARTS[start], state=state)
     save(state=state)
     print(f"{name}: {state['mode']}")
@@ -563,9 +629,17 @@ def decide(*, facts: dict, into: str, state: dict) -> dict:  # ruff: ignore[comp
     lk = lk_held(facts=facts, known=known)
     none = {"mode": "none", "why": ""}
     if into == "held":
-        return {"mode": "bootrom", "why": "the action button was held at power-on"}
+        return {
+            "handoff": time.time() + HANDOFF_SECONDS
+            if HANDOFF and facts["preloader"]
+            else None,
+            "mode": "bootrom",
+            "why": "the action button was held at power-on",
+        }
     if not facts["preloader"]:
         return {"mode": "bootrom", "why": "boot0 holds no preloader"}
+    if "one_slot" in spec:
+        return decide_one_slot(facts=facts, into=into, lk=lk, state=state)
     if lk is None:
         return {"mode": "preloader", "why": "lk_a holds no LK this simulator knows"}
     if "kit" in spec:
@@ -585,7 +659,9 @@ def decide(*, facts: dict, into: str, state: dict) -> dict:  # ruff: ignore[comp
             "vars": {
                 "lk_build_desc": description,
                 "product": device.upper(),
-                "unlock_status": "false" if lk == "stock" else "true",
+                "unlock_status": "false"
+                if lk == "stock" or (lk == "v1" and not marker)
+                else "true",
             },
         }
     slot = facts["active"] or "a"
@@ -738,6 +814,77 @@ def decide_kamakiri(*, facts: dict, into: str, lk: str, state: dict) -> dict:  #
             "uid": 0,
         }
     return {"lk": lk, "mode": "unauthorized"}
+
+
+def decide_one_slot(*, facts: dict, into: str, lk: str | None, state: dict) -> dict:  # ruff: ignore[too-many-return-statements]
+    device = state["device"]
+    known = state["known"]
+    none = {"mode": "none", "why": ""}
+    if lk is None:
+        return {"mode": "preloader", "why": "lk holds no LK this simulator knows"}
+    kaeru = identify(prefixes=facts["prefixes"].get("expdb", {}), table=known["kaeru"])
+    description = stock_description(facts=facts, state=state)
+    if into in FASTBOOT_INTO:
+        return {
+            "lk": lk,
+            "mode": "fastboot",
+            "vars": {
+                "lk_build_desc": description,
+                "product": device.upper(),
+                "unlock_status": "true" if kaeru else "false",
+            },
+        }
+    if into == "recovery":
+        if not kaeru:
+            return {**none, "why": "a locked LK refuses an unsigned recovery"}
+        twrp = identify(
+            prefixes=facts["prefixes"].get("recovery", {}), table=known["recovery"]
+        )
+        if twrp is None:
+            return {**none, "why": "recovery holds no TWRP this simulator knows"}
+        return {
+            "flavor": "twrp-3.7.0",
+            "lk": lk,
+            "mode": "recovery",
+            "props": {
+                "ro.boot.lk_build_desc": description,
+                "ro.product.device": device,
+                "ro.twrp.version": TWRPS[twrp],
+                "sys.usb.config": "mtp,adb",
+            },
+            "twrp": twrp,
+            "uid": 0,
+        }
+    system = facts.get("system") or {}
+    version = build_prop(key="ro.build.version.name", text=system.get("build"))
+    if not version.startswith(("Fire OS 5", "Fire OS 6")):
+        return {**none, "why": "system holds no OS this simulator knows"}
+    ramdisk = facts.get("ramdisk") or {}
+    if not ramdisk.get("adbd_root"):
+        return {**none, "why": "stock Fire OS booted with adb off"}
+    flags = (ramdisk if DEVICES[device].get("ramdisk_flags") else system).get("flags")
+    if "if true; then" not in (flags or ""):
+        return {**none, "why": "init.fosflags.sh turned adb off"}
+    if ramdisk.get("verify"):
+        return {**none, "why": "dm-verity refused the changed /system"}
+    fire_os_5 = version.startswith("Fire OS 5")
+    return {
+        "flavor": "fire-os-5" if fire_os_5 else "fire-os-6",
+        "lk": lk,
+        "mode": "device",
+        "props": {
+            "ro.adb.secure": build_prop(key="ro.adb.secure", text=ramdisk["default"])
+            or "0",
+            "ro.boot.lk_build_desc": description,
+            "ro.build.version.name": version,
+            "ro.product.device": device,
+            "sim.su": "0",
+            "sys.boot_completed": "1",
+            "sys.usb.config": "mtp,adb",
+        },
+        "shell_protocol": not fire_os_5,
+        "uid": 0,
+    }
 
 
 def described(*, paths: list[pathlib.Path]) -> list[str]:
@@ -894,6 +1041,7 @@ def fastboot(*, arguments: list[str]) -> int:  # ruff: ignore[complex-structure,
         entry["md5"] = md5(data=pathlib.Path(rest[1]).read_bytes())
     record(entry=entry)
     if verb == "devices":
+        time.sleep(DEVICES_SECONDS)
         if state["mode"] == "fastboot":
             print(f"{state['serial']}\tfastboot")
         return 0
@@ -927,13 +1075,13 @@ def fastboot(*, arguments: list[str]) -> int:  # ruff: ignore[complex-structure,
 def fastbrick(*, image: str, sparse: int | None, state: dict) -> int:
     spec = DEVICES[state["device"]]
     description = state["vars"].get("lk_build_desc", "")
-    wanted = spec["fastbricks"].get(description, "fastbrick.img")
+    wanted = spec.get("fastbricks", {}).get(description, "fastbrick.img")
     if pathlib.Path(image).name != wanted:
         print(
             "Sending 'brick' OKAY\nWriting 'brick' FAILED (remote: 'unknown partition')"
         )
         return 1
-    write_amonet_v2(state=state)
+    write_unlock(state=state)
     request_reboot(delay=BOOT_SECONDS + 2, into="recovery")
     print(sending(image=pathlib.Path(image), part="brick", sparse=sparse), flush=True)
     time.sleep(3600)
@@ -1069,6 +1217,22 @@ def known_images(*, cache: pathlib.Path, description: str, device: str) -> dict:
             kind: {name: measured(images=found) for name, found in table.items()}
             for kind, table in images.items()
         }
+    if "one_slot" in spec:
+        with zipfile.ZipFile(cache / spec["one_slot"]) as kit:
+            images = {
+                "kaeru": {"kaeru": [member(archive=kit, suffix=spec["kaeru"])]},
+                "lk": {
+                    "stock": [
+                        stock_lk(cache=cache, description=description, device=device)
+                    ],
+                    "v2": [member(archive=kit, suffix="bin/lk.bin")],
+                },
+                "recovery": {device: [member(archive=kit, suffix="bin/twrp.img")]},
+            }
+        return {
+            kind: {name: measured(images=found) for name, found in table.items()}
+            for kind, table in images.items()
+        }
     with zipfile.ZipFile(cache / spec["amonet"]) as v2:
         lks = {"v2": [member(archive=v2, suffix="bin/lk.bin")]}
         recoveries = {"v2": [member(archive=v2, suffix="bin/twrp.img")]}
@@ -1107,7 +1271,7 @@ def link_downloads(*, cache: pathlib.Path) -> None:
 
 
 def lk_held(*, facts: dict, known: dict) -> str | None:
-    prefixes = facts["prefixes"].get("lk_a", {})
+    prefixes = facts["prefixes"].get("lk", facts["prefixes"].get("lk_a", {}))
     found = [
         name
         for name, images in known["lk"].items()
@@ -1125,6 +1289,10 @@ def lk_held(*, facts: dict, known: dict) -> str | None:
         ),
         "stock",
     )
+
+
+def lk_part(*, device: str) -> str:
+    return "lk" if "one_slot" in DEVICES[device] else "lk_a"
 
 
 def load() -> dict:
@@ -1159,7 +1327,7 @@ def main() -> int:
         choices=("fastboot", "no-light", "stock-booted", "twrp"),
         default="fastboot",
     )
-    made.add_argument("--stock", default=DEFAULT_STOCK)
+    made.add_argument("--stock")
     commands.add_parser("cycle")
     commands.add_parser("destroy")
     commands.add_parser("gesture")
@@ -1191,6 +1359,53 @@ def main() -> int:
     elif options.action == "table":
         dump_table(path=options.path)
     return 0
+
+
+def make_one_slot_stock(*, built: dict, device: str, state: dict) -> None:
+    build = built.get("number") or built["name"].rpartition("(")[2].rstrip(")")
+    prop = f"ro.build.version.name={built['name']}\nro.build.version.number={build}\n"
+    flags = (
+        ""
+        if DEVICES[device].get("ramdisk_flags")
+        else f" && printf %s {shlex.quote(ONE_SLOT_FLAGS)}"
+        " > /sim/stock/etc/init.fosflags.sh"
+    )
+    inside(
+        command="mkdir -p /sim/stock/etc"
+        f" && printf %s {shlex.quote(prop)} > /sim/stock/build.prop"
+        " && printf '127.0.0.1 localhost\\n' > /sim/stock/etc/hosts"
+        f"{flags}"
+        " && i=0 && for p in system userdata cache; do i=$((i + 1));"
+        " E2FSPROGS_FAKE_TIME=1700000000 mke2fs -q -F -t ext4"
+        " -U 5eed0000-0000-4000-8000-$(printf %012x $i)"
+        " -E hash_seed=5eed0000-0000-4000-8000-000000000000"
+        f" $( [ $p = system ] && echo -d /sim/stock ) {BY_NAME}/$p; done",
+        state=state,
+    )
+
+
+def make_stock_system(*, built: dict, device: str, state: dict) -> None:
+    if "one_slot" in DEVICES[device]:
+        make_one_slot_stock(built=built, device=device, state=state)
+        return
+    inside(
+        command="mkdir -p /sim/stock/system/etc"
+        f" && printf 'ro.build.version.name={built['name']}\\n'"
+        " > /sim/stock/system/build.prop"
+        " && printf '127.0.0.1 localhost\\n' > /sim/stock/system/etc/hosts"
+        " && printf 'ro.adb.secure=1\\n' > /sim/stock/default.prop"
+        " && printf 'service otad /system/bin/otad\\n    class main\\n"
+        "service update_engine /system/bin/update_engine\\n"
+        "    class late_start\\n'"
+        " > /sim/stock/init.sim.rc"
+        " && i=0 && for p in system_a userdata cache system_b; do i=$((i + 1));"
+        " E2FSPROGS_FAKE_TIME=1700000000 mke2fs -q -F -t ext4"
+        " -U 5eed0000-0000-4000-8000-$(printf %012x $i)"
+        " -E hash_seed=5eed0000-0000-4000-8000-000000000000"
+        " $( case $p in system_?) echo -d /sim/stock;; esac )"
+        f" {BY_NAME}/$p; done",
+        state=state,
+    )
 
 
 def make_venv() -> None:
@@ -1654,7 +1869,7 @@ def start_bootrom() -> None:
 
 
 def stock_description(*, facts: dict, state: dict) -> str:
-    prefixes = facts["prefixes"].get("lk_a", {})
+    prefixes = facts["prefixes"].get(lk_part(device=state["device"]), {})
     return next(
         (
             found
@@ -1770,6 +1985,25 @@ def warn(*, text: str) -> None:
     print(f"\n*** WARNING: {text}\n", file=sys.stderr)
 
 
+def write_amonet_one_slot(*, state: dict) -> None:
+    spec = DEVICES[state["device"]]
+    write_chain(
+        archive=spec["one_slot"],
+        images=(
+            ("tee2", "bin/tz.img"),
+            ("lk", "bin/lk.bin"),
+            ("expdb", spec["kaeru"]),
+            ("tee1", "bin/tee-payload.bin"),
+            *(
+                (part, "bin/twrp.img")
+                for part, _, _ in spec["table"]
+                if part in {"recovery", "swdl"}
+            ),
+        ),
+        state=state,
+    )
+
+
 def write_amonet_v2(*, state: dict) -> None:
     spec = DEVICES[state["device"]]
     write_chain(
@@ -1833,6 +2067,16 @@ def write_kamakiri(*, state: dict) -> None:
         ),
         state=state,
     )
+
+
+def write_unlock(*, state: dict) -> None:
+    spec = DEVICES[state["device"]]
+    if "kit" in spec:
+        write_kamakiri(state=state)
+    elif "one_slot" in spec:
+        write_amonet_one_slot(state=state)
+    else:
+        write_amonet_v2(state=state)
 
 
 if __name__ == "__main__":

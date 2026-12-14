@@ -41,6 +41,8 @@ SHOWN = {
     State.UNLOCKED_TWRP: "TWRP",
 }
 
+WAITS = frozenset({State.NONE, State.PRELOADER, State.STARTING})
+
 
 def shown(*, current: State) -> str:
     return SHOWN.get(current, current.value)

@@ -13,6 +13,7 @@ from firebreak.devices import (
 from firebreak.emos import emos
 from firebreak.host import adb_shell, adb_state, command, getvar, in_fastboot
 from firebreak.identify import downloading
+from firebreak.plugin import Feature
 from firebreak.report import masked
 from firebreak.states import State
 from firebreak.twrp import partition_table
@@ -85,10 +86,12 @@ def probe() -> State:  # ruff: ignore[complex-structure, too-many-return-stateme
         if adb_shell(command="getprop ro.build.version.name", timeout=30).startswith(
             "Fire OS 6"
         ):
-            if "uid=0" in adb_shell(command="id; su -c id", timeout=30):
+            if "uid=0" not in adb_shell(command="id; su -c id", timeout=30):
+                return State.STOCK_BOOTED
+            if slotted():
                 return State.UNLOCKED_BOOTED
-            return State.STOCK_BOOTED
-        if booted and "uid=0" in adb_shell(command="su -c id", timeout=30):
+            return rooted() if booted else State.BOOTED
+        if booted and "uid=0" in adb_shell(command="id; su -c id", timeout=30):
             return rooted()
         return State.BOOTED
     if emos(action="find") == "1":
@@ -126,6 +129,11 @@ def recognized(*, ask: Callable[[FireOs5Chain], State | None]) -> State | None:
 def rooted() -> State:
     found = recognized(ask=lambda chain: chain.booted(read=read_recovery))
     return State.ROOTED if found is None else found
+
+
+def slotted() -> bool:
+    device = ARGUMENTS.target.device if ARGUMENTS.target else SESSION.device
+    return device is None or Feature.AB_SLOTS in device.features
 
 
 def state() -> State:

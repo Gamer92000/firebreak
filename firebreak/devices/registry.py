@@ -3,7 +3,17 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from firebreak.devices import biscuit, brownie, cannoli, crown, donut, laser, radar
+from firebreak.devices import (
+    biscuit,
+    brownie,
+    cannoli,
+    cronos,
+    crown,
+    donut,
+    laser,
+    radar,
+    rook,
+)
 
 if TYPE_CHECKING:
     from firebreak.cache import Download
@@ -15,10 +25,12 @@ SUPPORTED = (
     biscuit.CONFIG,
     brownie.CONFIG,
     cannoli.CONFIG,
+    cronos.CONFIG,
     crown.CONFIG,
     donut.CONFIG,
     laser.CONFIG,
     radar.CONFIG,
+    rook.CONFIG,
 )
 ADB_OFF_BUILDS: dict[Device, frozenset[str]] = {
     config.device: config.adb_off_builds for config in SUPPORTED

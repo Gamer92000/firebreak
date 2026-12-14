@@ -20,8 +20,8 @@ from firebreak.host import (
     in_fastboot,
     run,
 )
-from firebreak.identify import identity_lines
-from firebreak.plugin import FireOs5
+from firebreak.identify import identify, identity_lines
+from firebreak.plugin import FireOs5Magisk, OneSlot
 from firebreak.probe import probed, state
 from firebreak.report import (
     LISTING_OK,
@@ -290,6 +290,13 @@ def reported() -> None:
     if not into_recovery(line=line):
         show(text="The report stops with what is above.")
         return
+    if SESSION.device is None:
+        identity = identify()
+        SESSION.device = identity.device
+        if identity.device is not None:
+            line(
+                "device in recovery", f"{identity.device.title}, by its {identity.how}"
+            )
     line("state in recovery", probed())
     for text in dot_details(asked=asked):
         show(text=text)
@@ -337,7 +344,7 @@ def system_image() -> tuple[str, int]:
         return "not read: this run cannot tell which Echo this is", 0
     target = (TARGETS.get(device) or {}).get(FIREOS5)
     installs = target.installs if target else None
-    if not isinstance(installs, FireOs5):
+    if not isinstance(installs, FireOs5Magisk | OneSlot):
         return f"no Fire OS 5 build for the {device.title}, so none is read", 0
     held = CACHE / f"system-{installs.package.sha256[:12]}" / "md5"
     want, needs = system_record(text=held.read_text() if held.is_file() else "")

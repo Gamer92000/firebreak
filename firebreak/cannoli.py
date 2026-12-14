@@ -937,9 +937,9 @@ def made(unlock: Unlock) -> Made:
 # names its Echo by its target; the command names it before there is one.
 def nand(*, build: str | None = None, device: Device | None = None) -> Nand:
     device = device or getattr(ARGUMENTS.target, "device", None)
-    chosen = build or DEFAULT_BUILDS[device or CANNOLI]
     if device is brownie.BROWNIE:
-        return brownie.nand(build=chosen)
+        return brownie.nand(build=build or DEFAULT_BUILDS[device])
+    chosen = build or DEFAULT_BUILDS[CANNOLI]
     return Nand(
         assets=cannoli_build.ASSETS,
         boot=BOOT,

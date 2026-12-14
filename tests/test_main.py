@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 def ran(*, device: Device, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(name="build", target=main.ARGUMENTS, value="")
     monkeypatch.setattr(name="factory_reset", target=main.ARGUMENTS, value=False)
+    monkeypatch.setattr(name="insecure_adb", target=main.ARGUMENTS, value=False)
     monkeypatch.setattr(name="target", target=main.ARGUMENTS, value="")
     monkeypatch.setattr(name="which", target=main.shutil, value=lambda **_: "adb")
     for name in ("check_adb", "check_python", "check_root", "make_cache"):
@@ -178,6 +179,8 @@ def test_a_fifth_codename_digit_names_a_patch_not_another_dot(
         (["bootrom", "--device", "biscuit"], "bootrom takes no --device"),
         (["--device", "biscuit", "bootrom"], "bootrom takes no --device"),
         (["stock", "--device", "biscuit"], "stock takes no --device"),
+        (["--insecure-adb", "stock"], "stock takes no --insecure-adb"),
+        (["twrp", "--insecure-adb"], "unrecognized arguments: --insecure-adb"),
     ],
 )
 def test_a_flag_is_refused_on_a_command_that_does_not_take_it(
@@ -360,6 +363,9 @@ def test_a_target_only_one_device_has_reads_no_bootrom(
 ) -> None:
     ran(device=BISCUIT, monkeypatch=monkeypatch)
     monkeypatch.setattr(
+        name="TARGETS", target=identify, value={BISCUIT: TARGETS[BISCUIT]}
+    )
+    monkeypatch.setattr(
         name="bootrom_device", target=main, value=lambda: pytest.fail("read")
     )
     monkeypatch.setattr(
@@ -380,6 +386,20 @@ def test_an_option_before_a_command_that_does_not_take_it_is_refused(
     with pytest.raises(SystemExit):
         main.parsed()
     assert "report takes no --force" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [["unlock", "fireos6", "--insecure-adb"], ["--insecure-adb", "unlock"]],
+)
+def test_insecure_adb_reaches_an_unlock(
+    *, arguments: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ran(device=BISCUIT, monkeypatch=monkeypatch)
+    monkeypatch.setattr(name="argv", target=sys, value=["firebreak", *arguments])
+    with pytest.raises(SystemExit):
+        main.cli()
+    assert main.ARGUMENTS.insecure_adb is True
 
 
 def test_no_newer_release_says_nothing(
@@ -584,10 +604,10 @@ def test_stock_takes_no_wait_as_force(
 @pytest.mark.parametrize(
     argnames=("arguments", "device", "build"),
     argvalues=[
-        (["stock"], BISCUIT, "8349"),
+        (["stock"], BISCUIT, "8888"),
         (["stock", "4315"], BISCUIT, "4315"),
         (["unlock", "fireos6"], BISCUIT, ""),
-        (["stock"], RADAR, "8349"),
+        (["stock"], RADAR, "8888"),
     ],
     ids=["stock-alone", "stock-with-a-build", "another-target", "radar-stock"],
 )
@@ -608,11 +628,13 @@ def test_the_build_each_target_gets(
 def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
     blocks = main.builds_list().split("\n\n")
     assert [block.partition("\n")[0] for block in blocks] == [
-        "Echo Dot (2nd Generation), 8349 when left out:",
+        "Echo Dot (2nd Generation), 8888 when left out:",
         "Echo Dot (4th Generation), 8349 when left out:",
         "Echo Dot (5th Generation), 8349 when left out:",
-        "Echo Dot (3rd Generation), 8349 when left out:",
-        "Echo (2nd Generation), 8349 when left out:",
+        "Echo Show 5 (2nd Generation), 8892 when left out:",
+        "Echo Dot (3rd Generation), 8888 when left out:",
+        "Echo (2nd Generation), 8888 when left out:",
+        "Echo Spot (1st Generation), 5.5.6.9-9181 when left out:",
     ]
     # Every build ftvdb lists, newest first, each but 8349 as not yet restored to and
     # unlocked from on an Echo
@@ -635,8 +657,8 @@ def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
         "  6562          Fire OS 6.5.7.3, not yet verified on hardware",
         "  4936          Fire OS 6.5.6.1, not yet verified on hardware",
     ]
-    donut = blocks[3].split("\n")[1:]
-    assert donut[0] == "  8349          Fire OS 6.5.7.5"
+    donut = blocks[4].split("\n")[1:]
+    assert donut[0] == "  8888          Fire OS 6575.1"
     assert donut[-1] == "  1895          Fire OS 6.5.2.9"
 
 
@@ -667,5 +689,7 @@ def test_the_help_lists_each_device_s_targets_its_default_first() -> None:
 
 def test_the_stock_help_names_each_default_and_the_builds_command() -> None:
     text = " ".join(main.stock_builds_help().split())
-    assert "8349 on the Echo Dot (3rd Generation)" in text
+    assert "8888 on the Echo Dot (2nd Generation)" in text
+    assert "8888 on the Echo (2nd Generation)" in text
+    assert "8888 on the Echo Dot (3rd Generation)" in text
     assert "`firebreak builds` lists every build" in text

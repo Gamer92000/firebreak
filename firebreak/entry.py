@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import contextlib
+import functools
 import time
 from typing import TYPE_CHECKING
 
+from firebreak import recovery
 from firebreak.bootrom_step import (
     BOOTROM_STEP_TIMEOUT,
     answering_payload,
@@ -27,7 +29,7 @@ from firebreak.kamakiri_step import kamakiri_step
 from firebreak.mediatek.usbdl import UsbdlError
 from firebreak.probe import state
 from firebreak.route import TWRPS, password_first
-from firebreak.states import State, shown
+from firebreak.states import WAITS, State, shown
 from firebreak.twrp import ask_fastboot, clear_boot0, reboot, restart_into_twrp
 from firebreak.ui import (
     MINUTE,
@@ -43,6 +45,7 @@ from firebreak.ui import (
     title,
 )
 from firebreak.unlock import (
+    amonet_chain,
     amonet_payload,
     current_device,
     erase_by_fastboot,
@@ -112,7 +115,6 @@ TO_TWRP = frozenset({
 })
 TRIES = 5
 TWRP = "twrp"
-WAITS = frozenset({State.NONE, State.PRELOADER, State.STARTING})
 WAYS_OUT = {
     State.NO_SYSTEM: " Its system partition holds no Fire OS:"
     " `firebreak unlock` or `firebreak stock` installs one.",
@@ -320,6 +322,33 @@ def fastboot_entry() -> None:
     )
 
 
+def finish_moved_table(*, force: bool) -> None:
+    device = known_device()
+    if device not in FIREOS5_CHAINS or device not in FASTBRICKS:
+        raise FatalError(
+            message=f"the {device.title} reads as"
+            f" {shown(current=State.AMONET_TWRP_BOOT_MOVED)}, which firebreak"
+            " has no Fire OS 5 chain for. Nothing was written."
+        )
+    unlock = FASTBRICKS[device]
+    confirm(
+        force=force,
+        what=f"the {device.title} runs {unlock.name}'s bootloader on amonet"
+        " v1.1.0's partition table, which no firebreak target ends in, so"
+        f" reaching a TWRP finishes {unlock.name}, which rewrites its table,"
+        " its preloader, its bootloaders, its TEE, kaeru and misc",
+    )
+    finish = functools.partial(
+        recovery.carry_out,
+        after=functools.partial(reboot, label="restarting into TWRP"),
+        guard=amonet_chain,
+        unlock=unlock,
+        zero=("misc",),
+    )
+    if not finish():
+        finish()
+
+
 def firmware_from_fastboot() -> None:
     run(arguments=["fastboot", "reboot"], check=True, timeout=60)
     PROGRESS.begin(estimate=60, label="starting its firmware")
@@ -384,10 +413,10 @@ def parked(*, live: Client) -> None:
 def power_cycle() -> None:
     raise FatalError(
         message=f"the {known()} waits in its bootrom, and nothing here restarts"
-        " it from there. Unplug it and plug it back in, which starts the"
-        " firmware boot0 holds. Nothing was written. An Echo whose boot0 a run"
-        " erased starts its bootrom again, and `firebreak unlock` or"
-        " `firebreak stock` writes a chain through it."
+        " it from there. Unplug it and plug it back in without holding any"
+        " button, which starts the firmware boot0 holds. Nothing was written."
+        " An Echo whose boot0 a run erased starts its bootrom again, and"
+        " `firebreak unlock` or `firebreak stock` writes a chain through it."
     )
 
 
@@ -521,7 +550,9 @@ def to_twrp() -> None:
     reboot(label="restarting into TWRP")
 
 
-def twrp_entry(*, force: bool, named: Device | None = None) -> None:  # ruff: ignore[complex-structure]
+def twrp_entry(  # ruff: ignore[complex-structure]
+    *, finishes_moved_table: bool = False, force: bool, named: Device | None = None
+) -> None:
     unlocked_here: list[bool] = []
 
     def amonet_recovery() -> None:
@@ -613,8 +644,17 @@ def twrp_entry(*, force: bool, named: Device | None = None) -> None:  # ruff: ig
             State.UNLOCKED_FASTBOOT: unlocked_fastboot,
             State.AMONET_FIREOS5_FASTBOOT: fireos5_recovery if force else restarted,
             State.STOCK_BOOTED: stock_booted,
-        },
-        goal=TWRPS,
+        }
+        | (
+            {
+                State.AMONET_TWRP_BOOT_MOVED: functools.partial(
+                    finish_moved_table, force=force
+                )
+            }
+            if finishes_moved_table
+            else {}
+        ),
+        goal=TWRPS - {State.AMONET_TWRP_BOOT_MOVED} if finishes_moved_table else TWRPS,
         patient=frozenset({State.STOCK_BOOTED}),
         what=TWRP,
     )

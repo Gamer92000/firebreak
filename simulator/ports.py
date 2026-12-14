@@ -63,6 +63,7 @@ SELECTORS = (
 )
 SETTLE_TIMEOUT = 60
 SPEED = float(os.environ.get("FIREBREAK_SIM_SPEED") or 1)
+USB_CACHE = float(os.environ.get("FIREBREAK_SIM_USB_CACHE") or 0)
 WORK = pathlib.Path(
     os.environ.get("FIREBREAK_SIM") or pathlib.Path.home() / ".cache" / "firebreak-sim"
 )
@@ -174,6 +175,8 @@ class Loader(importlib.abc.Loader):
             module.downloads_dir = downloads_dir
         elif module.__name__ == "firebreak.identify":
             module.usb_devices = usb_devices
+            if USB_CACHE:
+                module.USB_CACHE = USB_CACHE
         elif module.__name__ == "firebreak.mediatek.libusb":
             install_libusb(module=module)
         elif module.__name__ == "firebreak.mediatek.usbdl":
@@ -333,6 +336,13 @@ def install_libusb(*, module: ModuleType) -> None:
             raise module.NotThereError(message)
         return state
 
+    def bootrom_seen() -> bool:
+        try:
+            held()
+        except module.NotThereError:
+            return False
+        return True
+
     def open_bootrom(*, timeout: float = module.READ_TIMEOUT) -> SimUsb:
         state = held()
         return SimUsb(control=state["control"], port=state["port"], timeout=timeout)
@@ -357,6 +367,7 @@ def install_libusb(*, module: ModuleType) -> None:
         return ""
 
     module.authorize = lambda: True
+    module.bootrom_seen = bootrom_seen
     module.open_bootrom = open_bootrom
     module.trigger = trigger
 
@@ -448,6 +459,10 @@ def usb_devices() -> list:
             "recovery 3.2.3": (0x18D1, 0x4EE2, "Amazon", "Echo Dot 2nd Gen"),
             "unauthorized": (MEDIATEK_VENDOR_ID, 0x201C, "MediaTek", "AEOBC"),
         },
+        "cronos": {
+            "device": (0x1949, 0x01E8, "Amazon", "Alexa"),
+            "recovery": (0x18D1, 0xD001, "Amazon", "Echo Show 5"),
+        },
         "donut": {
             "device": (MEDIATEK_VENDOR_ID, 0x201C, "MediaTek", "AEODN"),
             "recovery": (0x18D1, 0xD001, "Amazon", "Echo Dot (3rd Gen)"),
@@ -457,6 +472,10 @@ def usb_devices() -> list:
             "device": (MEDIATEK_VENDOR_ID, 0x201C, "MediaTek", "AEORD"),
             "recovery": (0x18D1, 0x4EE2, "Amazon", "Echo"),
             "unauthorized": (MEDIATEK_VENDOR_ID, 0x201C, "MediaTek", "AEORD"),
+        },
+        "rook": {
+            "device": (0x1949, 0x0132, "Amazon", "Alexa"),
+            "recovery": (0x18D1, 0xD001, "Amazon", "Echo Spot"),
         },
     }[state.get("device", "biscuit")].get(mode)
     if found is None:

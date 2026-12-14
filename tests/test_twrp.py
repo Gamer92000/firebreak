@@ -128,6 +128,9 @@ def test_a_fastboot_request_keeps_the_rest_of_the_sector(*, adb: FakeAdb) -> Non
     assert [words[-1] for words in adb.asked if words[1] == "push"] == [
         f"{twrp.DISK}p1"
     ]
+    [flush] = adb.commands(holding="flushed")
+    assert f"blockdev --flushbufs {twrp.DISK}" in flush
+    assert flush.endswith("echo flushed")
 
 
 def test_a_fastboot_request_without_a_misc_partition_stops_it(*, adb: FakeAdb) -> None:
@@ -172,6 +175,73 @@ def test_a_mount_left_behind_stops_it(
     with pytest.raises(FatalError) as stopped:
         twrp.unmount(started=started)
     assert said in " ".join(explained(error=stopped.value).split())
+
+
+def test_a_packed_write_already_in_place_is_skipped(
+    *, adb: FakeAdb, tmp_path: pathlib.Path
+) -> None:
+    data = b"D" * 8192
+    packed = tmp_path / "userdata.gz"
+    packed.write_bytes(data=gzip.compress(data=data))
+    adb.answers["md5sum"] = [hashed(data=data)]
+    twrp.write(
+        estimate=5,
+        label="userdata",
+        number=7,
+        path=packed,
+        sector=8,
+        size=len(data),
+        want=hashlib.md5(data, usedforsecurity=False).hexdigest(),
+    )
+    assert adb.sent == []
+
+
+def test_a_packed_write_streams_into_gunzip_until_it_takes(
+    *, adb: FakeAdb, tmp_path: pathlib.Path
+) -> None:
+    data = b"D" * 8192
+    packed = tmp_path / "userdata.gz"
+    packed.write_bytes(data=gzip.compress(data=data))
+    adb.answers["md5sum"] = [hashed(data=b"old"), hashed(data=data)]
+    adb.answers["/start"] = [f"8 {twrp.START_OK}"]
+    adb.answers["gunzip"] = ["error: closed", twrp.STREAM_OK]
+    adb.answers["flushed"] = ["flushed"]
+    twrp.write(
+        estimate=5,
+        label="userdata",
+        number=7,
+        path=packed,
+        sector=8,
+        size=len(data),
+        want=hashlib.md5(data, usedforsecurity=False).hexdigest(),
+    )
+    streams = adb.commands(holding="gunzip")
+    assert len(streams) == 2
+    assert f"of={twrp.DISK}p7 " in streams[0]
+    assert adb.sent == [packed.read_bytes()] * 2
+    assert not [words for words in adb.asked if words[1] == "push"]
+
+
+def test_a_packed_write_that_never_takes_stops_it(
+    *, adb: FakeAdb, tmp_path: pathlib.Path
+) -> None:
+    data = b"D" * 8192
+    packed = tmp_path / "userdata.gz"
+    packed.write_bytes(data=gzip.compress(data=data))
+    adb.answers["md5sum"] = [hashed(data=b"old")]
+    adb.answers["/start"] = [f"8 {twrp.START_OK}"]
+    adb.answers["gunzip"] = [twrp.GUNZIP_FAILED]
+    with pytest.raises(FatalError, match="failed 3 times; do not reboot"):
+        twrp.write(
+            estimate=5,
+            label="userdata",
+            number=7,
+            path=packed,
+            sector=8,
+            size=len(data),
+            want=hashlib.md5(data, usedforsecurity=False).hexdigest(),
+        )
+    assert len(adb.commands(holding="gunzip")) == twrp.PUSH_TRIES
 
 
 def test_a_partition_table_cut_short_is_read_again(*, adb: FakeAdb) -> None:

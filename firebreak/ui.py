@@ -14,10 +14,14 @@ import time
 from typing import TYPE_CHECKING, NoReturn, TextIO
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from firebreak.plugin import Device
 
 ANSI_ESCAPE = re.compile(pattern=r"\033\[[0-9;]*[A-Za-z]")
-ARGUMENTS = argparse.Namespace(build="", factory_reset=False, target="", verbose=False)
+ARGUMENTS = argparse.Namespace(
+    build="", factory_reset=False, insecure_adb=False, target="", verbose=False
+)
 BOOT0_EMPTY = (
     "boot0 may hold no preloader until the last step, so an Echo that restarts"
     " before then shows no light and starts nothing: it waits in its bootrom,"
@@ -79,6 +83,8 @@ class Progress:
     def begin(self, *, estimate: int = 0, label: str) -> None:
         self.end()
         self.step += 1
+        if SESSION.screen is not None:
+            SESSION.screen(estimate=estimate)
         about = f"~{estimate}s" if estimate else ""
         self.line = f"{self.counter()}{label:<43} {about:>5} "
         self.ts = time.monotonic()
@@ -162,9 +168,12 @@ class Session:
     raw_usb: bool = False
     read_flash: bool = False
     record: list[str] | None = None
+    screen: Callable[..., None] | None = None
     short: bool = False
     shown: Kind | None = None
+    stock_seen: bool = False
     system_lock: threading.Lock = dataclasses.field(default_factory=threading.Lock)
+    upgrade_confirmed: bool = False
     usb_read: tuple[float, list] | None = None
     verified: set[pathlib.Path] = dataclasses.field(default_factory=set)
 

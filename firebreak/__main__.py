@@ -1,7 +1,7 @@
 """Change the firmware on an Echo Dot (2nd Generation), an Echo (2nd
-Generation) or an Echo Dot (3rd Generation) over USB: unlock it, or return it
-to stock. It discovers what state the Echo is in and moves it toward the
-target.
+Generation), an Echo Dot (3rd Generation), an Echo Spot (1st Generation) or an
+Echo Show 5 (2nd Generation) over USB: unlock it, or return it to stock. It
+discovers what state the Echo is in and moves it toward the target.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import sys
 import textwrap
 from typing import TYPE_CHECKING
 
-from firebreak import __version__, cannoli, laser, overlay
+from firebreak import __version__, cannoli, laser, overlay, screen
 from firebreak.backup import backup
 from firebreak.cache import make_cache
 from firebreak.devices import (
@@ -48,7 +48,7 @@ from firebreak.entry import (
 )
 from firebreak.host import check_adb, check_python, check_root
 from firebreak.identify import choices, choose_target
-from firebreak.plugin import FireOs6, Target
+from firebreak.plugin import FireOs6, OneSlot, Target
 from firebreak.restore import restore
 from firebreak.route import root
 from firebreak.support import report, write_test
@@ -90,10 +90,14 @@ The bboe TWRP is a fork of their TWRP tree.
   https://github.com/R0rt1z2/amonet/tree/mt8163-biscuit
   https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-2nd-gen-2016-biscuit.4761416/
   https://github.com/R0rt1z2/twrp_device_amazon_echo-mt8163
-Rortiz2 also wrote amonet-radar and kamakiri-donut, the unlocks for the Echo
-(2nd Generation) and the Echo Dot (3rd Generation).
+Rortiz2 also wrote amonet-radar, kamakiri-donut, amonet-rook and
+amonet-cronos, the unlocks for the Echo (2nd Generation), the Echo Dot (3rd
+Generation), the Echo Spot (1st Generation) and the Echo Show 5 (2nd
+Generation).
   https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-2nd-gen-2017-radar.4801290/
   https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-dot-3rd-gen-2018-donut.4801400/
+  https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-spot-2017-rook.4754878/
+  https://xdaforums.com/t/unlock-root-twrp-unbrick-amazon-echo-show-5-2nd-gen-2021-cronos.4772596/
 Rortiz2 takes support for that work.
   https://www.paypal.com/paypalme/R0rt1z2/
   https://ko-fi.com/r0rt1z2
@@ -113,12 +117,6 @@ mtkclient, by bkerler, agrees with two of firebreak's bootrom addresses.
 ftvdb keeps an archive of Fire OS builds.
   https://ftvdb.com/"""
 DEVICES = {device.name: device for device in (*TARGETS, LASER)}
-FACTORY_RESETS = {
-    name
-    for targets in TARGETS.values()
-    for name, target in targets.items()
-    if isinstance(target.installs, FireOs6) and target.unlock
-}
 NO_WAIT = "--no-wait"
 NS_VERSION = re.compile(pattern=r"-NS(\d{4})(\d*)_")
 REPORT = "report"
@@ -228,7 +226,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-wait",
         "--verbose",
     ]
-    rooting = ["--factory-reset", "--force", "--no-update-check", "--verbose"]
+    rooting = [
+        "--factory-reset",
+        "--force",
+        "--insecure-adb",
+        "--no-update-check",
+        "--verbose",
+    ]
     every = sorted({"--credits", "--device", *navigating, *restoring, *rooting})
     uses = {
         BACKUP: navigating,
@@ -293,6 +297,7 @@ other commands:
                     "--end-in-fireos",
                     "--factory-reset",
                     "--force",
+                    "--insecure-adb",
                     "--no-wait",
                 }
                 else parents
@@ -358,6 +363,12 @@ other commands:
                 "directory",
                 help="a directory that backup wrote",
                 metavar="DIRECTORY",
+            )
+            made.add_argument(
+                "--only-userdata",
+                action="store_true",
+                help="write only the userdata partition, which holds the Echo's"
+                " setup, over the partition table it already has",
             )
         elif name == SURVEY:
             made.add_argument(
@@ -468,10 +479,15 @@ def cli() -> None:
         REBOOT: reboot_entry,
         REPORT: report,
         RESTORE: functools.partial(
-            restore, directory=options.directory, force=options.force
+            restore,
+            directory=options.directory,
+            force=options.force,
+            only_userdata=options.only_userdata,
         ),
         SHORT: short_entry,
-        TWRP: functools.partial(twrp_entry, force=options.force),
+        TWRP: functools.partial(
+            twrp_entry, finishes_moved_table=True, force=options.force
+        ),
         WRITE_TEST: write_test,
     }.get(options.command)
     if command:
@@ -481,11 +497,14 @@ def cli() -> None:
     ARGUMENTS.target = chosen(device=options.device, name=name)
     ARGUMENTS.factory_reset = options.factory_reset
     ARGUMENTS.overlays = getattr(options, "overlay", ())
-    if ARGUMENTS.factory_reset and ARGUMENTS.target.name not in FACTORY_RESETS:
+    ARGUMENTS.insecure_adb = options.insecure_adb
+    if ARGUMENTS.factory_reset and not (
+        isinstance(ARGUMENTS.target.installs, FireOs6 | OneSlot)
+        and ARGUMENTS.target.unlock
+    ):
         raise FatalError(
-            message=f"{ARGUMENTS.target.name} takes no --factory-reset: only"
-            f" {', '.join(sorted(FACTORY_RESETS))} install a Fire OS 6 build to"
-            " erase to."
+            message=f"{ARGUMENTS.target.name} takes no --factory-reset for the"
+            f" {ARGUMENTS.target.device.title}: it erases userdata anyway."
         )
     device = ARGUMENTS.target.device
     if ARGUMENTS.target.name == STOCK:
@@ -613,9 +632,17 @@ def option_parents(*, hidden: bool = False) -> dict[str, argparse.ArgumentParser
         (
             "--factory-reset",
             (
-                "erase userdata and install the target's Fire OS 6 build in both"
-                " slots, where the target otherwise keeps the Echo's Wi-Fi and"
-                " Alexa setup"
+                "erase userdata before the target's install, and on Fire OS 6"
+                " install the target's build in both slots, where the target"
+                " otherwise keeps the Echo's Wi-Fi and Alexa setup"
+            ),
+        ),
+        (
+            "--insecure-adb",
+            (
+                "let any computer use the rooted Echo's root adb, over USB and"
+                " Wi-Fi port 5555, with no key; anyone on its network gets a"
+                " root shell. Without it, adb takes only this computer's key"
             ),
         ),
         (
@@ -698,8 +725,10 @@ def parsed() -> argparse.Namespace:
         ("end_in_fireos", False),
         ("factory_reset", False),
         ("force", False),
+        ("insecure_adb", False),
         ("no_update_check", False),
         ("no_wait", False),
+        ("only_userdata", False),
         ("select_a", False),
         ("target", None),
         ("verbose", False),
@@ -720,7 +749,7 @@ def parsed() -> argparse.Namespace:
         SURVEY: set(),
         TWRP: {"force"},
         WRITE_TEST: set(),
-    }.get(options.command, {"factory_reset", "force"})
+    }.get(options.command, {"factory_reset", "force", "insecure_adb"})
     if laser_options(parser, options):
         takes = {"device", "force"}
     elif loader_rules(parser, options):
@@ -733,6 +762,7 @@ def parsed() -> argparse.Namespace:
             "end_in_fireos",
             "factory_reset",
             "force",
+            "insecure_adb",
             "no_wait",
         }
         - takes
@@ -771,6 +801,8 @@ def reported() -> None:
                 f" {error.timeout:.0f} seconds"
             )
         )
+    finally:
+        screen.release()
 
 
 def stock_build(*, device: Device, force: bool, wanted: str) -> None:

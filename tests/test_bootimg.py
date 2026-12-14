@@ -21,6 +21,11 @@ if TYPE_CHECKING:
 
 BUSYBOX = b"\x7fELF busybox"
 ELF = b"\x7fELF magisk"
+FOSFLAGS = (
+    b"function unset_adb_persistent_property()\n{\n}\n"
+    b"if [ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 ]; then\n    on\nelse\n"
+    b"        unset_adb_persistent_property\nfi\n"
+)
 PAGE = 2048
 RAMDISK = {
     b"default.prop": (
@@ -33,6 +38,8 @@ RAMDISK = {
     b"sbin": (0o40755, b""),
     b"verity_key": (0o100644, b"key"),
 }
+ROOT_CHECK = bytes.fromhex("40008052fd030091f30b00f9ebffff97")
+THUMB_ROOT_CHECK = bytes.fromhex("10b5022000f00cf8")
 
 
 def kernel(*, image: bytes, tail: bytes = b"dtb") -> bytes:
@@ -63,7 +70,11 @@ def magiskinit() -> bytes:
     )
 
 
-def stock_boot(*, command_line: bytes = b"console=tty0") -> bytes:
+def stock_boot(
+    *,
+    command_line: bytes = b"console=tty0",
+    files: dict[bytes, tuple[int, bytes]] | None = None,
+) -> bytes:
     header = bytearray(PAGE)
     header[:8] = b"ANDROID!"
     header[36:40] = struct.pack("<I", PAGE)
@@ -71,7 +82,7 @@ def stock_boot(*, command_line: bytes = b"console=tty0") -> bytes:
     return bootimg.boot_pack(
         header=header,
         kernel=kernel(image=b"linux skip_initramfs\0 rest"),
-        ramdisk=gzip.compress(data=bootimg.cpio(files=RAMDISK), mtime=0),
+        ramdisk=gzip.compress(data=bootimg.cpio(files=files or RAMDISK), mtime=0),
     )
 
 
@@ -127,6 +138,21 @@ def test_boot_image_needs_room_on_the_command_line(
     )
     assert len(header) == PAGE
     assert header[64:576].endswith(b" androidboot.selinux=permissive\0")
+
+
+def test_boot_image_with_adb_open_to_any_computer(*, tmp_path: pathlib.Path) -> None:
+    fireos = tmp_path / "fireos.zip"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(data=stock_boot(), zinfo_or_arcname="boot.img")
+    image = bootimg.boot_image(
+        fireos=fireos, key=None, magisk=magisk_zip(path=tmp_path / "m.zip")
+    )
+    files = bootimg.cpio_files(data=gzip.decompress(data=unpack(image=image)[2]))
+    assert files[b"default.prop"][1] == (
+        b"ro.secure=0\nro.debuggable=1\npersist.sys.usb.config=adb\n"
+        b"ro.adb.secure=0\nservice.adb.tcp.port=5555\n"
+    )
+    assert b"adb_keys" not in files
 
 
 def test_boot_pack() -> None:
@@ -223,6 +249,131 @@ def test_magisk_kernel() -> None:
     stream = zlib.decompressobj(wbits=31)
     assert stream.decompress(patched[512:]) == b"linux want_initramfs\0 rest"
     assert stream.unused_data == b"dtb"
+
+
+def test_root_adb_boot(*, tmp_path: pathlib.Path) -> None:
+    fireos = tmp_path / "fireos.zip"
+    adbd = b"head" + ROOT_CHECK + b"tail"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(
+            data=stock_boot(files={**RAMDISK, b"sbin/adbd": (0o100750, adbd)}),
+            zinfo_or_arcname="boot.img",
+        )
+    image = bootimg.root_adb_boot(fireos=fireos, key=b"QAAAAkey me@host\n")
+    header, kernel_image, ramdisk = unpack(image=image)
+    stock_header, stock_kernel, _ = unpack(image=stock_boot())
+    assert header[64:576] == stock_header[64:576]
+    assert kernel_image == stock_kernel
+    files = bootimg.cpio_files(data=gzip.decompress(data=ramdisk))
+    assert files[b"sbin/adbd"] == (
+        0o100750,
+        b"head" + ROOT_CHECK[:12] + bytes.fromhex("20008052") + b"tail",
+    )
+    assert files[b"default.prop"][1] == (
+        b"ro.secure=1\nro.debuggable=0\npersist.sys.usb.config=adb\n"
+        b"ro.adb.secure=1\nservice.adb.tcp.port=5555\n"
+    )
+    assert files[b"adb_keys"] == (0o100644, b"QAAAAkey me@host\n")
+    assert files[b"fstab.mt8163"][1] == b"/dev/system /system ext4 ro wait\n"
+    assert files[b"init"] == RAMDISK[b"init"]
+    assert b"init.fosflags.sh" not in files
+
+
+def test_root_adb_boot_keeps_adb_on_in_the_ramdisk(*, tmp_path: pathlib.Path) -> None:
+    fireos = tmp_path / "fireos.zip"
+    adbd = b"head" + THUMB_ROOT_CHECK + b"tail"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(
+            data=stock_boot(
+                files={
+                    **RAMDISK,
+                    b"init.fosflags.sh": (0o100750, FOSFLAGS),
+                    b"sbin/adbd": (0o100750, adbd),
+                }
+            ),
+            zinfo_or_arcname="boot.img",
+        )
+    assert bootimg.ramdisk_fosflags(fireos=fireos)
+    image = bootimg.root_adb_boot(fireos=fireos, key=b"QAAAAkey\n")
+    files = bootimg.cpio_files(data=gzip.decompress(data=unpack(image=image)[2]))
+    assert files[b"sbin/adbd"] == (
+        0o100750,
+        b"head" + THUMB_ROOT_CHECK[:4] + bytes.fromhex("012000bf") + b"tail",
+    )
+    assert files[b"init.fosflags.sh"] == (
+        0o100750,
+        (
+            b"function unset_adb_persistent_property()\n{\n}\n"
+            b"if true; then\n    on\nelse\n        true\nfi\n"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        FOSFLAGS.replace(b"$FOS_FLAGS_ADB_ON", b"$OTHER"),
+        FOSFLAGS.replace(b"        unset_adb_persistent_property\n", b""),
+    ],
+)
+def test_root_adb_boot_needs_the_fosflags_adb_lines(
+    *, script: bytes, tmp_path: pathlib.Path
+) -> None:
+    fireos = tmp_path / "fireos.zip"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(
+            data=stock_boot(
+                files={
+                    **RAMDISK,
+                    b"init.fosflags.sh": (0o100750, script),
+                    b"sbin/adbd": (0o100750, THUMB_ROOT_CHECK),
+                }
+            ),
+            zinfo_or_arcname="boot.img",
+        )
+    with pytest.raises(expected_exception=FatalError, match="does not hold the adb"):
+        bootimg.root_adb_boot(fireos=fireos, key=None)
+
+
+def test_root_adb_boot_with_adb_open_to_any_computer(*, tmp_path: pathlib.Path) -> None:
+    fireos = tmp_path / "fireos.zip"
+    adbd = b"head" + ROOT_CHECK + b"tail"
+    with zipfile.ZipFile(file=fireos, mode="w") as archive:
+        archive.writestr(
+            data=stock_boot(
+                files={
+                    **RAMDISK,
+                    b"adb_keys": (0o100644, b"QAAAAold\n"),
+                    b"sbin/adbd": (0o100750, adbd),
+                }
+            ),
+            zinfo_or_arcname="boot.img",
+        )
+    image = bootimg.root_adb_boot(fireos=fireos, key=None)
+    files = bootimg.cpio_files(data=gzip.decompress(data=unpack(image=image)[2]))
+    assert files[b"default.prop"][1] == (
+        b"ro.secure=1\nro.debuggable=0\npersist.sys.usb.config=adb\n"
+        b"ro.adb.secure=0\nservice.adb.tcp.port=5555\n"
+    )
+    assert b"adb_keys" not in files
+
+
+@pytest.mark.parametrize(
+    "adbd",
+    [
+        b"no check here",
+        ROOT_CHECK + ROOT_CHECK,
+        ROOT_CHECK[:12] + b"call",
+        ROOT_CHECK + THUMB_ROOT_CHECK,
+        THUMB_ROOT_CHECK[:4] + b"\x00\xf0\x0c\x00",
+        THUMB_ROOT_CHECK[:4] + b"\x00\xf0\x0c\xe8",
+        b"x" + THUMB_ROOT_CHECK,
+        b"xx" + ROOT_CHECK,
+    ],
+)
+def test_root_adbd_needs_exactly_one_root_check(*, adbd: bytes) -> None:
+    with pytest.raises(expected_exception=FatalError, match="where it needs exactly"):
+        bootimg.root_adbd(adbd=adbd)
 
 
 def unpack(*, image: bytes) -> tuple[bytes, bytes, bytes]:

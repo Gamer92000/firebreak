@@ -20,7 +20,14 @@ from typing import IO, TYPE_CHECKING
 
 from firebreak import updates
 from firebreak.android.adbkey import public_key
-from firebreak.android.bootimg import boot_image, cpio, magisk_db, magisk_files
+from firebreak.android.bootimg import (
+    boot_image,
+    cpio,
+    magisk_db,
+    magisk_files,
+    ramdisk_fosflags,
+    root_adb_boot,
+)
 from firebreak.android.ota import transfer_list
 from firebreak.cache import (
     CACHE,
@@ -33,7 +40,14 @@ from firebreak.cache import (
     system_sliced,
     write_slices,
 )
-from firebreak.devices import BUILDS, BY_NAME, LOADER_UNLOCKS, biscuit
+from firebreak.devices import (
+    BUILDS,
+    BY_NAME,
+    FASTBRICKS,
+    KAMAKIRI_UNLOCKS,
+    LOADER_UNLOCKS,
+    biscuit,
+)
 from firebreak.host import (
     DOT_TEMPORARY_DIRECTORY,
     PUSH_TRIES,
@@ -48,14 +62,19 @@ from firebreak.host import (
 from firebreak.probe import read_recovery
 from firebreak.recovery import MD5_DIGITS
 from firebreak.twrp import (
+    DISK,
     ask_fastboot,
+    detect_dd,
+    no_truncate,
     partition_table,
+    partitions,
     restart_into_twrp,
     wait_for_twrp,
     write_system,
 )
 from firebreak.ui import (
     ARGUMENTS,
+    ISSUES,
     PROGRESS,
     SESSION,
     FatalError,
@@ -66,7 +85,7 @@ from firebreak.ui import (
     title,
     warn,
 )
-from firebreak.unlock import amonet_chain, kamakiri_chain, restart_refusals
+from firebreak.unlock import amonet_chain, kaeru_chain, restart_refusals
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -84,9 +103,11 @@ BOOT_ROOT = Download(
 BOOT_ROOT_INSTALL = "Installing zip file '/sdcard/boot-root.zip'"
 BUILD_NAME = "ro.build.version.name="
 BUILD_OK = "build-ok"
+DISCARD_KEPT = "discard-kept"
 ERASED_OK = "erased-ok"
 FASTBOOT_WAIT = 120
 HIDE_WAIT = 60
+HOSTS_OK = "hosts-ok"
 HOST_KEY = pathlib.Path.home() / ".android" / "adbkey"
 INSTALL_STEPS = 5
 KEY_TYPES = {
@@ -107,6 +128,7 @@ MIGRATION_FAILED = frozenset({
 })
 MOUNT_OK = "mount-ok"
 PRIVATE_KEY = "device_private_key"
+ROOTED_SLOT = "rooted-slot"
 SETUP_WAIT = 300
 SIDE_FILES = ("-journal", "-wal")
 SIGNATURE = "signature_algorithm"
@@ -129,6 +151,7 @@ UPDATE_HOSTS = (
 UPTIME_OK = "uptime-ok"
 VERIFIED = "persist.puffin.verify_migration"
 VERIFIED_OK = "verified-ok"
+WIPED_OK = "wiped-ok"
 ZIP_OK = "zip-ok"
 
 
@@ -143,7 +166,7 @@ class Shell(enum.Enum):
 set -e
 umount /sdcard /data 2>/dev/null || true
 d={BY_NAME}/userdata
-mke2fs -q -t ext4 -b 4096 "$d" $(( $(blockdev --getsize64 "$d") / 4096 - 256 ))
+mke2fs -q -t ext4 -b 4096 "$d" $(( $(blockdev --getsz "$d") / 8 - 256 ))
 mount -t ext4 "$d" /data
 mountpoint -q /data
 """
@@ -160,14 +183,51 @@ m=/tmp/fireos-system
 mkdir -p $m
 mountpoint -q $m || mount -t ext4 {system} $m
 f=$m/etc/init.fosflags.sh
-sed -i 's/if \\[ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 \\]; then/if true; then/; \
+if [ {fosflags} = 1 ]; then
+  sed -i 's/if \\[ $(( $FOS_FLAGS_ADB_ON & $FOSFLAGS )) != 0 \\]; then/if true; then/; \
 s/^\\( *\\)unset_adb_persistent_property$/\\1true/' "$f"
+  grep -q 'if true; then' "$f"
+  if grep -q '^ *unset_adb_persistent_property$' "$f"; then exit 1; fi
+fi
 for h in {hosts}; do
   grep -q " $h\\$" $m/etc/hosts || echo "127.0.0.1 $h" >> $m/etc/hosts
 done
-grep -q 'if true; then' "$f"
-grep -q '^ *unset_adb_persistent_property$' "$f" && exit 1
 sync; umount $m
+"""
+    FORMATTED = """\
+umount /sdcard 2>/dev/null; umount /data 2>/dev/null; umount /cache 2>/dev/null
+grep -q -E " /(cache|data|sdcard) " /proc/mounts && exit 1
+for p in cache userdata; do
+m=/$p
+[ $p = userdata ] && m=/data
+b={by_name}/$p
+mke2fs -t ext4 -b 4096 $b $(( $(blockdev --getsz $b) / 8 )) >/dev/null 2>&1 || exit 1
+e2fsdroid -e -S /file_contexts -a $m $b >/dev/null 2>&1 || exit 1
+mount -t ext4 -o noatime,nosuid,nodev,noauto_da_alloc,discard $b $m || exit 1
+done
+mkdir -p /data/media/0 || exit 1
+chown 1023:1023 /data/media /data/media/0 || exit 1
+chmod 770 /data/media /data/media/0 || exit 1
+restorecon -R /data/media || exit 1
+mount -o bind /data/media/0 /sdcard || exit 1"""
+    WIPED = """\
+d={by_name}/userdata
+n=$(( $(blockdev --getsz "$d") / 8 - 512 ))
+[ "$n" -gt 4096 ] || exit 1
+touch /data/.firebreak-wipe || exit 1
+{dd} if=/dev/urandom of="$d" bs=4096 seek=$n count=256{no_truncate} \\
+  2>/tmp/firebreak-write
+grep -q "^256+0 records out" /tmp/firebreak-write || exit 1
+sync
+{format}
+[ -e /data/.firebreak-wipe ] && exit 1
+grep -q " /sdcard " /proc/mounts || exit 1
+echo 3 > /proc/sys/vm/drop_caches; blockdev --flushbufs "$d"
+z=$(dd if=/dev/zero bs=4096 count=256 2>/dev/null | md5sum)
+r=$({dd} if="$d" bs=4096 skip=$n count=256 2>/tmp/firebreak-read | md5sum)
+grep -q "^256+0 records in" /tmp/firebreak-read || exit 1
+[ "$r" = "$z" ] || echo "{kept} TWRP $(getprop ro.twrp.version), $(uname -r)"
+echo {ok}
 """
     UPDATES = """\
 m=/tmp/fireos6-system
@@ -182,13 +242,16 @@ for s in a b; do
   if [ -f $p ] && [ -f $h ]; then
     echo fos6-$s
     if grep -q '^ro.adb.secure=' $p; then
-      sed -i 's|^ro.adb.secure=.*|ro.adb.secure=1|' $p
+      sed -i 's|^ro.adb.secure=.*|ro.adb.secure={secure}|' $p
     else
-      echo ro.adb.secure=1 >> $p
+      echo ro.adb.secure={secure} >> $p
     fi
-    cat {key} > $m/adb_keys
-    chmod 0644 $m/adb_keys
-    chcon u:object_r:adb_keys_file:s0 $m/adb_keys 2>/dev/null
+    rm -f $m/adb_keys
+    if [ {secure} = 1 ]; then
+      cat {key} > $m/adb_keys
+      chmod 0644 $m/adb_keys
+      chcon u:object_r:adb_keys_file:s0 $m/adb_keys 2>/dev/null
+    fi
     if [ -n "$r" ]; then
       grep -h -A 1 '^service otad ' $r | grep -q '^ *disabled$' || \
 sed -i 's|^service otad .*|&\\n    disabled|' $r
@@ -207,7 +270,8 @@ sed -i 's|^service update_engine .*|&\\n    disabled|' $u
     [ -n "$u" ] && ! sed -n '/^service update_engine /,/^[^ ]/p' $u | \
 grep -q '^ *disabled$' && k=
     [ -n "$k" ] && echo off-$s
-    grep -qx 'ro.adb.secure=1' $p && cmp -s {key} $m/adb_keys && echo locked-$s
+    if [ {secure} = 1 ]; then cmp -s {key} $m/adb_keys; else [ ! -e $m/adb_keys ]; fi \
+&& grep -qx 'ro.adb.secure={secure}' $p && echo adb-$s
   fi
   umount $m
 done
@@ -271,6 +335,10 @@ def adb_key() -> bytes:
             f" unlock lets only the adb key in it into the {title()}, so nothing"
             " was written."
         )
+    with contextlib.suppress(OSError):
+        named = path.with_suffix(".pub").read_bytes().splitlines()[:1]
+        if named and named[0].split()[:1] == [key.strip()]:
+            return named[0].rstrip() + b"\n"
     return key
 
 
@@ -421,6 +489,25 @@ def confirm_migration() -> None:
     SESSION.migration_confirmed = True
 
 
+def confirm_upgrade(*, build: str, moved: bool = False) -> None:
+    if (
+        moved
+        or SESSION.migration_confirmed
+        or SESSION.stock_seen
+        or SESSION.upgrade_confirmed
+        or not outdated(build=build)
+    ):
+        return
+    confirm(
+        force=SESSION.no_wait,
+        what=f"This {title()} holds Fire OS 6 {build}. firebreak installs"
+        f" Fire OS 6 {ARGUMENTS.target.installs.build} over it in both slots."
+        " That keeps its setup and the rest of /data, but replaces /system, so"
+        " anything added there has to be installed again",
+    )
+    SESSION.upgrade_confirmed = True
+
+
 def erased(*, path: str, wiped: bool) -> None:
     shell = Shell.ZEROED if wiped else Shell.DELETED
     said = adb_shell(command=shell.value.format(ok=ERASED_OK, path=path))
@@ -469,40 +556,6 @@ def from_fireos5_twrp(*, install: Callable[[], object]) -> object:
     return install()
 
 
-def hide_updater() -> None:
-    if ARGUMENTS.target.device in LOADER_UNLOCKS:
-        return  # the rooted stock this unlock installs starts no updater service
-
-    def hidden() -> bool:
-        output = adb_shell(command=f"su -c 'dumpsys package {UPDATER}'", timeout=60)
-        return any(
-            line.strip().startswith("User 0:") and "hidden=true" in line
-            for line in output.split(sep="\n")
-        )
-
-    if hidden():
-        return
-    delay = 1
-    deadline = time.monotonic() + HIDE_WAIT
-    while True:
-        adb_shell(command=f"su -c 'pm hide {UPDATER}'", timeout=60)
-        if hidden():
-            return
-        left = deadline - time.monotonic()
-        if left <= 0:
-            raise FatalError(
-                message=f"{UPDATER} is not hidden; an update would replace the"
-                " boot image and remove root"
-            )
-        if delay == 1:
-            warn(
-                text=f"{UPDATER} is not hidden yet. The {title()} may still be"
-                " starting, so this tries again for up to a minute."
-            )
-        time.sleep(min(delay, left))
-        delay *= 2
-
-
 def install_and_root() -> None:
     zip_path = fetch(download=BOOT_ROOT)
     if "boot_a_x" in partition_table():
@@ -528,12 +581,14 @@ def install_and_root() -> None:
         else []
     )
     moving = "moving" in said
-    if moving and ("pending" in said or "verified" not in said):
+    moved = moving and ("pending" in said or "verified" not in said)
+    if moved:
         if "pending" in said and not bridged:
             write_bridge_to(slots=(other_slot(slot=active),))
         move_setup(moved="pending" not in said, zip_path=zip_path)
     wiped = not build
     upgraded = not wiped and outdated(build=build)
+    confirm_upgrade(build=build, moved=moved)
     if not reset or not PROGRESS.steps:
         PROGRESS.steps = (
             PROGRESS.step
@@ -552,9 +607,7 @@ def install_fireos6(*, wipe: bool) -> None:
     build = ARGUMENTS.target.installs.build
     update_file = updates.download(build=build, builds=BUILDS[ARGUMENTS.target.device])
     if wipe:
-        PROGRESS.begin(estimate=10, label="wiping cache and data")
-        for part in ("cache", "data"):
-            adb_shell(command="twrp wipe " + part, timeout=120)
+        wipe_userdata()
     update = "/sdcard/update.zip"
     command = ARGUMENTS.target.device.fastboot_command
     for index, slot in enumerate(iterable=("first", "second")):
@@ -612,7 +665,10 @@ def installed_build(*, slot: str) -> str:
         f" mount -o ro {BY_NAME}/system_{slot} $m && echo {MOUNT_OK};"
         " cat $m/system/build.prop $m/build.prop 2>/dev/null"
         " | grep -m 1 '^ro.build.version.name=';"
-        f" umount $m; echo {BUILD_OK}",
+        " { [ -f $m/adb_keys ] ||"
+        " grep -qs ' softwareupdates.amazon.com$' $m/system/etc/hosts $m/etc/hosts;"
+        " }"
+        f" && echo {ROOTED_SLOT}; umount $m; echo {BUILD_OK}",
         timeout=60,
     ).split(sep="\n")
     if said[-1:] != [BUILD_OK]:
@@ -628,6 +684,8 @@ def installed_build(*, slot: str) -> str:
             + " A slot that never mounts needs --factory-reset, which installs Fire"
             f" OS 6 {ARGUMENTS.target.installs.build} without reading it."
         )
+    if ROOTED_SLOT not in said:
+        SESSION.stock_seen = True
     name = next(
         (line.partition("=")[2] for line in said if line.startswith(BUILD_NAME)), ""
     )
@@ -636,7 +694,7 @@ def installed_build(*, slot: str) -> str:
     if not name.startswith("Fire OS 6"):
         return ""
     build = build_number(name=name)
-    if build not in BUILDS[ARGUMENTS.target.device]:
+    if build not in BUILDS[ARGUMENTS.target.device] and not outdated(build=build):
         raise FatalError(
             message=f"slot {slot} holds {name}, a Fire OS 6 build firebreak does not"
             " know, so it does not patch it; its Fire OS and data are as they were."
@@ -669,7 +727,7 @@ def leave_fireos5(*, reboot: Callable[[], object]) -> None:
         )
     if not ARGUMENTS.factory_reset:
         confirm_migration()
-        hide_updater()
+        set_updater_hidden(hidden=True)
         wait_staged()
         check_staged(booted=True)
     reboot()
@@ -687,6 +745,10 @@ def left_recovery(*, doing: str, since: float) -> None:
             f" {MIGRATE_BUILD} was meant to {doing}, so the run stopped there. Its"
             f" data is as Fire OS 6 {MIGRATE_BUILD} left it. " + again()
         )
+
+
+def lock_key() -> bytes | None:
+    return None if ARGUMENTS.insecure_adb else adb_key()
 
 
 def move_setup(*, moved: bool, zip_path: pathlib.Path) -> None:
@@ -747,8 +809,8 @@ def reboot_rooted() -> None:
             return
     raise FatalError(
         message=f"the {title()} did not take `adb reboot`. boot-root.zip is installed,"
-        f" so unplug the {title()}'s power and plug it back in to start rooted"
-        " Fire OS 6."
+        f" so unplug the {title()}'s power and plug it back in without holding"
+        " any button to start rooted Fire OS 6."
     )
 
 
@@ -775,13 +837,19 @@ def root_slot(*, build: str, wiped: bool, zip_path: pathlib.Path) -> None:
             message=f"boot-root.zip ended without patching slot {slot}, which holds"
             f" Fire OS 6 {build}. " + again()
         )
-    with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
-        key = pathlib.Path(temporary) / ADB_KEY.name
-        key.write_bytes(data=adb_key())
-        push_checked(local=key, remote=ADB_KEY)
+    key = lock_key()
+    if key:
+        with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
+            local = pathlib.Path(temporary) / ADB_KEY.name
+            local.write_bytes(data=key)
+            push_checked(local=local, remote=ADB_KEY)
     off = adb_shell(
         command=Shell.UPDATES.value.format(
-            by_name=BY_NAME, hosts=" ".join(UPDATE_HOSTS), key=ADB_KEY, ok=UPDATES_OK
+            by_name=BY_NAME,
+            hosts=" ".join(UPDATE_HOSTS),
+            key=ADB_KEY,
+            ok=UPDATES_OK,
+            secure=int(bool(key)),
         ),
         timeout=60,
     ).split(sep="\n")
@@ -792,14 +860,62 @@ def root_slot(*, build: str, wiped: bool, zip_path: pathlib.Path) -> None:
             message="Amazon's updates were not blocked in Fire OS 6's"
             f" slot {' and '.join(missed or [slot])}. " + again()
         )
-    open_slots = sorted(name for name in found | {slot} if f"locked-{name}" not in off)
-    if open_slots:
+    unset = sorted(name for name in found | {slot} if f"adb-{name}" not in off)
+    if unset:
+        wanted = "locked to this computer's key" if key else "opened to any computer"
         raise FatalError(
-            message="adb was not locked to this computer's key in Fire OS 6's"
-            f" slot {' and '.join(open_slots)}. " + again()
+            message=f"adb was not {wanted} in Fire OS 6's"
+            f" slot {' and '.join(unset)}. " + again()
         )
     PROGRESS.begin(estimate=60, label=f"waiting for rooted Fire OS 6 {build}")
     reboot_rooted()
+
+
+def set_updater_hidden(*, hidden: bool) -> None:
+    if ARGUMENTS.target.device in LOADER_UNLOCKS:
+        return  # the rooted stock this unlock installs starts no updater service
+    rooted = "uid=0" in adb_shell(command="id", timeout=30)
+
+    def as_root(command: str) -> str:
+        return command if rooted else "su -c " + shlex.quote(s=command)
+
+    def placed() -> bool:
+        output = adb_shell(command=as_root(f"dumpsys package {UPDATER}"), timeout=60)
+        return any(
+            line.strip().startswith("User 0:")
+            and f"hidden={str(hidden).lower()}" in line
+            for line in output.split(sep="\n")
+        )
+
+    if placed():
+        return
+    state = "hidden" if hidden else "shown"
+    delay = 1
+    deadline = time.monotonic() + HIDE_WAIT
+    while True:
+        adb_shell(
+            command=as_root(f"pm {'hide' if hidden else 'unhide'} {UPDATER}"),
+            timeout=60,
+        )
+        if placed():
+            return
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise FatalError(
+                message=f"{UPDATER} is not {state}; "
+                + (
+                    "an update would replace the boot image and remove root"
+                    if hidden
+                    else f"the {title()}'s setup cannot finish without it"
+                )
+            )
+        if delay == 1:
+            warn(
+                text=f"{UPDATER} is not {state} yet. The {title()} may still be"
+                " starting, so this tries again for up to a minute."
+            )
+        time.sleep(min(delay, left))
+        delay *= 2
 
 
 def setup_state() -> list[str]:
@@ -923,12 +1039,14 @@ def stage_install_fireos(*, reboot: bool = True, slot: str = "") -> None:
         PROGRESS.begin(estimate=120, label="writing Fire OS 5.5.5.4's /system")
         slices, want, blocks = system_image(package=ARGUMENTS.target.installs.package)
         write_system(blocks=blocks, slices=slices, system=system, want=want)
-        body = Shell.SYSTEM.value.format(hosts=" ".join(UPDATE_HOSTS), system=system)
+        body = Shell.SYSTEM.value.format(
+            fosflags=1, hosts=" ".join(UPDATE_HOSTS), system=system
+        )
         if not adb_script(body=body, name="system.sh", work=work):
             raise FatalError(message="patching /system failed")
 
         PROGRESS.begin(estimate=10, label="writing the boot image and Magisk")
-        data = boot_image(fireos=fireos, key=adb_key(), magisk=magisk)
+        data = boot_image(fireos=fireos, key=lock_key(), magisk=magisk)
         wrong = write_boot(data=data, target=boot)
         if wrong:
             raise FatalError(
@@ -948,8 +1066,66 @@ def stage_install_fireos6() -> None:
 
 
 def stage_install_kamakiri() -> None:
-    kamakiri_chain()
+    kaeru_chain(unlock=KAMAKIRI_UNLOCKS[ARGUMENTS.target.device])
     install_and_root()
+
+
+def stage_install_root_adb() -> None:
+    installs = ARGUMENTS.target.installs
+    kaeru_chain(unlock=FASTBRICKS[ARGUMENTS.target.device])
+    part = partitions()
+    boot, system = (f"{DISK}p{part[name][0]}" for name in ("boot", "system"))
+    build = "" if ARGUMENTS.factory_reset else system_build(system=system)
+    if build.isdigit() and int(build) > int(installs.build):
+        raise FatalError(
+            message=f"the {title()} holds Fire OS build {build}, newer than"
+            f" {installs.build}, the one firebreak roots, so nothing was written."
+        )
+    upgrade = build != installs.build
+    if upgrade and not (
+        ARGUMENTS.factory_reset or SESSION.stock_seen or SESSION.upgrade_confirmed
+    ):
+        held = f"Fire OS build {build}" if build else "a /system with no build"
+        confirm(
+            force=SESSION.no_wait,
+            what=f"This {title()} holds {held}. firebreak writes"
+            f" build {installs.build}'s /system over it. That keeps its setup and"
+            " the rest of /data, but anything added to /system has to be installed"
+            " again",
+        )
+        SESSION.upgrade_confirmed = True
+    PROGRESS.steps = PROGRESS.step + ARGUMENTS.factory_reset + upgrade + 3
+    fireos = fetch(download=installs.package)
+    image = root_adb_boot(fireos=fireos, key=lock_key())
+    if ARGUMENTS.factory_reset:
+        wipe_userdata()
+    with tempfile.TemporaryDirectory(dir=CACHE) as temporary:
+        work = pathlib.Path(temporary)
+        if upgrade:
+            PROGRESS.begin(
+                estimate=120, label=f"writing build {installs.build}'s /system"
+            )
+            slices, want, blocks = system_image(package=installs.package)
+            write_system(blocks=blocks, slices=slices, system=system, want=want)
+        PROGRESS.begin(estimate=5, label="keeping adb on and blocking updates")
+        body = Shell.SYSTEM.value.format(
+            fosflags=int(not ramdisk_fosflags(fireos=fireos)),
+            hosts=" ".join(UPDATE_HOSTS),
+            system=system,
+        )
+        if not adb_script(body=body, name="system.sh", work=work):
+            raise FatalError(message="patching /system failed")
+    PROGRESS.begin(estimate=10, label="writing the root adb boot image")
+    wrong = write_boot(data=image, target=boot)
+    if wrong:
+        raise FatalError(
+            message=f"the root adb boot image did not verify on the {title()}" + wrong
+        )
+    PROGRESS.begin(
+        estimate=390 if upgrade else 40,
+        label=f"waiting for root adb on build {installs.build}",
+    )
+    run(arguments=["adb", "reboot"])
 
 
 def stage_replace_twrp() -> None:
@@ -1008,6 +1184,38 @@ def still_in_recovery() -> bool:
         time.sleep(5)
 
 
+def system_build(*, system: str) -> str:
+    PROGRESS.begin(estimate=5, label="reading the installed Fire OS build")
+    said = adb_shell(
+        command="m=/tmp/installed-system; mkdir -p $m; umount $m 2>/dev/null;"
+        f" mount -o ro {system} $m && echo {MOUNT_OK};"
+        " grep -m 1 '^ro.build.version.number=' $m/build.prop 2>/dev/null;"
+        f" umount $m; echo {BUILD_OK}",
+        timeout=60,
+    ).split(sep="\n")
+    if said[-1:] != [BUILD_OK]:
+        raise FatalError(
+            message=f"the {title()} did not say which Fire OS build it holds;"
+            " its Fire OS and data are as they were. " + again()
+        )
+    if MOUNT_OK not in said:
+        raise FatalError(
+            message=f"the {title()} did not mount its system, so this run cannot"
+            " tell which build it holds; its Fire OS and data are as they were. "
+            + again()
+            + " A system that never mounts needs --factory-reset, which installs"
+            f" build {ARGUMENTS.target.installs.build}'s /system without reading it."
+        )
+    return next(
+        (
+            line.partition("=")[2].strip()
+            for line in said
+            if line.startswith("ro.build.version.number=")
+        ),
+        "",
+    )
+
+
 def system_chunks(
     *, name: str, new_data: IO[bytes], ranges: list[tuple[int, int]]
 ) -> Iterator[bytes]:
@@ -1060,6 +1268,20 @@ def twrp_by_fastboot(*, command: bytes) -> None:
             + again()
         )
     wait_for_twrp()
+
+
+def update_hosts_blocked() -> bool:
+    said = adb_shell(
+        command=f"cat /system/etc/hosts; echo {HOSTS_OK}", timeout=30
+    ).split(sep="\n")
+    if said[-1:] != [HOSTS_OK]:
+        return False
+    blocked = {
+        words[1]
+        for words in (line.split() for line in said)
+        if len(words) > 1 and words[0] == "127.0.0.1"
+    }
+    return blocked >= set(UPDATE_HOSTS)
 
 
 def wait_migrated(*, since: float) -> None:
@@ -1121,6 +1343,44 @@ def wait_staged() -> None:
             )
             noted = True
         time.sleep(5)
+
+
+def wipe_userdata() -> None:
+    PROGRESS.begin(estimate=10, label="wiping cache and data")
+    if SESSION.screen is None:
+        adb_shell(command="twrp wipe cache", timeout=120)
+    detect_dd(asked=adb_shell)
+    said = adb_shell(
+        command=Shell.WIPED.value.format(
+            by_name=BY_NAME,
+            dd=SESSION.dd,
+            format="twrp format data"
+            if SESSION.screen is None
+            else Shell.FORMATTED.value.format(by_name=BY_NAME),
+            kept=DISCARD_KEPT,
+            no_truncate=no_truncate(),
+            ok=WIPED_OK,
+        ),
+        timeout=300,
+    )
+    if last_line(said=said).strip() != WIPED_OK:
+        raise FatalError(
+            message=f"wiping the {title()}'s userdata did not finish, so nothing"
+            " was installed, and its data may already be gone. " + again()
+        )
+    kept = next(
+        (line for line in said.split(sep="\n") if line.startswith(DISCARD_KEPT)),
+        "",
+    )
+    if kept:
+        PROGRESS.note(
+            message=f"The {title()}'s userdata did not read back as erased, so"
+            " its old data may still be readable. Continuing. Run"
+            f" {invocation(options=['report'])} afterwards and paste this"
+            f" message and what the report prints in an issue at {ISSUES}: the"
+            " report names the eMMC. TWRP and its kernel:"
+            f" {kept.removeprefix(DISCARD_KEPT).strip()}."
+        )
 
 
 def write_boot(*, data: bytes, target: str) -> str:

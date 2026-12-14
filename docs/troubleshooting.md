@@ -15,6 +15,13 @@
   a port that cannot power it. Where the run says boot0 may hold no
   preloader, run firebreak again first. If it fails the same way, unplug the
   Echo, run firebreak again, and plug it into another port.
+- A run that stops at `waiting for TWRP` after the fastbrick, with the Echo's
+  ring green, has been a USB path that loses fastboot's replies. The Echo was
+  back in its stock fastboot, and `fastboot getvar all` there stopped partway
+  with `Status read failed (Protocol error)`. Reported 2026-12-07 on a desktop
+  whose ports all sat behind hubs on its mainboard; the same Echo unlocked
+  from a notebook. Try another cable, a port on the computer itself, or
+  another computer.
 - A `/system` write that keeps failing with `failed to read copy response: EOF`
   can mean a poor USB connection. Unplug both ends of the cable, plug them back
   in firmly, and try another cable if it fails again.
@@ -161,12 +168,14 @@ raised build number against Amazon's updates. Amazon's update server offered
 nothing to that number on 2026-11-11, but `otad` still runs and the hosts file
 blocks nothing.
 
-On a Fire OS 6 build older than 8349, run a plain `unlock`. It downloads
-8349, reboots the Echo into TWRP and installs 8349 over the old build. It
-adds what is missing, and the Echo keeps its setup.
+On a Fire OS 6 build older than the default, 8888, run a plain `unlock`. It
+downloads the default, reboots the Echo into TWRP and installs it over the old
+build. It adds what is missing, and the Echo keeps its setup. The install
+replaces `/system`, so the run asks first; anything added there has to be
+installed again.
 
-On 8349, a plain `unlock` says the Echo is rooted and stops. To add what is
-missing there and keep the setup, start in its TWRP:
+On the default build, a plain `unlock` says the Echo is rooted and stops. To
+add what is missing there and keep the setup, start in its TWRP:
 
 ```sh
 uvx firebreak@latest twrp

@@ -20,7 +20,8 @@ from firebreak.host import (
     run,
     usb_serial,
 )
-from firebreak.mediatek.usbdl import MEDIATEK_VENDOR_ID, ProductId
+from firebreak.mediatek.libusb import bootrom_seen
+from firebreak.mediatek.usbdl import MEDIATEK_VENDOR_ID, ProductId, mediatek_ports
 from firebreak.report import labeled, whole
 from firebreak.states import State
 from firebreak.ui import SESSION, FatalError, asked_for, status, warn
@@ -30,6 +31,7 @@ if TYPE_CHECKING:
 
     from firebreak.plugin import Device, Target
 
+BOOTROM_POLL = 0.25
 DRIVER_CHECK = 10
 DRIVER_MISSES = 2
 DRIVER_MISSING = (
@@ -50,15 +52,24 @@ SYSFS_USB = pathlib.Path("/sys/bus/usb/devices")
 TWRP_ID = (0x18D1, 0xD001)
 USB_CACHE = 10 if sys.platform == "win32" else 1
 USB_TIMEOUT = 30
+WINDOWS_PATTERNS = ", ".join(
+    sorted(
+        {f"'USB\\VID_{vendor:04X}&PID_*'" for vendor in ECHO_VENDORS}
+        | {
+            f"'USB\\VID_{vendor:04X}&PID_{product:04X}\\*'"
+            for vendor, product in ECHO_IDS
+        }
+    )
+)
 WINDOWS_QUERY = r"""$ProgressPreference = "SilentlyContinue"
 $key = "DEVPKEY_Device_BusReportedDeviceDesc"
-Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue |
+Get-PnpDevice -PresentOnly -InstanceId PATTERNS -ErrorAction SilentlyContinue |
   Where-Object { $_.InstanceId -match "^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\" } |
   ForEach-Object {
     $id = $_.InstanceId
     $bus = Get-PnpDeviceProperty -InstanceId $id -KeyName $key -ErrorAction Ignore
     "{0}`t{1}" -f $id, $bus.Data
-  }"""
+  }""".replace("PATTERNS", WINDOWS_PATTERNS)
 
 
 @dataclasses.dataclass
@@ -97,6 +108,30 @@ class UsbDevice:
             f" {self.manufacturer or '<none>'!r} {self.product or '<none>'!r}"
             f" serial {serial}"
         )
+
+
+def adb_device() -> str | None:
+    try:
+        state = run(arguments=["adb", "get-state"], timeout=USB_TIMEOUT).stdout
+        if state.strip() not in {"device", "recovery"}:
+            return None
+        return whole(
+            marker=NAMED,
+            said=adb_shell(
+                command=f"getprop ro.product.device; echo {NAMED}",
+                timeout=USB_TIMEOUT,
+            ),
+        )
+    except subprocess.TimeoutExpired:
+        return None
+
+
+def bootrom_appeared() -> bool:
+    for _ in range(round(POLL / BOOTROM_POLL)):
+        time.sleep(BOOTROM_POLL)
+        if port_state() == State.BOOTROM:
+            return True
+    return False
 
 
 def check_target(*, target: Target) -> None:
@@ -174,6 +209,9 @@ def darwin_devices() -> list[UsbDevice]:
 
 
 def downloading() -> State | None:
+    fast = port_state()
+    if fast is not None:
+        return fast
     found = {(usb.vendor_id, usb.product_id) for usb in usb_seen()}
     if (MEDIATEK_VENDOR_ID, ProductId.BOOTROM) in found:
         return State.BOOTROM
@@ -222,10 +260,10 @@ def identify(*, found: list[UsbDevice] | None = None) -> Identity:
     }
     products = ", ".join(sorted({repr(usb.product) for usb in found})) or "nothing"
     if not named and usb_serial():
-        said = recovery_device()
+        said = adb_device()
         if said:
             named = {device for device in DEVICES if device.name == said}
-            products = f"{products}, and recovery's ro.product.device {said!r}"
+            products = f"{products}, and adb's ro.product.device {said!r}"
     return Identity(
         device=named.pop() if len(named) == 1 else None,
         how=f"USB product {products}",
@@ -281,7 +319,8 @@ def named_device() -> Identity:
                 waiting = False
             warn(
                 text="Waiting for the Echo to say which device it is, which it"
-                " does in fastboot and in a recovery. This continues by itself once"
+                " does in fastboot, in a recovery and in a Fire OS that answers adb."
+                " This continues by itself once"
                 " it does. An Echo that shows no light never says: hold its"
                 " bootrom with `firebreak short` first, and the run after that"
                 " reads the name from its flash."
@@ -292,27 +331,24 @@ def named_device() -> Identity:
                 waiting = False
             warn(text=NO_FASTBOOT_DRIVER)
         polls += 1
-        time.sleep(POLL)
+        if bootrom_appeared():
+            break
         identity = identify()
     if waiting:
         print()
     return identity
 
 
-def recovery_device() -> str | None:
+def port_state() -> State | None:
     try:
-        state = run(arguments=["adb", "get-state"], timeout=USB_TIMEOUT).stdout
-        if state.strip() != "recovery":
-            return None
-        return whole(
-            marker=NAMED,
-            said=adb_shell(
-                command=f"getprop ro.product.device; echo {NAMED}",
-                timeout=USB_TIMEOUT,
-            ),
-        )
-    except subprocess.TimeoutExpired:
-        return None
+        ports = set(mediatek_ports().values())
+    except OSError:
+        ports = set()
+    if ProductId.BOOTROM in ports or bootrom_seen():
+        return State.BOOTROM
+    if ProductId.PRELOADER in ports:
+        return State.PRELOADER
+    return None
 
 
 def short_gesture(*, device: Device | None) -> str:

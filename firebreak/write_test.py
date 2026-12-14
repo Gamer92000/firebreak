@@ -34,7 +34,7 @@ EMMC = (
 )
 EMMC_FORMAT = (
     "mke2fs -q -t ext4 -b 4096 {node}"
-    " $(( $(blockdev --getsize64 {node}) / 4096 - 256 )) && echo formatted"
+    " $(( $(blockdev --getsz {node}) / 8 - 256 )) && echo formatted"
 )
 EMMC_SPARE = 16
 EMMC_TARGET = "cache"
