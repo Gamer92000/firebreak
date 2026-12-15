@@ -229,6 +229,17 @@ commands for the Echo Dot (5th Generation):
       OS and its TWRP take adb from any computer, with no key. See
       docs/cannoli.md.
 
+commands for the Echo Dot with Clock (5th Generation):
+  stock [BUILD]
+      Amazon's Fire OS 8349 put back on both slots, TWRP gone, keeping
+      userdata; needs the soldered USB connection
+  unlock [TARGET], where TARGET is one of:
+    fireos6, the default
+        root adb on Fire OS 6 8349, keeping the Echo's setup, with TWRP in
+        slot B; firebreak makes the rooted system image itself, as it does
+        for Cannoli. Every cheesecake build ships the same bootloader and
+        TEE, so nothing here is one-way
+
 commands for the Echo Dot (3rd Generation):
   stock [BUILD]
       Amazon's Fire OS BUILD, 8349 when left out, which erases the whole

@@ -304,7 +304,10 @@ def test_recovery_packs_the_ramdisk_into_the_stock_boot_image() -> None:
         "TRAILER!!!": b"",
         "init.recovery.mt8519.rc": b"\n",
         "init.recovery.usb.rc": (cannoli_build.ASSETS / "usb.rc").read_bytes(),
-        "prop.default": b"ro.adb.secure=1\n\nro.adb.secure=0\nro.twrp.headless=1\n",
+        "prop.default": (
+            b"ro.adb.secure=1\n\nro.product.device=cannoli\n"
+            b"ro.adb.secure=0\nro.twrp.headless=1\n"
+        ),
         "sbin/cannoli-usb-bind.sh": (cannoli_build.ASSETS / "bind.sh").read_bytes(),
         "sbin/kept": b"left alone",
         "sbin/libminuitwrp.so": graphics,
@@ -370,6 +373,15 @@ def test_the_packaged_recipes_and_assets_are_complete() -> None:
     assert b"@SERIAL@" not in usb
     # as text: a Windows checkout ends its lines with CRLF
     assert (cannoli_build.ASSETS / "bind.sh").read_text().startswith("#!/sbin/sh\n")
+
+
+def test_named_product_renames_an_existing_product_and_appends_one() -> None:
+    renamed = cannoli_build.named_product(
+        b"ro.product.device=cannoli\nx=1\n", "cheesecake"
+    )
+    assert renamed == b"ro.product.device=cheesecake\nx=1\n"
+    appended = cannoli_build.named_product(b"ro.adb.secure=1\n", "brownie")
+    assert appended == b"ro.adb.secure=1\n\nro.product.device=brownie"
 
 
 def test_write_cpio_keeps_every_header_and_round_trips() -> None:

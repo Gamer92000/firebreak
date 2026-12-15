@@ -791,7 +791,7 @@ def test_recovery_is_packed_with_lzma_however_stock_labels_its_own_ramdisk(
     assert entries["sbin/brownie-leds.sh"] == (assets / "leds.sh").read_bytes()
     assert entries["sbin/libminuitwrp.so"] == GRAPHICS
     assert entries["prop.default"] == (
-        b"ro.adb.secure=1\n\nro.adb.secure=0\nro.twrp.headless=1\n"
+        b"ro.adb.secure=1\n\nro.product.device=brownie\nro.adb.secure=0\nro.twrp.headless=1\n"
     )
 
 
@@ -1002,7 +1002,7 @@ def test_the_loaders_are_brownie_s_four_and_none_is_written_to_uboot_b(
         ),
         (
             ["unlock", "--overlay", "anywhere.zip"],
-            "--overlay goes with --device brownie or cannoli, and unlock",
+            "--overlay goes with --device brownie or cannoli or cheesecake, and unlock",
         ),
     ],
 )

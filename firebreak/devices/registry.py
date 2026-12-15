@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from firebreak.devices import biscuit, brownie, cannoli, crown, donut, laser, radar
+from firebreak.devices import biscuit, brownie, cannoli, cheesecake, crown, donut, laser, radar
 
 if TYPE_CHECKING:
     from firebreak.cache import Download
@@ -15,6 +15,7 @@ SUPPORTED = (
     biscuit.CONFIG,
     brownie.CONFIG,
     cannoli.CONFIG,
+    cheesecake.CONFIG,
     crown.CONFIG,
     donut.CONFIG,
     laser.CONFIG,

@@ -13,7 +13,7 @@ import time
 from firebreak import cannoli_build, cannoli_repack, identify, overlay, updates
 from firebreak.android.ota import extract
 from firebreak.cache import CACHE, fetch, unpack
-from firebreak.devices import BUILDS, LOADER_UNLOCKS, brownie
+from firebreak.devices import BUILDS, LOADER_UNLOCKS, brownie, cheesecake
 from firebreak.devices.cannoli import Backup, LoadRam, Repack, Upgrade
 from firebreak.host import (
     access_error,
@@ -500,6 +500,8 @@ def nand() -> Nand:
     device = getattr(ARGUMENTS.target, "device", None)
     if device is brownie.BROWNIE:
         return brownie.NAND
+    if device is cheesecake.CHEESECAKE:
+        return cheesecake.NAND
     return Nand(
         assets=cannoli_build.ASSETS,
         boot_limit=cannoli_build.BOOT_LIMIT,

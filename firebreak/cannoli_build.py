@@ -174,6 +174,19 @@ def rebuild(image: fit.Fit, edits: list[tuple[int, int, bytes]]) -> bytes:
     return bytes(header) + structure + image.data[image.st : image.total]
 
 
+def named_product(props: bytes, product: str) -> bytes:
+    line = f"ro.product.device={product}".encode()
+    entries = props.split(b"\n")
+    found = False
+    for at, entry in enumerate(entries):
+        if entry.startswith(b"ro.product.device="):
+            entries[at] = line
+            found = True
+    if not found:
+        entries.append(line)
+    return b"\n".join(entries)
+
+
 def recovery(  # ruff: ignore[complex-structure,too-many-branches,too-many-locals]
     boot: bytes, ramdisk: bytes, graphics: bytes, nand: Nand | None = None
 ) -> bytes:
@@ -220,6 +233,7 @@ def recovery(  # ruff: ignore[complex-structure,too-many-branches,too-many-local
         elif name == ramdisk_rc:
             data = b"\n"
         elif name == "prop.default":
+            data = named_product(data, product)
             data += b"\nro.adb.secure=0\nro.twrp.headless=1\n"
         elif name == "sbin/libminuitwrp.so":
             data = graphics

@@ -1155,7 +1155,8 @@ read as biscuit's are.
 The Echo Dot with Clock (5th Generation) of 2022, model `AEOCZ`. Read on
 2026-11-23, and on 2026-11-26 for 8888, from all 6 OTAs ftvdb lists: Fire OS 6
 6562, 8149, 8338, 8344, 8349 and 8888. ftvdb has no other cheesecake OTA, and
-none is Fire OS 5. No kit here unlocks it, and no route reaches it.
+none is Fire OS 5. No kit here unlocks it; `unlock --device cheesecake` does,
+on 8349, and the [cheesecake guide](cheesecake.md) covers it.
 
 ### Builds
 
