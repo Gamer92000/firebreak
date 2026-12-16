@@ -139,7 +139,7 @@ UNTESTED = {
     ),
     "cheesecake": (
         "kept by its author, not by firebreak's maintainer, who has not tested it."
-        " Nothing of it has run on a Cheesecake yet. It needs a soldered USB"
+        " It has run on one Cheesecake, on 8349. It needs a soldered USB"
         " connection, and its TWRP takes adb from any computer, with no key. See"
         " docs/cheesecake.md."
     ),

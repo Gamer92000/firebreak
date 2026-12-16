@@ -52,7 +52,8 @@ CHECKS = {"init.rc": b"on early-init\n\nimport /init.firebreak.rc\n"}
 # The control device tree at the end of the payload, where the hook's bus is pinned
 DTB = 0xEE4B8
 FASTBOOT_OKAY = 0x3F0E8
-# What a run asks before it roots a build no Cheesecake has run.
+# What a run asks before it roots a build no Cheesecake has been restored to and
+# unlocked from.
 FIRST = (
     "rooted Fire OS 6 {} has not run on an Echo Dot with Clock (5th Generation),"
     " so this run would be its first"
@@ -545,7 +546,8 @@ def signed(value: int, bits: int) -> int:
 def test_8349_is_asked_about_until_an_echo_has_run_it(
     monkeypatch: pytest.MonkeyPatch, rig: tuple[Echo, Loader], tmp_path: pathlib.Path
 ) -> None:
-    # No Cheesecake has run rooted 8349, so the unlock says so before it writes it
+    # 8349 stays unverified until `stock` has put a build back on a Cheesecake, though
+    # rooted 8349 ran on one on 2026-12-16, so the unlock asks before it writes it
     repacking(monkeypatch, tmp_path)
     other = beside("8349", declaration.NAND.parts, monkeypatch)
     echo, _ = rig
@@ -888,7 +890,8 @@ def test_every_stock_build_is_pinned_and_its_ota_is_named_for_cheesecake_and_it(
     for build, download in builds.items():
         assert download.name.startswith("update-kindle-cheesecake-NS")
         assert f"_user_{build}_" in download.name
-    # No Cheesecake has run rooted: none of the six is marked as having
+    # None of the six is marked verified, as `stock` has put no build back on a
+    # Cheesecake, though rooted 8349 has run on one
     assert not [build for build, ota in builds.items() if ota.verified]
     for build in builds:
         table = declaration.nand(build=build)
@@ -1157,14 +1160,16 @@ def test_the_device_is_the_echo_dot_with_a_clock_of_2022_on_mt8519() -> None:
     assert DEFAULT_BUILDS[declaration.CHEESECAKE] == "8888"
 
 
-def test_the_help_says_nothing_of_cheesecake_s_has_run_on_a_cheesecake() -> None:
+def test_the_help_says_what_of_cheesecake_has_run() -> None:
     guides = main.target_help().split(
         "commands for the Echo Dot with Clock (5th Generation):"
     )
     assert len(guides) == 2
     block = " ".join(guides[1].split("commands for ")[0].split())
-    assert "Nothing of it has run on a Cheesecake yet." in block
-    assert "It has run on" not in block
+    # Rooted 8349 ran on one Cheesecake on 2026-12-16; `stock` and the other builds did
+    # not, and the help says no more than the first
+    assert "It has run on one Cheesecake, on 8349." in block
+    assert "Nothing of it has run" not in block
     assert "soldered USB connection" in block
     assert "docs/cheesecake.md" in block
 
@@ -1317,7 +1322,8 @@ def test_the_ota_is_amazon_s_own_and_pinned() -> None:
     assert ota.sha256 == (
         "5f6b55675734d9541ba745a528192e69b0a2ad88a3dd0f943d1768d85630e0f0"
     )
-    # No Cheesecake has run rooted: none of the six is
+    # None of the six is marked verified, as `stock` has put no build back on a
+    # Cheesecake, though rooted 8349 has run on one
     assert not [
         each for each in BUILDS[declaration.CHEESECAKE].values() if each.verified
     ]
@@ -1386,7 +1392,8 @@ def test_the_plan_names_what_is_written_in_the_order_it_is_written() -> None:
 def test_the_recovery_loader_is_the_slot_hook_and_boots_slot_b_s_recovery() -> None:
     # Written to uboot_b and started by the bootloader, as Cannoli's is. On a Brownie
     # the bootloader did not run what was written there, which is why Brownie's is
-    # started in the RAM; no Cheesecake has been asked. It answers boot mode 8, where
+    # started in the RAM; on the one Cheesecake that ran the unlock, on 2026-12-16, the
+    # bootloader did run it. It answers boot mode 8, where
     # stock U-Boot starts the active slot's recovery, and boots slot B's out of UBI.
     recovery = json.loads((declaration.NAND.assets / "recovery-b.json").read_text())
     select = json.loads((declaration.NAND.assets / "select-a.json").read_text())
@@ -1761,8 +1768,9 @@ def test_the_shipped_loader_tables_name_the_stock_payload() -> None:
         "uboot_b",
     ]
     assert set(tables) == set(declaration.NAND.recipes.values())
-    # Each image's size: Cannoli's, as no Cheesecake has been asked what its volumes
-    # hold. The recovery loader's is the size of stock's own U-Boot image.
+    # Each image's size: Cannoli's, as the volumes they go to are Cannoli's, which the
+    # one Cheesecake that ran the unlock reported on 2026-12-16. The recovery loader's
+    # is the size of stock's own U-Boot image.
     sizes = {
         "access": 1980032,
         "recovery-b": 995328,
@@ -1880,8 +1888,9 @@ def test_the_stock_pins_are_the_hashes_of_the_otas_partitions() -> None:
         row[3]: (int(row[4]), row[5]) for row in rows[1:] if row[2] == "Fire OS 6 8888"
     }
     assert declaration.NAND.system_limit == newest["system"][0] == 131088384
-    # Slot B's sizes: Cannoli's, as no Cheesecake has been asked. The recovery, packed
-    # into the stock boot image with TWRP's ramdisk, has to fit under the first.
+    # Slot B's sizes: Cannoli's, which the one Cheesecake that ran the unlock reported
+    # on 2026-12-16. The recovery, packed into the stock boot image with TWRP's ramdisk,
+    # has to fit under the first.
     assert declaration.NAND.limits["boot_b"] == declaration.NAND.boot_limit == 0xD0B000
     assert newest["boot"][0] <= declaration.NAND.boot_limit < 2 * newest["boot"][0]
     assert declaration.NAND.limits["uboot_b"] == 0xFC000
@@ -2009,7 +2018,8 @@ def test_the_unlock_names_the_build_by_slot_a_s_boot_image_and_keeps_a_listed_on
 def test_the_usb_init_is_cannoli_s_but_for_the_echo_s_name() -> None:
     # Read on a Cannoli and on a Brownie: the Echo's kernel has no `mt_usb` device, and
     # adb enumerates without it, as `18d1:d001`, with the gadget bound by name. What is
-    # Cheesecake's here is the name; a Cheesecake has not run it.
+    # Cheesecake's here is the name, and it ran on the one Cheesecake, on 2026-12-16,
+    # as `Cheesecake-TWRP`.
     usb = (declaration.NAND.assets / "usb.rc").read_text()
     cannolis = (cannoli_build.ASSETS / "usb.rc").read_text()
     assert usb == cannolis.replace("Cannoli-TWRP", "Cheesecake-TWRP").replace(
@@ -2073,8 +2083,9 @@ def test_waiting_for_twrp_says_what_the_display_does_and_what_twrp_is_on_usb(
     monkeypatch: pytest.MonkeyPatch,
     platform: str,
 ) -> None:
-    # Cheesecake has a clock display where its Echos have a ring or nothing, and no
-    # Cheesecake has run this recovery: the wait says only what is known of it.
+    # Cheesecake has a clock display where its Echos have a ring or nothing, and the one
+    # that has run this recovery showed nothing on it: the wait says only what is known
+    # of it.
     monkeypatch.setattr(cannoli.sys, "platform", platform)
     REAL_WAIT(cannoli.Recovery())
     said = " ".join(capsys.readouterr().out.split())

@@ -84,8 +84,9 @@ night showed the same, except that the fastbrick ring read white:
   Dot (4th Generation), Brownie, fills its ring in
   TWRP's orange instead: [brownie.md](brownie.md#the-light-ring) has those
   readings. An Echo Dot with Clock (5th Generation), Cheesecake, has a clock
-  display where those have a ring, and nothing in its recovery drives it; no
-  Cheesecake has run the recovery, so what the display does is not read.
+  display where those have a ring, and nothing in its recovery drives it. On
+  the one that has run the recovery, on 2026-12-16, the display stayed dark,
+  by the tester's account, and showed the time again in rooted Fire OS.
 
 ## Whole-run timings
 

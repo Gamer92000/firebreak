@@ -60,7 +60,8 @@ rest on:
   board's device tree; the first finished its install from a MacBook. On
   Brownie, TWRP fills its ring in orange once its adb is ready. On an Echo
   Dot with Clock (5th Generation), Cheesecake, nothing in the recovery drives
-  the clock display, and no Cheesecake has run it.
+  the clock display: on the one that has run it, on 2026-12-16, the display
+  stayed dark, by the tester's account.
 - TWRP is not an Amazon or a MediaTek device on USB. It is Google's
   `18d1:d001`, named `Cannoli-TWRP`, `Brownie-TWRP` or `Cheesecake-TWRP`. A
   search for an Amazon

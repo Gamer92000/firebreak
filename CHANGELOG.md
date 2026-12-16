@@ -15,9 +15,11 @@ This project adheres to [Semantic Versioning](https://semver.org).
   helper come from cheesecake's own recovery tree; a layer may name any of
   the six builds. `cannoli.nand()` returns the table of the device a run is
   aimed at, as for brownie, and the wait for TWRP says only what is known of
-  the clock display, which is that nothing in the recovery drives it.
-  Nothing of it has run on a Cheesecake: the guide lists what was read from
-  the OTAs and what is assumed from cannoli.
+  the clock display, which is that nothing in the recovery drives it. The
+  unlock ran from end to end on one Cheesecake on 2026-12-16, on 8349, with
+  no build marked verified since `stock` has run on none: the guide says
+  what the run showed, what was read from the OTAs and what is still
+  assumed from cannoli.
 - `unlock --device cannoli` and `--device brownie` lock the rooted system's
   adb to this computer's key, as Fire OS 6 on the eMMC Echoes is locked:
   the image firebreak makes carries the key as `/adb_keys`, labeled
@@ -26,7 +28,8 @@ This project adheres to [Semantic Versioning](https://semver.org).
   open to any computer, as every rooted Dot was before. adb listens on USB
   alone either way, and TWRP stays open. `squashfs.Node.put` takes a
   `label`, and `cannoli_repack.repack` a `key`. No image with a key has run
-  on an Echo.
+  on a Cannoli or a Brownie; one has on a Cheesecake, its rooted 8349
+  answering adb on 2026-12-16.
 - `unlock` on a Cannoli or Brownie in rooted Fire OS roots it again,
   through the bootloader's USB loader and TWRP, where the image in slot A
   is not what the run asks for: layers given go on with their build; a

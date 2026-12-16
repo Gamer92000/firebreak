@@ -6,8 +6,10 @@ Generation) (model RS03QR, codename biscuit), the Echo (2nd Generation)
 Generation) (cannoli, over its own NAND route; docs/cannoli.md is its
 guide). The Echo Dot (4th Generation) (brownie) declares cannoli's route;
 docs/brownie.md is its guide. So does the Echo Dot with Clock (5th
-Generation) (cheesecake), whose route has run on no Cheesecake: docs/cheesecake.md
-is its guide and lists what it assumes from cannoli. README.md has how to
+Generation) (cheesecake), whose unlock has run on one Cheesecake, on 8349:
+docs/cheesecake.md
+is its guide, lists what it assumes from cannoli and says what has run.
+README.md has how to
 install and run it. `docs/unlocking.md` says why each step is there; read the
 section for a step **before** you touch it. Most of it was measured on
 hardware rather than reasoned out. Its sections are the general process, and

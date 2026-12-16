@@ -33,8 +33,8 @@ Generation), Cheesecake; see the
 [Brownie guide](docs/brownie.md) and the
 [Cheesecake guide](docs/cheesecake.md). All four are community supported:
 kept by their author, not tested by firebreak's maintainer, and reached over
-USB wires soldered to test pads. Nothing of Cheesecake's route has run on a
-Cheesecake.
+USB wires soldered to test pads. Of Cheesecake's route, `unlock` has run on
+one Cheesecake, on 8349.
 
 > [!NOTE]
 > The biscuit, radar, and donut unlocks build on Rortiz2's work.
@@ -250,7 +250,7 @@ commands for the Echo Dot with Clock (5th Generation):
         itself, with TWRP in slot B, as it does for Cannoli.
   community supported
       kept by its author, not by firebreak's maintainer, who has not
-      tested it. Nothing of it has run on a Cheesecake yet. It needs a
+      tested it. It has run on one Cheesecake, on 8349. It needs a
       soldered USB connection, and its TWRP takes adb from any computer,
       with no key. See docs/cheesecake.md.
 
@@ -399,8 +399,8 @@ key the same way, and adb listens on USB alone, so `--insecure-adb` opens it
 to any computer on USB. Its TWRP takes adb from any computer. `unlock` from
 another computer, or after losing the key, goes back in through the same
 wires that reach its bootloader, and roots it again with that computer's
-key. The Echo Dot (4th Generation), Brownie, works the same way, and so,
-where nothing has run on one yet, does the Echo Dot with Clock (5th
+key. The Echo Dot (4th Generation), Brownie, works the same way, and so does
+the Echo Dot with Clock (5th
 Generation), Cheesecake. The Amazon
 Echo (4th Generation), Laser, takes adb from any computer on USB whatever
 the run is given: its bundle holds no key.

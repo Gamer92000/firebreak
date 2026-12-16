@@ -678,7 +678,8 @@ def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
         "  6562          Fire OS 6.5.7.3, not yet verified on hardware",
         "  4936          Fire OS 6.5.6.1, not yet verified on hardware",
     ]
-    # Nothing of Cheesecake has run on one: none of its six is verified
+    # None of Cheesecake's six is verified, as `stock` has put no build back on one,
+    # though rooted 8349 ran on one on 2026-12-16
     assert blocks[3].split("\n")[1:] == [
         "  8888          Fire OS 6575.1, not yet verified on hardware",
         "  8349          Fire OS 6.5.7.5, not yet verified on hardware",

@@ -1243,7 +1243,8 @@ The Echo Dot with Clock (5th Generation) of 2022, model `AEOCZ`. Read on
 ftvdb has no other cheesecake OTA, and none is Fire OS 5. No kit here
 unlocks it; `unlock --device cheesecake` declares cannoli's route for it,
 over its own images, and `stock --device cheesecake BUILD` puts back any of
-the six. Nothing of the route has run on a cheesecake.
+the six. The unlock ran from end to end on one cheesecake on 2026-12-16, on
+8349; `stock` has run on none.
 [cheesecake.md](cheesecake.md) is its guide: what was read from its images,
 what is assumed from cannoli, and what has run.
 
@@ -1300,7 +1301,11 @@ read as biscuit's are.
 
 - Every cheesecake OTA is an A/B payload OTA, so every hash is the one in its
   `payload.bin` manifest, and none carries the erased-block caveat.
-- Nothing here has looked inside a cheesecake, and none has been seen here.
+- Nothing here looks inside a cheesecake: all of it is read from its OTAs.
+  The one that ran `unlock`, on 2026-12-16, is in its guide.
+- Its bootloader carries `cheesecake` as its only name, read from the 8888
+  OTA's `brhgptlk_0`. So its fastboot answers `product` `cheesecake`, as a
+  stock unit did on 2026-12-16, the same as firebreak's `access` loader.
 
 ## churro
 

@@ -4848,8 +4848,9 @@ declared for a third NAND Echo: `unlock --device cheesecake` and `stock
 slot B, as on a Cannoli. [The Cheesecake guide](cheesecake.md) gives the
 commands, and
 [what has run on a Cheesecake](cheesecake.md#what-has-run-on-a-cheesecake):
-nothing. No unit has been opened for it. Every stage of the route has run on
-a Cannoli, and is taken over whole; what is Cheesecake's own was read from
+the unlock, once, on one Cheesecake on 2026-12-16, which found each of its
+assumptions to hold on that unit. Every stage of the route has run on a
+Cannoli, and is taken over whole; what is Cheesecake's own was read from
 Amazon's OTAs, and what neither says is assumed from Cannoli and listed in
 the guide.
 
@@ -4914,7 +4915,7 @@ where a Cannoli has a ring, and nothing in the recovery drives it: there is
 no `leds.sh`, and the wait for TWRP says only that. The image firebreak's
 packer makes from the tree's ramdisk is the one the tree's own packer makes,
 13127680 bytes, under the 13676544 that Cannoli's units report for a boot
-volume; no Cheesecake has reported its own.
+volume, which the one Cheesecake that has run the unlock reported too.
 
 **Cannoli's patches at Cheesecake's addresses.** Cheesecake's U-Boot payload
 is 990008 bytes of AArch64, loaded at `0x44e00000` as Cannoli's is.
@@ -4944,13 +4945,16 @@ node of its own, and `i2c@11008000` is enabled as Cannoli's is: the edit is
 `dtc`'s, and made on Cannoli's tree it reproduces Cannoli's patched tree
 byte for byte.
 
-**What is assumed**, and what stops a run where it is wrong: slot B's sizes
-are Cannoli's, `boot_b` 13676544 bytes and `uboot_b` 1032192, and the access
-loader reports a Cheesecake's before anything is flashed. The bootloader is
-taken to run the recovery loader written to `uboot_b`, as a Cannoli's does
-and a Brownie's did not; where it does not, the run stops at the restart
-into TWRP with nothing written to slot A. The USB pads, the button the hook
-reads and the board revision the recovery boots are the guide's to list.
+**What was assumed**, and what stops a run where it is wrong: slot B's
+sizes were Cannoli's, `boot_b` 13676544 bytes and `uboot_b` 1032192, and the
+access loader reports a Cheesecake's before anything is flashed. The
+bootloader was taken to run the recovery loader written to `uboot_b`, as a
+Cannoli's does and a Brownie's did not; where it does not, the run stops at
+the restart into TWRP with nothing written to slot A. The USB pads, the
+button the hook reads and the board revision the recovery boots are the
+guide's to list. On the one Cheesecake that has run the unlock, on
+2026-12-16, each held. Its bootloader carries `cheesecake` as its only name,
+so its own fastboot and the `access` loader answer `product` alike.
 
 TeamWin, OmniROM and [minimal-manifest-twrp][cannoli-manifest] provide the
 recovery sources, as for Cannoli.

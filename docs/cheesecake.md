@@ -11,13 +11,13 @@ a checkout of this repository, as `uv run firebreak`: the firebreak on PyPI
 has no Cheesecake.
 
 > [!IMPORTANT]
-> **Nothing of this route has run on a Cheesecake.** No unit has been opened
-> for it, soldered, flashed or asked for a byte. The route is Cannoli's, which
-> has run on Echo Dots (5th Generation), over Cheesecake's own images, and
-> what was assumed rather than read is listed under
-> [What has run on a Cheesecake](#what-has-run-on-a-cheesecake). Treat a first
-> run as a test: keep the soldered connection, and expect to run the command
-> again rather than lose the Echo.
+> **This route has run on one Cheesecake**, on 2026-12-16: `unlock` from end
+> to end, on 8349. `stock` has run on none, nor has any other build. The
+> route is Cannoli's, over Cheesecake's own images; what was assumed rather
+> than read, and what that run showed of each, is listed under
+> [What has run on a Cheesecake](#what-has-run-on-a-cheesecake). Keep the
+> soldered connection on: it is the way back in, and a run that stops is
+> finished by running the command again.
 >
 > Community supported. This Echo's route is kept by its author, Gamer92000,
 > not by firebreak's maintainer, who has not tested it. It needs a soldered
@@ -37,11 +37,11 @@ explain the boot chain and credit the research and software used.
 ## Connect USB
 
 > [!WARNING]
-> Nobody working on this route has opened a Cheesecake. Where its USB pads
-> are is **assumed** to be where the Echo Dot (5th Generation) has them, on a
-> board that carries a display as well. Do not solder by Cannoli's
-> description alone: find the pads, and make sure which is ground, D− and D+
-> before USB is connected to them. A pad that carries another voltage can
+> Where the USB pads are was **assumed** to be where the Echo Dot (5th
+> Generation) has them, and on the one Cheesecake opened so far, on
+> 2026-12-16, they were: the whole unlock went over these three. No second
+> unit has been opened. Find the pads, and make sure which is ground, D− and
+> D+ before USB is connected to them. A pad that carries another voltage can
 > damage the Echo or the computer.
 
 On the Echo Dot (5th Generation) USB is exposed on the 3×3 matrix of gold
@@ -50,8 +50,8 @@ white silkscreen box between the two large gold screw holes. Held as the
 board is printed, `FLEX SIDE` at the top, GND is the centre pad of the nine,
 D− the pad straight below GND, and D+ the corner pad to the left of D−.
 [This visualization][visualization] shows the pads on a Dot, and [Echo Dot
-Assist's guide][eda-pads] draws that board as printed. A Cheesecake may
-carry the matrix elsewhere, or other pads beside it: nothing here has looked.
+Assist's guide][eda-pads] draws that board as printed. The one Cheesecake
+opened so far has the matrix there, its pads where a Dot's are.
 
 1. Disconnect power and USB.
 2. Find the pads, and check the three against the USB connector's own ground
@@ -92,6 +92,10 @@ fastboot, `1949:0670`, in the U-Boot payload, and the adb of rooted Fire OS,
 `0x066x` and Cheesecake's as `0x067x`. The bootloader is MediaTek's
 `0e8d:2000`, as every Echo's here is.
 
+On a Mac none of this is needed: on 2026-12-16 the unlock ran from start to
+end on one, with no rule and no driver, and its bootloader came up as a
+`/dev/cu.usbmodem` port for about half a second after power-on.
+
 On Windows, running `uv run firebreak` natively rather than in WSL is
 reported to be what catches the bootloader's short USB window on a Cannoli:
 pyserial sees it as a COM port at once, where a USB bridge in WSL does not
@@ -100,10 +104,10 @@ attach in time. Fastboot there needs Amazon's vendor ID in
 driver.
 
 TWRP does not come up as an Amazon or a MediaTek device: it is Google's
-`18d1:d001`, named `Cheesecake-TWRP`. No Cheesecake has shown it;
-[If TWRP does not answer](#if-twrp-does-not-answer) says what firebreak
-reports in each case. Keep the Echo off Wi-Fi until it is rooted, so an
-update cannot replace the supported firmware.
+`18d1:d001`, named `Cheesecake-TWRP`, and came up so on the Cheesecake that
+ran the unlock. [If TWRP does not answer](#if-twrp-does-not-answer) says what
+firebreak reports in each case. Keep the Echo off Wi-Fi until it is rooted,
+so an update cannot replace the supported firmware.
 
 ## What firebreak downloads
 
@@ -122,11 +126,11 @@ size before anything is written. None of it is Amazon's except the OTA.
 All four come from Cheesecake's own release and none from Cannoli's or
 Brownie's. The daemon, the policy tool and the UBI helper hold Cannoli's
 programs byte for byte, in archives that name Cheesecake; the recovery is
-built from Cannoli's tree over Cheesecake's own stock boot image, and has
-not run anywhere. The pieces live in firebreak's cache, so a second run
-downloads nothing. [The recovery tree][twrp-builder] builds the four
-archives from pinned sources; a maintainer publishes them, and nobody who
-roots an Echo needs that repository.
+built from Cannoli's tree over Cheesecake's own stock boot image, and booted
+on the one Cheesecake that has run the unlock. The pieces live in firebreak's
+cache, so a second run downloads nothing. [The recovery tree][twrp-builder]
+builds the four archives from pinned sources; a maintainer publishes them,
+and nobody who roots an Echo needs that repository.
 
 [recovery]: https://github.com/Gamer92000/twrp_device_amazon_cheesecake/releases
 [twrp-builder]: https://github.com/Gamer92000/twrp_device_amazon_cheesecake
@@ -139,9 +143,11 @@ uv run firebreak unlock --device cheesecake
 
 Nothing needs to be plugged in yet. firebreak downloads what it needs, asks
 before the first write, `install TWRP in slot B, then replace slot A with
-rooted Fire OS`, and asks about the rooted build too, since no Cheesecake has
-run one. Each time it needs the Echo's bootloader it asks for the Echo's
-power to be cut, starts listening on USB, and the power is connected again.
+rooted Fire OS`, and asks about the rooted build too: a build is asked about
+until a Cheesecake has been restored to it and unlocked from it, and the one
+so far has only been unlocked, from 8349. Each time it needs the Echo's
+bootloader it asks for the Echo's power to be cut, starts listening on USB,
+and the power is connected again.
 The bootloader answers on USB for under a second after power-on, so it only
 works in that order.
 
@@ -151,7 +157,8 @@ Then, by itself:
    into it.
 2. Slot A, slot B and the boot metadata are backed up to this computer, in
    `<data>/firebreak-backups/cheesecake-<serial>`, where `<data>` is
-   `~/.local/share` on Linux. A later run of the same Echo reuses it.
+   `~/.local/share` on Linux and macOS. A later run of the same Echo reuses
+   it.
 3. firebreak reads the stock system image out of the OTA, on this computer,
    keeping every owner, mode and SELinux label, and rewrites the files that
    root it. The one file it does not make itself is the SELinux policy:
@@ -180,7 +187,8 @@ another adb device plugged in too, name this Echo with `ANDROID_SERIAL`.
 Once the install has finished, the bootloader in slot A boots slot B's
 recovery while Volume Up is held from before the power goes on, as on a
 Cannoli. Until then the button does nothing. The hook that reads it is
-Cannoli's, and where it reads it is assumed to be the same on a Cheesecake.
+Cannoli's, and it read the same on the one Cheesecake that tried, on
+2026-12-16.
 
 Rooted Fire OS has a root adb shell over USB that takes this computer's adb
 key alone: the image carries it as `/adb_keys`, so firebreak reads
@@ -221,9 +229,10 @@ on that build. In TWRP, firebreak tells which build slot A holds by hashing
 its boot image against the builds the survey read. Then:
 
 - **Any of the six**: rooted on that build, from an image made of that
-  build's own OTA, and that build's stock boot image goes back on. No
-  Cheesecake has run rooted 6562, 8149, 8338, 8344, 8349 or 8888, so each is
-  asked about first, and `--force` answers for it.
+  build's own OTA, and that build's stock boot image goes back on. Rooted
+  8349 has run on one Cheesecake, on 2026-12-16; the other five have run on
+  none. Each is asked about first all the same, since no Cheesecake has yet
+  been restored to a build, and `--force` answers for it.
 - **A boot image left half-written**, as a run that stopped while it wrote
   `boot_a` leaves it, or an empty `boot_a`: rooted 8888 is written over it,
   or the build a layer names, and firebreak says so. That needs the backup
@@ -296,9 +305,9 @@ TWRP's adb. When it gives up, it says which case this computer sees:
   firebreak wrote.** The message says what adb answered.
 - **The Echo is on USB as something else, `1949:0670` for one.** That is
   this Echo's fastboot: the recovery did not start. On a Brownie the
-  bootloader does not run what this route writes to `uboot_b`, and should a
-  Cheesecake do the same, it starts stock from slot B instead and shows
-  itself here.
+  bootloader does not run what this route writes to `uboot_b` and starts
+  stock from slot B instead; on the one Cheesecake that ran the unlock it
+  did run it.
 - **Nothing from the Echo is on USB.** The recovery did not start, or it
   started without its USB: check the soldered wires and try another USB
   port.
@@ -315,11 +324,14 @@ It names the program the Echo is running, not its board:
 
 | Answer | What is running |
 | --- | --- |
-| `cheesecake` | firebreak's `access` loader, started in the Echo's RAM |
+| `cheesecake` | firebreak's `access` loader, started in the Echo's RAM; and the Echo's own bootloader, which answers the same from its fastboot mode, as a stock Cheesecake did on 2026-12-16 |
 | `cheesecake-bcb-1` | firebreak's slot loader, started in the RAM, once its write of the selected slot has succeeded: the BCB is the bootloader control block |
-| `cheesecake-lgoprb-v4` | the Echo's own bootloader |
 | `cheesecake-lgoprb-v4-?` | the slot B loader firebreak wrote, which starts the recovery |
 | `cheesecake-keys-…` | the rooted slot A bootloader firebreak wrote |
+
+The stock bootloader carries `cheesecake` as its only name, so `product`
+alone does not tell it from the `access` loader. Its fastboot is what a
+stock Echo comes up in when the action button is held from before power-on.
 
 Do not use TWRP's generic wipe, format, or ZIP installation on this Echo.
 Those operations have not been validated for Cheesecake's NAND layout.
@@ -335,9 +347,9 @@ from the OTA, read back and compared, and selects slot A. It works from
 TWRP, from rooted Fire OS and from an Echo that shows nothing on USB. TWRP
 and the rooted bootloaders go with it: afterwards the Echo is Amazon's own
 on both slots, and the only way back in is the bootloader's USB loader.
-Userdata is not touched, so a port that went on as a layer loses its files
-in the system image and keeps its data under `/data`. The backup is not
-needed for it.
+`stock` has run on a Cannoli and on no Cheesecake. Userdata is not touched,
+so a port that went on as a layer loses its files in the system image and
+keeps its data under `/data`. The backup is not needed for it.
 
 To put another listed build back instead, name it:
 
@@ -358,9 +370,67 @@ the Echo's RAM, are made from the 8888 OTA whatever the build. The U-Boot
 
 ## What has run on a Cheesecake
 
-Nothing. No Cheesecake has been opened for this route, none has been asked
-what its bootloader or its loader reports, and no byte of it has been
-written to one.
+**`unlock`, once, on one Cheesecake, on 2026-12-16**, from a Mac on Apple
+Silicon with platform-tools 37.0.0. The Echo was on 8349, Fire OS 6.5.7.5,
+so firebreak rooted it where it stood, as
+[Which build gets rooted](#which-build-gets-rooted) says: it downloaded the
+8349 OTA as well as the 8888 one, asked about rooted 8349, and made the
+image from that build. From the command to rooted Fire OS took under six
+minutes, both downloads included. Nothing was written twice and no run
+stopped:
+
+1. Three times, at a power-on the run asks for, the bootloader took
+   firebreak's loaders over its USB loader; the first reported slot B's
+   volumes at Cannoli's sizes.
+2. TWRP and the loader that starts it went to slot B, and the Echo came up
+   in TWRP 25 s after its restart, on USB as `18d1:d001`.
+3. The system, the boot image and the U-Boot of both slots, and misc, were
+   backed up to the computer, each read back and verified.
+4. The policy tool patched the SELinux policy in recovery's memory; the
+   rooted image was built on the computer, 121262080 bytes, and written to
+   slot A and read back, as the stock boot image and the rooted bootloader
+   were after it.
+5. Rooted Fire OS answered adb 33 s after its restart: `uid=0(root)` in
+   `u:r:su:s0`, with `ro.adb.secure` 1, from this computer's key alone.
+
+So each of the four files of the recovery's release has run on a Cheesecake:
+the recovery, the adb daemon, the policy tool and the UBI helper.
+
+**What that showed of what had been assumed from Cannoli:**
+
+- **The USB pads** are where a Cannoli's are, on that unit, and the whole
+  run went over them.
+- **Slot B's sizes** are Cannoli's: the loader reported `boot_b` 13676544
+  bytes and `uboot_b` 1032192.
+- **The bootloader runs the recovery loader** written to `uboot_b`, as a
+  Cannoli's does.
+- **The board boots its PVT recovery configuration**,
+  `cheesecake-pvt-recovery`, the one the recovery image starts; an Echo of
+  another revision would want its own.
+- **The button hook** works: it reads Volume Up over the fourth I2C bus at
+  address `0xf0`, on pins `SDA4` and `SCL4`, where Cannoli's does. Once the
+  install was through, the button held from before power-on started slot
+  B's TWRP, where adb saw `omni_cheesecake` on `18d1:d001`.
+- **The clock display showed nothing in TWRP**, by the tester's account, and
+  in rooted Fire OS shows the time as stock does. The tester read the
+  display as three Awinic AW21036 drivers and the ring as a TI LP5036;
+  nothing in this recovery drives either.
+
+Before the unlock, the tester brought the stock Echo into its bootloader's
+fastboot with the action button, and `report` read there: `product`
+`cheesecake`, `unlock_status` `false`, and anti-rollback TEE 2 and
+bootloader 1, which is what every OTA declares.
+
+**Not yet run on a Cheesecake:**
+
+- `stock`, with any build;
+- rooted 6562, 8149, 8338, 8344 or 8888;
+- a layer, with `--overlay`;
+- the command again on a rooted Cheesecake, and `--insecure-adb`;
+- the route from Linux or from Windows, so the udev rule's two ids have gone
+  through no rule: a Mac needs none;
+- a second Cheesecake, which may find its pads elsewhere or boot another
+  board revision.
 
 Read on a computer, on 2026-12-14, with firebreak's own readers:
 
@@ -389,23 +459,5 @@ Read on a computer, on 2026-12-14, with firebreak's own readers:
   the pinned OTA and the four archives it made the recovery image and the
   five loaders, under the names the loader stage flashes.
 
-Assumed from Cannoli, where no Cheesecake has been asked:
-
-- **The USB pads**, as [Connect USB](#connect-usb) says.
-- **Slot B's sizes**: `boot_b` 13676544 bytes and `uboot_b` 1032192, as
-  Cannoli's units report them. The Echo's own loader reports a Cheesecake's
-  before anything is flashed, and the run stops where they differ: the
-  recovery image has to fit the first.
-- **The bootloader runs the recovery loader written to `uboot_b`.** On a
-  Cannoli it does. On a Brownie it did not, which is why Brownie's is
-  started in the RAM instead.
-- **The button hook** reads Volume Up where Cannoli's does, over the fourth
-  I2C bus at address `0xf0`, on pins `SDA4` and `SCL4`, which stock's tree
-  leaves alone and the hook's tree muxes to the bus.
-- **The board boots its PVT recovery configuration**,
-  `cheesecake-pvt-recovery`, whose device tree is the DVT's. An Echo of
-  another revision would want its own.
-- **The clock display** is driven by nothing in this recovery. What a
-  running TWRP shows on it has not been seen.
-
-Until a Cheesecake has run each, treat a first run as a test.
+What remains assumed is only that every Cheesecake is like that one. Until
+each of the runs above has run, treat a first run of it as a test.

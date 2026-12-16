@@ -53,6 +53,9 @@ BOOT = {
     ),
 }
 BUILD = "8888"
+# No build is marked verified, though the unlock rooted 8349 on one Cheesecake on
+# 2026-12-16: the mark also silences the question before `stock` writes a build, and
+# `stock` has run on none.
 BUILDS = {
     "6562": cdn_ota(
         path="2026/5/22/33dae131-13c0-41f2-a33b-68fe2d678ef1/"
@@ -96,7 +99,8 @@ CHEESECAKE = Device(
     unlock_keeps_misc=True,
 )
 # What the access loader will report for slot B, which stops a run before anything is
-# flashed where it differs: Cannoli's, as no Cheesecake has been asked.
+# flashed where it differs: Cannoli's, which the one Cheesecake that has run the
+# unlock reported, on 2026-12-16.
 LIMITS = {"boot_b": 0xD0B000, "uboot_b": 0xFC000}
 # The sha256 of the U-Boot payload inside every OTA's uboot.img, which each patch table
 # under assets/cheesecake names as the stock it was made for.
@@ -140,7 +144,7 @@ ROOTFS = {
 # `assets/cheesecake`: Cannoli's five, as Cannoli's route writes its recovery loader to
 # `uboot_b`. The tables are Cannoli's patch logic, assembled again against Cheesecake's
 # own U-Boot, whose code sits where Cannoli's does and whose strings and device tree do
-# not. No Cheesecake has run one.
+# not. The five ran on one Cheesecake on 2026-12-16.
 TABLES = {
     "access": "access",
     "select-a": "select-a",

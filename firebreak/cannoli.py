@@ -1040,8 +1040,8 @@ def resumable(recovery: Recovery) -> bool:
 # What the light ring shows for as long as TWRP runs. The recovery's device trees
 # name boot-anim as the trigger of each LED. A recovery with a script for the ring, as
 # Brownie's has, takes it over; Cannoli's has none, and the kernel's animation goes on
-# turning. Cheesecake has a clock display where they have a ring, and nothing of this
-# recovery has run on one, so only that is said of it.
+# turning. Cheesecake has a clock display where they have a ring, and the one Cheesecake
+# that has run this recovery showed nothing on it, so only that is said of it.
 def ring() -> str:
     if (nand().assets / "leds.sh").is_file():
         return "TWRP has no screen, and fills its ring in orange once its adb is ready."
