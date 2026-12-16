@@ -150,6 +150,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- A Laser install from Windows no longer stops at the first flash with
+  `cannot load '…firebreak-laser-….img': Permission denied`. The route
+  staged each image to a `NamedTemporaryFile` and called fastboot while it
+  was still open, which Windows does not allow a second process to reopen.
+  firebreak now closes the staged file before fastboot reads it and removes
+  it after. Confirmed on a second unit on 8349, built in WSL2 and flashed
+  from native Windows 11, 2026-12-15.
 - A Cannoli or Brownie run from a slow computer no longer stops at the
   jump with `BL2 response mismatch (expected d5, got d7)`. The image's
   checksum was taken after the upload, between the bootloader's last ack

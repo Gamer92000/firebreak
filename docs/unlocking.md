@@ -4319,7 +4319,12 @@ route stops at the first failed write, which `Transport.fastboot` reads from
 fastboot's exit status and its last answer, as Cannoli's does; the Cannoli
 section above says what was measured. `Transport.flash` refuses any
 partition outside those four, so slot A, the preloader, `lk`, the TEE
-partitions and `recovery` cannot be reached by the route at all.
+partitions and `recovery` cannot be reached by the route at all. It stages
+each image to a temp file for fastboot to read, and closes that file before
+calling fastboot: Windows does not let a second process open a
+`NamedTemporaryFile` that is still open, so fastboot there fails to read it
+with "Permission denied". The file is kept (`delete=False`) past the close
+and removed in a `finally`.
 `uboot_b` gets the builder's `verity.img` and not the stock loader because
 the stock one answers "enforcing" for dm-verity on a retail unit and will
 not start a rooted system.

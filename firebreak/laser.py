@@ -5,6 +5,7 @@ import contextlib
 import dataclasses
 import hashlib
 import json
+import os
 import re
 import struct
 import subprocess
@@ -146,12 +147,16 @@ class Transport:
 
     def flash(self, partition: str, image: bytes) -> None:
         require(partition in WRITABLE, "The Laser route never writes " + partition)
-        with tempfile.NamedTemporaryFile(
-            prefix="firebreak-laser-", suffix=".img"
-        ) as handle:
+        handle = tempfile.NamedTemporaryFile(
+            prefix="firebreak-laser-", suffix=".img", delete=False
+        )
+        try:
             handle.write(image)
-            handle.flush()
+            handle.close()
             text = self.fastboot("flash", partition, handle.name, timeout=1800)
+        finally:
+            handle.close()
+            os.unlink(handle.name)
         require("OKAY" in text, f"Fastboot did not confirm the write to {partition}")
 
     def identify(self) -> None:
