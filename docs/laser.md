@@ -137,6 +137,20 @@ SSH or on hosts without systemd `uaccess`; `TAG+="uaccess"` in
 off Wi-Fi until rooting completes, so an update cannot replace the supported
 firmware.
 
+## On Windows
+
+The build host must be x86-64 Linux, and WSL2 serves: [laser-os-builder][os-builder]'s
+`prepare` and `build` ran in WSL2 Ubuntu 24.04, the ext4 loop-mount and the
+SELinux labelling included. Run the flash from native Windows, not from WSL:
+the preloader window is shorter than a second and usbipd-win attaches too late
+to catch it, the same limit the [Windows troubleshooting][win] records for
+Cannoli. The bundle takes no serial, so build it in WSL2, copy `work/bundle`
+out, and run the install from Windows with adb and fastboot on PATH. That split
+rooted a second unit end to end, 2026-12-15; on Windows the loader's fastboot
+needs a driver chosen by hand, which the [Windows troubleshooting][win] names.
+
+[win]: troubleshooting.md#windows
+
 ## Connect USB
 
 Bring out USB the way you already did for fastboot, and keep the Echo's

@@ -26,6 +26,19 @@
   binding again on the next power cycle. Run the whole Cannoli install
   natively on Windows instead, with adb and fastboot on PATH; pyserial then
   opens the preloader as a COM port through usbser.sys.
+- A Laser install flashes from native Windows for the same reason. The system
+  image is built in WSL2 (the ext4 loop-mount and SELinux labelling included),
+  but the preloader and the loader's fastboot are USB, which WSL does not
+  catch. The bundle takes no serial, so build it in WSL2, copy `work/bundle`
+  out, and run `firebreak unlock --device laser` from Windows with adb and
+  fastboot on PATH (confirmed 2026-12-15).
+- Laser's RAM-loader fastboot enumerates as `USB\VID_1949&PID_02C0`, a "USB
+  download gadget", not `1949:0660` as on Cannoli. It needs Google's "Android
+  Bootloader Interface" driver (AndroidUsbDeviceClass); Windows filed it under
+  the manufacturer **TP-LINK** in Device Manager, where it is easy to miss.
+  Assign it there by hand. Without it, `--check` stops with "The RAM loader's
+  fastboot did not appear". The preloader itself (`0e8d:2000`) opens as a COM
+  port through usbser.sys, the same as Cannoli.
 - The drivers have x86 and x64 builds only, so on Windows on ARM the steps
   that use fastboot or the bootrom cannot run.
 - UsbDk has run on Windows 11 23H2. mtkclient reports it broken on 25H2
