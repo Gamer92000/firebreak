@@ -588,6 +588,25 @@ def test_a_boot_image_a_stopped_run_left_gets_the_unlock_s_build_written_over_it
     ) in said
 
 
+@pytest.mark.usefixtures("rig", "parts", "newer")
+def test_a_boot_image_shorter_than_any_surveyed_one_is_said_by_what_it_holds(
+    rig: tuple[Echo, Loader],
+) -> None:
+    echo, _ = rig
+    volumes = echo.volumes()
+    volumes["boot_a"] = dataclasses.replace(volumes["boot_a"], used=4)
+    echo.volumes = lambda: volumes
+    with pytest.raises(
+        FatalError, match="a Fire OS build firebreak does not know"
+    ) as stopped:
+        cannoli.stage_root()
+    assert (
+        "as the boot image in boot_a says: it holds 4 bytes, where the shortest"
+        f" boot image surveyed is {min(size for size, _ in cannoli.BOOT.values())}"
+        " bytes. So nothing is written to it."
+    ) in " ".join(stopped.value.message.split())
+
+
 @pytest.mark.usefixtures("rig", "parts")
 def test_a_bootloader_declaring_more_than_the_build_s_stops_stock(
     monkeypatch: pytest.MonkeyPatch,
@@ -648,11 +667,31 @@ def test_a_build_firebreak_does_not_know_stops_before_slot_a_is_written(
     rig: tuple[Echo, Loader],
 ) -> None:
     echo, _ = rig
-    echo.holds["boot_a"] = b"the boot image of a build no survey has read"
-    with pytest.raises(FatalError, match="a Fire OS build firebreak does not know"):
+    image = b"the boot image of a build no survey has read"
+    echo.holds["boot_a"] = image
+    with pytest.raises(
+        FatalError, match="a Fire OS build firebreak does not know"
+    ) as stopped:
         cannoli.stage_root()
     assert cannoli.asked == []
     assert not echo.written()
+    said = " ".join(stopped.value.message.split())
+    assert said.startswith(
+        "Slot A holds a Fire OS build firebreak does not know, as the boot image in"
+        " boot_a says: "
+    )
+    # One read for each size of boot image among the surveyed builds, the largest first
+    assert (
+        "; ".join(
+            f"over its first {size} bytes, sha256"
+            f" {hashlib.sha256(image[:size]).hexdigest()}"
+            for size in sorted(
+                {size for size, _ in cannoli.BOOT.values()}, reverse=True
+            )
+        )
+        in said
+    )
+    assert "docs/cannoli.md says how to put a stock build back on both slots" in said
 
 
 @pytest.mark.usefixtures("rig", "parts")

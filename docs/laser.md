@@ -370,7 +370,8 @@ Then:
   slot A. That includes one a stopped run left half-written in `boot_a`,
   which an eMMC partition cannot tell from another build's. TWRP is in slot
   B; [Restore stock](#restore-stock) puts 8349 on both slots, and another
-  unlock roots it. No other build is rooted where it stands.
+  unlock roots it. No other build is rooted where it stands. The message
+  names `boot_a` and the SHA-256 it read over each length.
 
 One Laser on its factory build, `4195032452`, with `U-Boot
 2019.04-g0150e6c9da`, refused the 8349 `access.img` in the preloader window

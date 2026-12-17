@@ -563,6 +563,10 @@ def test_a_slot_a_whose_boot_image_no_listed_build_names_stops_the_run(
     assert read == [("boot_a", declaration.BOOT[declaration.BUILD][0])]
     assert "nothing is written to it" in stopped.value.message
     assert "docs/laser.md" in stopped.value.message
+    assert (
+        "as the boot image in boot_a says: over its first"
+        f" {declaration.BOOT[declaration.BUILD][0]} bytes, sha256 {'0' * 64}. So"
+    ) in stopped.value.message
 
 
 def test_a_slot_a_with_the_listed_build_s_boot_image_is_rooted_where_it_stands(

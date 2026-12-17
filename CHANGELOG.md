@@ -358,6 +358,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
   it waited in fastboot, and cold-booted into Fire OS (issue 11). The line
   now says the Echo is rebooting into stock, with the note that its stock
   build starts with adb off.
+- The refusal of a build no survey has read names what it read of slot A's
+  boot image: `boot_a`, and the SHA-256 over each length of boot image among
+  the surveyed builds, or, where the volume holds fewer bytes than the
+  shortest, how many it holds. Before, it named no partition and said
+  nothing of what it read (2026-12-17, one Laser whose `boot_a` no survey
+  has read; issue 11). The refusal itself is as it was: nothing is written
+  to slot A.
 - `stock --device laser` no longer stops before any partition is written
   with `AttributeError: 'Namespace' object has no attribute 'check'`. The
   run read Laser's `--check` off every command line named for a Laser,

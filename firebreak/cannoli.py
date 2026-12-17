@@ -347,9 +347,9 @@ STOCK = {
     for build in SHIPS
 }
 UNKNOWN_BUILD = (
-    "Slot A holds a Fire OS build firebreak does not know, as its boot image says, so"
-    " nothing is written to it. TWRP is in slot B: docs/{guide} says how to put a"
-    " stock build back on both slots"
+    "Slot A holds a Fire OS build firebreak does not know, as the boot image in"
+    " boot_a says: {read}. So nothing is written to it. TWRP is in slot B:"
+    " docs/{guide} says how to put a stock build back on both slots"
 )
 # What a run asks before it writes a rooted build whose mark is off. The mark waits
 # until `stock` has run on the Echo too, so the build may have run there already.
@@ -843,15 +843,20 @@ def fits(parts: Parts, volumes: dict[str, Volume]) -> None:
 
 
 # The surveyed build slot A holds, told by hashing its boot image: None where it is
-# none of them. The largest image size is read first, so that a longer image is never
-# taken for a shorter one it begins with.
-def installed_build(recovery: Recovery) -> str | None:
+# none of them, and in `read` each length hashed with what it read. The largest image
+# size is read first, so that a longer image is never taken for a shorter one it
+# begins with.
+def installed_build(
+    recovery: Recovery, read: list[tuple[int, str]] | None = None
+) -> str | None:
     volume, surveyed = recovery.volumes()["boot_a"], nand().boot
     sizes = sorted({size for size, _ in surveyed.values()}, reverse=True)
     for size in sizes:
         if volume.used < size:
             continue
         checksum = recovery.remote_digest(volume, size)
+        if read is not None:
+            read.append((size, checksum))
         held = [build for build, image in surveyed.items() if image == (size, checksum)]
         if held:
             return held[0]
@@ -1088,8 +1093,9 @@ def rooted_build(recovery: Recovery, given: tuple[overlay.Overlay, ...] = ()) ->
         build = wanted or target
         say(text=INCOMPLETE.format(build=build))
     else:
-        held = installed_build(recovery)
-        require(held is not None, UNKNOWN_BUILD.format(guide=nand().product + ".md"))
+        read: list[tuple[int, str]] = []
+        held = installed_build(recovery, read=read)
+        require(held is not None, unknown_build(read=tuple(read), used=volume.used))
         if wanted:
             if held != wanted:
                 say(
@@ -1426,6 +1432,23 @@ def unanswered(*, ids: frozenset[tuple[int, int]], last: str) -> str:
         f" {this_command()} again, which restarts into TWRP. If it fails the same way,"
         " docs/troubleshooting.md has more."
     )
+
+
+# The refusal of a build no survey has read, with what was read of slot A's boot image
+# to tell it by: each length hashed and its SHA-256 or, where the volume holds fewer
+# bytes than the shortest image surveyed, how many it holds.
+def unknown_build(*, read: tuple[tuple[int, str], ...], used: int) -> str:
+    if read:
+        found = "; ".join(
+            f"over its first {size} bytes, sha256 {checksum}" for size, checksum in read
+        )
+    else:
+        shortest = min(size for size, _ in nand().boot.values())
+        found = (
+            f"it holds {used} bytes, where the shortest boot image surveyed is"
+            f" {shortest} bytes"
+        )
+    return UNKNOWN_BUILD.format(guide=nand().product + ".md", read=found)
 
 
 def upgrade(*, parts: Parts, recovery: Recovery) -> None:
