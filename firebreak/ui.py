@@ -79,6 +79,7 @@ class Progress:
         self.steps: int | None = 0
         self.stopped = threading.Event()
         self.ticker = None
+        self.drawn = False
 
     def begin(self, *, estimate: int = 0, label: str) -> None:
         self.end()
@@ -123,20 +124,25 @@ class Progress:
 
     def note(self, *, message: str) -> None:
         running = self.halt()
-        if running:
+        if running and self.drawn:
             print()
+            self.drawn = False
         warn(text=message)
         if running:
-            self.start()
+            self.spin()
 
     def seconds(self) -> str:
         return f"{int(time.monotonic() - self.ts):3d}s"
 
-    def start(self) -> None:
-        show(end="", flush=True, text=self.line)
+    def spin(self) -> None:
         self.stopped.clear()
         self.ticker = threading.Thread(daemon=True, target=self.tick)
         self.ticker.start()
+
+    def start(self) -> None:
+        show(end="", flush=True, text=self.line)
+        self.drawn = True
+        self.spin()
 
     def tick(self) -> None:
         width = 2 if mark() == "✅" else len(mark())
@@ -149,6 +155,7 @@ class Progress:
                 flush=True,
                 text=f"\r{self.line}{frame:<{width}} {self.seconds()}",
             )
+            self.drawn = True
             count += 1
 
 
@@ -223,7 +230,9 @@ def confirm(*, force: bool, what: str) -> None:
             " can ask whether that is wanted. Pass --force to write anyway."
         )
     PROGRESS.end()
-    warn(text=f"{what}.")
+    if SESSION.shown is Kind.WARN:
+        print()
+    warn(text=f"{what[:1].upper()}{what[1:]}.")
     try:
         answer = input("Type yes to continue: ")
     except EOFError as error:
@@ -323,7 +332,12 @@ def say(*, text: str) -> None:
 
 
 def show(*, kind: Kind = Kind.INFO, text: str, **options: str | bool) -> None:
-    whole = SESSION.record is not None and options.get("end", "\n") == "\n"
+    line = options.get("end", "\n") == "\n"
+    whole = SESSION.record is not None and line
+    running = line and PROGRESS.halt()
+    if running and PROGRESS.drawn:
+        print()
+        PROGRESS.drawn = False
     if SESSION.shown not in {None, kind}:
         print()
         if whole:
@@ -332,6 +346,8 @@ def show(*, kind: Kind = Kind.INFO, text: str, **options: str | bool) -> None:
     print(text, **options)
     if whole:
         SESSION.record.append(ANSI_ESCAPE.sub(repl="", string=text))
+    if running and PROGRESS.open:
+        PROGRESS.spin()
 
 
 def since(*, start: float) -> str:

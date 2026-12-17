@@ -77,6 +77,25 @@ def listening(
     return calls, held
 
 
+def test_a_backup_made_under_another_recovery_release_is_gone_on_from(
+    recovery: ubi.Recovery, saved: pathlib.Path
+) -> None:
+    # A release changes the recovery archive the label ends with; the volumes the
+    # backup holds are the Echo's own whichever release read them.
+    path = saved / "backup.json"
+    report = json.loads(path.read_text())
+    for kept in ("bl2-cannoli-v1.0.0 ", "bl2-cannoli-v1.0.0 413166233500"):
+        report["bundle"] = kept
+        path.write_text(json.dumps(report))
+        said = recovery.backup(saved, inventory(), "bl2-cannoli-v1.0.0 f3fbb360f5f4")
+        assert said == report
+    for kept in ("preloader-laser-v1.0.0 413166233500", "OTHER", ["bl2-cannoli"]):
+        report["bundle"] = kept
+        path.write_text(json.dumps(report))
+        with pytest.raises(FatalError, match="made for another"):
+            recovery.backup(saved, inventory(), "bl2-cannoli-v1.0.0 f3fbb360f5f4")
+
+
 def test_adb_serial_and_command_failure(
     recovery: ubi.Recovery, monkeypatch: pytest.MonkeyPatch
 ) -> None:

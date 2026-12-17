@@ -168,12 +168,29 @@ def test_survey_takes_options_before_it(*, tmp_path: pathlib.Path) -> None:
             "is not shorted: its unlock starts in its bootloader's USB loader",
         ),
         (
-            ["unlock", "--device", "donut", "--bundle", "anywhere"],
-            "Bundle options require --device laser",
+            ["unlock", "--device", "donut", "--check"],
+            "Laser's options require --device laser",
         ),
         (
+            ["unlock", "--device", "brownie", "--select-b"],
+            "Laser's options require --device laser",
+        ),
+        (
+            ["unlock", "--device", "laser", "--select-a", "--select-b"],
+            "Laser takes one of --select-a and --select-b, and no TARGET",
+        ),
+        (
+            ["unlock", "--device", "laser", "--check", "fireos6"],
+            "Laser takes one of --select-a and --select-b, and no TARGET",
+        ),
+        # stock's parser knows no --check at all, Laser's or another's
+        (["stock", "--device", "laser", "--check"], "unrecognized arguments: --check"),
+        (
             ["unlock", "--overlay", "anywhere.zip"],
-            "--overlay goes with --device brownie or cannoli or cheesecake, and unlock",
+            (
+                "--overlay goes with --device brownie or cannoli or cheesecake"
+                " or laser, and unlock"
+            ),
         ),
         # stock takes no layer: its parser knows no --overlay at all
         (

@@ -540,6 +540,25 @@ def test_a_b_partition_of_the_wrong_size_stops_before_anything_is_flashed(
     assert not any(action[:2] == ("fastboot", "flash") for action in loader.actions)
 
 
+@pytest.mark.usefixtures("rig")
+@pytest.mark.parametrize(
+    ("kept", "goes_on"),
+    [
+        ("bl2-cannoli-v1.0.0 ", True),
+        ("bl2-cannoli-v1.0.0 0f82f24d1832", True),
+        ("preloader-brownie-v1.0.0 413166233500", False),
+    ],
+)
+def test_a_backup_follows_the_unlock_and_not_the_recovery_release(
+    kept: str, goes_on: bool, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    # The label ends with the recovery archive the backup was made under, which a
+    # release changes: the first unlock's backup is gone on from all the same.
+    monkeypatch.setattr(cannoli, "backup_root", lambda: tmp_path / "backups")
+    backed_up(monkeypatch, tmp_path, kept)
+    assert cannoli.resumable(cannoli.Recovery()) is goes_on
+
+
 @pytest.mark.usefixtures("rig", "parts", "newer")
 def test_a_boot_image_a_stopped_run_left_gets_the_unlock_s_build_written_over_it(
     *,
@@ -745,7 +764,7 @@ def test_a_flash_goes_on_past_what_the_loader_cannot_answer(
 
 @pytest.mark.usefixtures("rig", "parts")
 @pytest.mark.parametrize(
-    "backup", [None, "{}", "[]", "another release", "a file gone", "a file changed"]
+    "backup", [None, "{}", "[]", "another unlock", "a file gone", "a file changed"]
 )
 def test_a_half_written_boot_image_with_no_backup_to_go_on_from_stops_the_unlock(
     backup: str | None, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
@@ -755,7 +774,7 @@ def test_a_half_written_boot_image_with_no_backup_to_go_on_from_stops_the_unlock
     # say it writes 8349 and then stop at the backup
     monkeypatch.setattr(cannoli, "backup_root", lambda: tmp_path / "backups")
     if backup is not None:
-        other = "an unlock of another release" if backup == "another release" else None
+        other = "an unlock of another name" if backup == "another unlock" else None
         directory = backed_up(monkeypatch, tmp_path, other)
         if backup in {"{}", "[]"}:
             (directory / "backup.json").write_text(backup)
@@ -813,8 +832,8 @@ def test_a_layer_for_a_build_no_dot_has_run_asks_first(
     cannoli.stage_root()
     assert cannoli.asked == [
         (
-            "rooted Fire OS 6 8888 has not run on an Echo Dot (5th Generation), so this"
-            " run would be its first"
+            "rooted Fire OS 6 8888 is not yet verified on hardware for the Echo Dot "
+            "(5th Generation), so firebreak asks before it writes one"
         )
     ]
     assert repacked[0]["overlays"] == (port,)
@@ -1045,8 +1064,8 @@ def test_an_empty_boot_volume_gets_the_build_a_layer_names(
     assert cannoli.rooted_build(echo, cannoli.layers()) == "8888"
     assert cannoli.asked == [
         (
-            "rooted Fire OS 6 8888 has not run on an Echo Dot (5th Generation), so this"
-            " run would be its first"
+            "rooted Fire OS 6 8888 is not yet verified on hardware for the Echo Dot "
+            "(5th Generation), so firebreak asks before it writes one"
         )
     ]
     # Nothing of boot_a is hashed: a volume that holds nothing has no build to tell
@@ -1087,8 +1106,8 @@ def test_an_older_build_that_ships_the_unlock_s_firmware_is_rooted_in_place(
     cannoli.stage_root()
     assert cannoli.asked == [
         (
-            "rooted Fire OS 6 8149 has not run on an Echo Dot (5th Generation), so this"
-            " run would be its first"
+            "rooted Fire OS 6 8149 is not yet verified on hardware for the Echo Dot "
+            "(5th Generation), so firebreak asks before it writes one"
         )
     ]
     assert repacked[0]["stock"] == older / "system.img"
@@ -1178,6 +1197,25 @@ def test_both_nand_routes_are_made_from_the_build_their_unlock_installs() -> Non
     for device in LOADER_UNLOCKS:
         unlocked = TARGETS[device][DEFAULTS[device]]
         assert unlocked.installs.build == DEFAULT_BUILDS[device]
+
+
+@pytest.mark.usefixtures("rig")
+def test_building_the_rooted_system_image_is_a_step_of_its_own(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cannoli, "repacked", lambda **_options: (b"built", {}))
+    carrying = cannoli.Carrying(
+        daemon=tmp_path / "adbd",
+        made=cannoli.Made(tmp_path),
+        parts=cannoli.Parts(tmp_path),
+        recovery=cannoli.Recovery(),
+        stock=False,
+        tools=tmp_path,
+        transport=cannoli.Transport(None),
+    )
+    carrying.perform(declaration.Repack())
+    assert "build the rooted system image" in cannoli.PROGRESS.line
+    assert (tmp_path / "system_a.img").read_bytes() == b"built"
 
 
 @pytest.mark.usefixtures("rig", "parts")
@@ -2246,8 +2284,8 @@ def test_the_root_stage_keeps_8888_asking_first_because_no_dot_has_run_it(
     cannoli.stage_root()
     assert cannoli.asked == [
         (
-            "rooted Fire OS 6 8888 has not run on an Echo Dot (5th Generation), so this"
-            " run would be its first"
+            "rooted Fire OS 6 8888 is not yet verified on hardware for the Echo Dot "
+            "(5th Generation), so firebreak asks before it writes one"
         )
     ]
     # The rooted system is made from 8888's own, and its stock boot image goes back on

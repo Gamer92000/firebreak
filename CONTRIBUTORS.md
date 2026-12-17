@@ -30,6 +30,13 @@ These people reported, tested or changed firebreak. The README's
   ([#73](https://github.com/bboe/firebreak/issues/73)).
 - IanC reported that an unlisted older Fire OS 6 build stopped `unlock`
   ([#250](https://github.com/bboe/firebreak/pull/250)).
+- [Jonas Wolf](https://github.com/jwtue) rooted a Laser with the OS
+  builder's bundle, built in WSL2 and flashed from native Windows 11
+  ([#7](https://github.com/Gamer92000/gamer-firebreak/issues/7)), reported
+  the Windows flash stop and wrote its fix with the Windows driver notes
+  ([#8](https://github.com/Gamer92000/gamer-firebreak/pull/8)), and wrote
+  the first pure-Python ext4 writer, on which `firebreak/ext4.py` is built
+  ([#9](https://github.com/Gamer92000/gamer-firebreak/pull/9)).
 - [Julian Imhof](https://github.com/Gamer92000) asked for root adb that any
   computer can use, over USB and Wi-Fi
   ([#282](https://github.com/bboe/firebreak/pull/282)).

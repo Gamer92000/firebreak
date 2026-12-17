@@ -33,6 +33,19 @@
   binding again on the next power cycle. Run the whole Cannoli install
   natively on Windows instead, with adb and fastboot on PATH; pyserial then
   opens the preloader as a COM port through usbser.sys.
+- A Laser, an Echo (4th Generation), needs no WSL: firebreak makes its rooted
+  image in Python, with no loop mount, so `unlock --device laser` runs
+  natively on Windows as a Cannoli's does. The bundle route it replaces had
+  to be built in WSL2 and flashed from native Windows, and that split rooted
+  a Laser on 2026-12-15; the route as it stands has run on no Windows
+  machine. Laser's preloader, `0e8d:2000`, opens as a COM port the same way.
+- Laser's RAM loader enumerates its fastboot as `USB\VID_1949&PID_02C0`, a
+  "USB download gadget", not `1949:0660` as on Cannoli. It needs Google's
+  "Android Bootloader Interface" driver (AndroidUsbDeviceClass), which Device
+  Manager filed under the manufacturer **TP-LINK** on the one laptop that
+  has flashed one, so a search by Amazon's name finds nothing: assign it
+  there by hand. Without it the run stops with "The RAM loader's fastboot did
+  not appear".
 - The drivers have x86 and x64 builds only, so on Windows on ARM the steps
   that use fastboot or the bootrom cannot run.
 - UsbDk has run on Windows 11 23H2. mtkclient reports it broken on 25H2
@@ -48,8 +61,10 @@
 `unlock` and `stock` put TWRP in slot B and restart the Echo into it, then
 wait three minutes for its adb. When they give up, they say what this computer
 saw of the Echo on USB and what to do; [the Cannoli
-guide](cannoli.md#if-twrp-does-not-answer) has the cases. What they
-rest on:
+guide](cannoli.md#if-twrp-does-not-answer) has the cases. `unlock --device
+laser` waits for an Echo (4th Generation)'s TWRP the same way, and [the
+Laser guide](laser.md#if-twrp-does-not-answer) has its cases, none of which
+has run on a Laser. What they rest on:
 
 - On Cannoli a running TWRP keeps the ring turning, so a turning ring is no
   sign that the recovery failed. The trigger of each LED in the recovery's
@@ -58,12 +73,17 @@ rest on:
   TWRP runs. Two Dots whose ring turned, on 2026-12-04 and 2026-12-08, were
   taken for a boot loop before the kernel and for a recovery missing its
   board's device tree; the first finished its install from a MacBook. On
-  Brownie, TWRP fills its ring in orange once its adb is ready. On an Echo
-  Dot with Clock (5th Generation), Cheesecake, nothing in the recovery drives
-  the clock display: on the one that has run it, on 2026-12-16, the display
-  stayed dark, by the tester's account.
+  Brownie, TWRP fills its ring in orange once its adb is ready, and Laser's
+  recovery does the same, by a script its own tree carries, which lit the
+  ring on the one Laser to run it: there a ring that keeps turning says
+  that the script did not start, and nothing about whether adb will
+  answer. On an
+  Echo Dot with Clock (5th Generation), Cheesecake, nothing in the recovery
+  drives the clock display: on the one that has run it, on 2026-12-16, the
+  display stayed dark, by the tester's account.
 - TWRP is not an Amazon or a MediaTek device on USB. It is Google's
-  `18d1:d001`, named `Cannoli-TWRP`, `Brownie-TWRP` or `Cheesecake-TWRP`. A
+  `18d1:d001`, named `Cannoli-TWRP`, `Brownie-TWRP`, `Cheesecake-TWRP` or
+  `Laser-TWRP`. A
   search for an Amazon
   device in Device Manager finds nothing: on Windows without a driver it is
   under Other devices, and `adb devices` stays empty.

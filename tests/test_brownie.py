@@ -610,8 +610,8 @@ def test_8888_is_asked_about_until_an_echo_has_run_it(
     cannoli.stage_root()
     assert cannoli.asked == [
         (
-            "rooted Fire OS 6 8888 has not run on an Echo Dot (4th Generation), so this"
-            " run would be its first"
+            "rooted Fire OS 6 8888 is not yet verified on hardware for the Echo Dot "
+            "(4th Generation), so firebreak asks before it writes one"
         )
     ]
     assert echo.written() == ["system_a", "boot_a", "uboot_a"]
@@ -691,8 +691,8 @@ def test_a_layer_made_for_another_build_is_put_on_the_echo(
     cannoli.stage_root()
     assert cannoli.asked == [
         (
-            "rooted Fire OS 6 8149 has not run on an Echo Dot (4th Generation), so this"
-            " run would be its first"
+            "rooted Fire OS 6 8149 is not yet verified on hardware for the Echo Dot "
+            "(4th Generation), so firebreak asks before it writes one"
         )
     ]
     assert repacked[0]["overlays"][0].build == "8149"
@@ -845,8 +845,8 @@ def test_an_older_listed_build_is_rooted_in_place_asking_first(
     cannoli.stage_root()
     assert cannoli.asked == [
         (
-            "rooted Fire OS 6 8149 has not run on an Echo Dot (4th Generation), so this"
-            " run would be its first"
+            "rooted Fire OS 6 8149 is not yet verified on hardware for the Echo Dot "
+            "(4th Generation), so firebreak asks before it writes one"
         )
     ]
     assert repacked[0]["stock"] == older / "system.img"
@@ -1332,7 +1332,10 @@ def test_the_loaders_are_brownie_s_four_and_none_is_written_to_uboot_b(
         ),
         (
             ["unlock", "--overlay", "anywhere.zip"],
-            "--overlay goes with --device brownie or cannoli or cheesecake, and unlock",
+            (
+                "--overlay goes with --device brownie or cannoli or cheesecake"
+                " or laser, and unlock"
+            ),
         ),
     ],
 )
@@ -1574,7 +1577,7 @@ def test_the_repack_image_may_not_exceed_brownie_s_stock_system(
     daemon = tmp_path / "adbd"
     daemon.write_bytes(b"our adbd")
     small = dataclasses.replace(declaration.NAND, system_limit=1024)
-    with pytest.raises(FatalError, match="exceeds its UBI volume"):
+    with pytest.raises(FatalError, match="exceeds its partition"):
         repack.repack(
             daemon=daemon, nand=small, recovery=Policy(), stock=stock, tools=tools
         )

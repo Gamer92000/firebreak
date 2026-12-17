@@ -1,10 +1,31 @@
 # Root an Amazon Echo (4th Generation)
 
-Use this guide for **Laser, NS6575/build 8349**, on an x86-64 Linux host.
-The installer writes the rooted system to **slot B** and selects it. Slot A
-stays stock and is never written, so it is the fallback. Userdata is kept.
-Read the next section first: the wrong loader image can brick the Echo, and
-the rules there are what this route is built on.
+Use this guide for **Laser, NS6575/build 8349**, on Linux. firebreak puts rooted
+Fire OS in slot A, with TWRP in slot B as the way back, and keeps userdata.
+There is nothing to build: firebreak downloads the OTA and three pieces of
+Laser's TWRP release, each pinned by hash, and makes the loaders, the TWRP
+image and the rooted system image itself on this computer, as it does for a
+Cannoli. Run it from a checkout of this repository, as `uv run firebreak`: the
+firebreak on PyPI has no Laser.
+
+> [!IMPORTANT]
+> **This route has run on one Laser**, on 2026-12-17: `unlock` from end to
+> end, on 8349, on the Echo the bundle route had rooted before; then once
+> more with a layer; and the rooted system was restarted and came back.
+> `stock` has run on none, nor has it on a Laser that was never rooted.
+> What each run showed of the pieces the route assumed, and what has run
+> nowhere, is listed under [What has run on a
+> Laser](#what-has-run-on-a-laser). Its TWRP release is published, as
+> `recovery-2026-12-17`, and pinned by hash. Keep the Echo's power within
+> reach: the preloader's window is the
+> way back in, and a run that stops is finished by running the command
+> again. Read the next section first: the wrong loader image can brick the
+> Echo, and the rules there are what this route is built on.
+>
+> Community supported. This Echo's route is kept by its author, Gamer92000,
+> not by firebreak's maintainer, who has not tested it. Its rooted Fire OS
+> takes adb from this computer's key alone, unless `--insecure-adb` opens it
+> to any computer; its TWRP takes adb from any computer.
 
 ## Read first: how a laser gets bricked
 
@@ -27,10 +48,14 @@ writes.
 
 Hard rules, non-negotiable, for any work here:
 
-1. Only sealed images, ever: built through the builder's seal
-   (`images.shadow`), never by editing a sealed file. Before any upload or
-   flash, check `sha256(payload) == hash-1`. The preloader's verdict over
-   its download port is a real one: an image it refuses there must never
+1. Only sealed images, ever: made from the stock loader by the code that
+   patches it, which seals what it patches, never by editing a sealed file.
+   Before any upload or flash, check `sha256(payload) == hash-1`. firebreak
+   makes its two loaders from the OTA's own U-Boot with the patches the
+   builder used, and checks each before it goes near the Echo: its data hash
+   fresh, its signed stream equal to stock's, its signature under Amazon's
+   key, and the whole image one that ran on a Laser. The preloader's verdict
+   over its download port is a real one: an image it refuses there must never
    be written through fastboot.
 2. Never flash both slots of a boot-critical partition in one step. Flash
    one slot, verify a full boot end to end, then mirror.
@@ -62,162 +87,395 @@ An Echo whose loaders were both refused is not necessarily lost: its
 preloader window still takes a sealed `access.img`, and that loader's
 fastboot can write sealed stock loaders back. That way back is untried.
 
-## What the route does
+## Connect USB
 
-Laser's stock fastboot refuses every flash command, so the route rides the
-preloader. At power-on the preloader briefly exposes MediaTek's legacy USB
-download, `0e8d:2000`. Through it the installer uploads `access.img`: the
-stock U-Boot FIT with its fastboot restriction check patched out and
-re-sealed under the preloader's own key. The loader in RAM then writes
-slot B through its unrestricted fastboot.
-
-1. The bundle is verified before USB is touched: product, build
-   and the checksum of every image; each loader's seal (data hash fresh,
-   signed stream equal to stock, signature under Amazon's key) and its
-   identity as the image that ran on hardware; and that the system image
-   is cut into pieces which put it back byte for byte.
-2. You disconnect the power, press Enter and power the Echo on. The
-   listener is already running and uploads the access loader in the
-   preloader window. The loader's fastboot is then asked for its serial,
-   which the installer keeps for the rest of the run, its product, the
-   size of every partition and its `max-download-size`.
-3. The rescue move is practised with nothing written: the loader is sent
-   `reboot`, which hangs until the watchdog resets the Echo about 30 s on,
-   and the preloader window after that reset is caught and given the
-   loader again. If it is not caught, the run stops here.
-4. After a confirmation, the route writes, in this order: `boot_b` (the
-   stock boot image), `uboot_b` (the builder's `verity.img`, the stock
-   loader with its verity gate off), `system_b` (the rooted system, as ten
-   sparse pieces of one download each) and last `misc`, the block that
-   selects slot B.
-5. You power-cycle the Echo. It boots the rooted system on slot B, and the
-   route waits for it over USB adb, then checks the slot, root, SELinux and
-   that the adb network listener is off.
-
-Nothing is written to slot A, the preloader, `lk`, `tee1`, `tee2`,
-`recovery`, `persist` or `idme`. The LK that burns anti-rollback eFuses on
-loader updates is never touched, because `verity.img` goes into a `uboot`
-partition and is not a loader update. `reboot` is never sent after a
-write: from a RAM loader it hangs, and the watchdog reset that follows is
-no way to start a first boot.
-
-Every run writes all ten pieces. A reflash therefore takes a few minutes
-longer than it might, but no run can ever skip a piece on the assumption
-that it is already on the Echo.
-
-Units on another build: the route writes the 8349 system, boot image and
-loader into slot B and leaves the shared `tee1`, `tee2` and `lk` partitions as
-they are. On 2026-12-05 a unit on its factory build, `4195032452`, with
-`U-Boot 2019.04-g0150e6c9da`, refused the 8349 `access.img` in the preloader
-window with `ff f3`, and nothing was written. Updated to build 8888, with
-`U-Boot 2019.04-g0a0a16d`, the same unit passed `--check` and took the whole
-slot B install of the 8349 bundle. The reporter read 8888's `lk`, `uboot`,
-`tee1` and `tee2` as 8349's; that is not checked here. Whether an older TEE
-runs the 8349 system is not analysed.
+Bring out USB the way you already did for fastboot, and keep the Echo's
+power within reach. Each time it needs the Echo's preloader, firebreak asks
+you to disconnect the power, starts its listener, and asks you to connect the
+power so that it catches the brief `0e8d:2000` window. Holding the action
+button while powering on enters the stock fastboot, which refuses every write
+and which this route never writes through. The wires stay useful afterwards:
+a rescue needs them too.
 
 ## Prepare the host
 
-Start from a checkout containing this change. Run these commands from the
-repository root:
+With the [prerequisites](../README.md#install) installed, one rule lets
+firebreak reach the Echo's preloader over USB. On Linux, from a checkout:
 
 ```sh
-sudo apt install adb fastboot
-uv sync
 sudo groupadd -f plugdev
 sudo install -m 644 contrib/73-laser.rules \
   /etc/udev/rules.d/73-laser.rules
 sudo udevadm control --reload-rules
 sudo udevadm trigger
-sudo usermod -aG plugdev "$USER"
+sudo usermod -aG plugdev,dialout "$USER"
 ```
 
-Log out and back in if your account was added (`plugdev` is only needed over
-SSH or on hosts without systemd `uaccess`; `TAG+="uaccess"` in
-`contrib/73-laser.rules` already covers a local desktop session). Keep the Echo
-off Wi-Fi until rooting completes, so an update cannot replace the supported
-firmware.
+Log out and back in if your account was added to either group. A user at the
+machine needs neither: `TAG+="uaccess"` in `contrib/73-laser.rules` covers a
+local desktop session, and the groups matter over SSH or on a host without
+systemd's `uaccess`. The rule names the three ids the route meets: the
+preloader's `0e8d:2000`, the fastboot of the loader in the Echo's RAM,
+`1949:02c0`, and the adb of rooted Fire OS, `1949:02c8`.
 
-## Connect USB
+The computer needs about 2.5 GB of memory free: the stock system image is a
+gigabyte, and firebreak builds the rooted one from it in memory.
 
-Bring out USB the way you already did for fastboot, and keep the Echo's
-power within reach. The route asks you to disconnect the power, starts its
-listener, and asks you to connect power so that it catches the brief
-`0e8d:2000` window. Holding the action button while powering on enters the
-stock fastboot, which the route never writes through. The wires stay
-useful afterwards: a rescue needs them too.
+On Windows none of the above is needed, and neither is WSL: firebreak makes
+the rooted image in Python, so run the whole unlock natively, with adb and
+fastboot on PATH, as the [README's Windows setup](../README.md#windows)
+says. The loader's fastboot comes up as `USB\VID_1949&PID_02C0` and needs
+Google's "Android Bootloader Interface" driver, which Device Manager files
+under the manufacturer **TP-LINK**: assign it by hand where the run says the
+loader's fastboot did not appear. [The troubleshooting
+guide](troubleshooting.md#windows) has both. The route as it stands has run
+on no Windows machine; what has, by the route it replaces, is the preloader
+as a COM port and that fastboot, on 2026-12-15.
 
-## Build the bundle
+TWRP does not come up as an Amazon or a MediaTek device: it is Google's
+`18d1:d001`, named `Laser-TWRP`, as on every Echo here. [If TWRP does not
+answer](#if-twrp-does-not-answer) says what firebreak reports in each case.
+Keep the Echo off Wi-Fi until it is rooted, so an update cannot replace the
+supported firmware.
 
-[laser-os-builder][os-builder] builds everything the route consumes:
-`access.img`, `verity.img`, `boot_b.img` (the pinned stock boot image) and
-the rooted `system_a.img`, with the `bundle.json` manifest this installer
-verifies. Follow its README; the build's system step needs sudo. The build
-takes no USB serial, so one bundle serves every Echo. Once it is built, set
-this variable:
+## What firebreak downloads
+
+Every piece is fetched from a fixed URL and checked against its SHA-256 and
+size before anything is written. None of it is Amazon's except the OTA.
+
+| Piece | Where from | What it is |
+| --- | --- | --- |
+| The 8349 OTA | Amazon's own server, as for every device | the stock system, boot and U-Boot images; the loaders and the TWRP image are made from it, and `stock` puts it back |
+| `twrp-laser-3.7.0_9-0-<date>.zip` | [the recovery's release][recovery] | the TWRP ramdisk and its headless graphics library; firebreak packs the recovery image around Amazon's stock kernel |
+| `laser-adbd-<hash>.zip` | [the recovery tree's release][recovery] | the daemon that gives rooted Fire OS its root adb shell; built from AOSP |
+| `laser-tools-<hash>.zip` | the same release | `magiskpolicy`, which patches the SELinux policy in TWRP's memory: the one program of this route the Echo runs there |
+
+The three come from Laser's own release and none from Cannoli's or Brownie's:
+the daemon and the policy tool hold their programs byte for byte, in archives
+that name Laser. The pieces live in firebreak's cache, so a second run
+downloads nothing. [The recovery tree][twrp-builder] builds the three
+archives from pinned sources; a maintainer publishes them, and nobody who
+roots an Echo needs that repository.
+
+[recovery]: https://github.com/Gamer92000/twrp_device_amazon_laser/releases
+[twrp-builder]: https://github.com/Gamer92000/twrp_device_amazon_laser
+
+### The release
+
+The three archives are published as the release `recovery-2026-12-17` of
+[Laser's recovery tree][recovery] and are pinned in
+`firebreak/devices/laser.py`: `RECOVERY`, `ADBD` and `TOOLS` name each by
+its SHA-256 and size, so a file that differs from its pin is refused. The
+recovery archive is a build of 2026-12-17, and the daemon and the tool
+were built on 2026-12-16. A run takes a piece from the cache where the
+cache holds a file of that name whose SHA-256 is its pin, and downloads
+it only where it does not. The runs of 2026-12-17 took all three from the
+cache of the computer they ran on, copied there by hand before the
+release existed: the first took the tree's recovery archive of 2026-12-16,
+which had no script for the light ring, the later ones the archive pinned
+now. After the release went up, its three files were downloaded again
+from their URLs and hashed to the pins. `--check` needs none of the
+three.
+
+## How the Echo is started in TWRP
+
+Laser's stock fastboot refuses every flash command, so the route rides the
+preloader. At power-on the preloader briefly exposes MediaTek's legacy USB
+download, `0e8d:2000`. Through it firebreak uploads `access.img`: the stock
+U-Boot FIT with its fastboot restriction check patched out and sealed again
+under the preloader's own key. The loader in RAM then writes two partitions
+and nothing else: `boot_b`, slot B's boot image, and `misc`.
+
+TWRP is not a partition of its own on a Laser: stock's `recovery` partition
+is 16 MiB of zeros that nothing loads. What starts a recovery is the stock
+U-Boot itself, traced on 2026-12-16 in the 8349 OTA's image. When `misc`
+begins with the bytes `boot-recovery`, it reads 12 MiB of the **active
+slot's boot image** and starts that FIT's `laser-mt8512-recovery`
+configuration: Amazon's own kernel and device tree, with the ramdisk of the
+image. It never clears the trigger. So the route puts TWRP into slot B's
+boot image, as Amazon's own boot FIT with three properties changed: its
+ramdisk is TWRP's, the ramdisk's hash follows, and the image's default
+configuration is the recovery one. Every signed stream of the stock image is
+left as it is. Then `misc` selects slot B and asks for its recovery, you
+power-cycle the Echo, and it comes up in TWRP. It comes back into TWRP at
+every restart while slot B is selected, until `misc` selects slot A.
+
+U-Boot reads 0x6000 blocks of 512 bytes, 12 MiB, of the boot image. The
+stock kernel, the device tree and the FIT's own frames take 7,135,463 bytes
+of it, which leaves **5,447,449 bytes for the ramdisk** as it is packed. So
+Laser's TWRP has to stay as small as Brownie's: Brownie's ramdisk packs to
+4,915,395 bytes, where Cannoli's, 6,904,106, and Cheesecake's, 6,904,667,
+do not fit. Laser's tree is Cannoli's carried over, and built that way, on
+2026-12-16, its ramdisk packed to 6,945,813 bytes, too large by 1,498,364,
+and firebreak refused it before USB. The tree now leaves out what Brownie's
+does, nano, bash, Python and MTP by four `TW_EXCLUDE_*` lines in its
+`BoardConfig.mk`, and charger and keymaster's libraries by two of its
+patches, and built that way its ramdisk packed to 4,946,852 bytes on
+2026-12-16, 500,597 under the limit; with the light ring's script in it, as
+the tree builds it since 2026-12-17, it packs to 4,949,592 bytes, 495,616
+under. firebreak packs a ramdisk with lzma, and Laser's stock
+kernel can unpack that: its embedded configuration has every initramfs
+decompressor, and the kernel is Brownie's in all but 78 bytes of
+17,510,400, the kernel that boots firebreak's TWRP on a Brownie. firebreak
+stops before USB if the image it makes is larger than 12 MiB.
+
+If TWRP does not come up, nothing has been written to slot A, and the Echo
+boots stock again as soon as `--select-a` selects it:
+[Laser's own options](#lasers-own-options) has it.
+
+## Unlock and root
 
 ```sh
-LASER_BUNDLE=/absolute/path/to/laser-os-builder/work/bundle
+uv run firebreak unlock --device laser
 ```
 
-[os-builder]: https://github.com/Gamer92000/laser-os-builder
+Nothing needs to be plugged in yet. firebreak downloads what it needs and
+asks before the first write, `install TWRP in slot B, then replace slot A
+with rooted Fire OS`. It asks once more before slot A is written, since
+8349 is not marked verified for a Laser until `stock` has run on one too.
+Then, by itself:
 
-## Check first, with nothing written
+1. You disconnect the power, press Enter and power the Echo on. The listener
+   is already running and uploads the access loader in the preloader window.
+   The loader's fastboot is asked for its serial, which names it for the two
+   writes that follow, its product, the size of every partition and its
+   `max-download-size`; the run stops where any differs from the surveyed
+   one.
+2. TWRP goes to slot B's boot image and `misc` selects slot B with the
+   recovery's trigger. You power-cycle the Echo when asked, and firebreak
+   waits up to three minutes for TWRP's adb.
+3. Slot A's system, boot image and bootloader, and `misc`, are backed up to
+   this computer, in `<data>/firebreak-backups/laser-<serial>`, where `<data>`
+   is `~/.local/share` on Linux. A later run of the same Echo reuses it.
+4. firebreak reads the stock system image out of the OTA, on this computer.
+   Laser's is an ext4 filesystem, so the files that root it are written back
+   into that image where they belong: nothing moves but what changes, and the
+   image keeps its size. The one file firebreak does not make itself is the
+   SELinux policy: TWRP patches that with `magiskpolicy`, in its own memory,
+   and hands it back. The image is then streamed to slot A over adb, since it
+   is too large for the Echo to hold a copy, read back and compared, and the
+   Echo's own kernel mounts it read-only and reads the changed files back.
+5. Slot A gets the stock boot image and the rooted bootloader, each read back
+   and compared, and the bootloader selects slot A. The rooted bootloader is
+   stock's with one gate off: stock mounts its system with `verify`, against
+   a hash tree the rooted image does not have. Then firebreak waits for the
+   new system's adb, for up to 10 minutes.
 
-This runs everything up to the writes: the bundle checks, the upload, the
-loader's identity and partition sizes, and the rescue rehearsal. It leaves
-the loader in fastboot, which a power-cycle ends.
+> [!NOTE]
+> TWRP has no screen, and says on its light ring that it is up: once its
+> adb is ready, the ring fills in orange, one LED after another, and stays
+> lit, as a Brownie's does. That is [the recovery's ring
+> script](#the-light-ring), which the recovery's tree builds into its
+> ramdisk; it lit the ring on the one Laser to run it, on 2026-12-17, and
+> no second Laser has. TWRP is on USB as `18d1:d001`,
+> `Laser-TWRP`, and nothing is written to slot A while firebreak waits for
+> it.
+
+Every write is read back and compared, and the loader is never sent `reboot`
+after a write: from a RAM loader it hangs, and the watchdog reset that follows
+is no way to start a first boot. The run asks for the power to be cut and
+connected again instead. `--force` skips the questions. With another adb
+device plugged in too, name this Echo with `ANDROID_SERIAL`.
+
+Where the access loader is already in the Echo's RAM and in fastboot, as
+`--check` leaves it, firebreak asks it the same questions and goes straight
+to the two writes. An Echo in fastboot under another name, as its stock
+fastboot is, is never written through: it gets the upload instead.
+
+The unlock needs no USB serial. `--serial` names the Echo's loader to
+`--check`, `--select-a` and `--select-b`, for when other devices are on USB.
+
+Rooted Fire OS has a root adb shell over USB that takes this computer's adb
+key alone: the image carries it as `/adb_keys`, so firebreak reads
+`~/.android/adbkey` before anything is written, and starts adb once to make
+one where there is none. `unlock --device laser --insecure-adb` leaves the
+root shell open to any computer, with no key. Either way its network listener
+stays off. SELinux stays enforcing, with only the root `su` domain and the
+shell permissive. The system starts no updater service and blocks Amazon's
+update hosts.
+
+## The light ring
+
+The Echo has no screen, so TWRP says on its light ring that it is up. The
+ring is twenty-four RGB LEDs behind two LP5036, at `0x30` and at `0x31` on
+the first I2C bus, and the kernel gives each a directory under
+`/sys/class/leds`, `lp5036:ledmod_0` to `lp5036:ledmod_23`, with `red`,
+`green` and `blue`, a `brightness` over all three, and a `trigger`. The
+device tree names `boot-anim` as the trigger of each, so a recovery with
+no script for the ring shows the kernel's animation for as long as it
+runs. That was read on a rooted Echo on 2026-12-17.
+
+The recovery's ramdisk carries the script itself, as
+`/sbin/laser-leds.sh`: Laser's TWRP tree builds it in, and its own init
+file, `init.recovery.mt8512.rc`, starts it once adbd is ready. firebreak
+packs no script for the ring, and leaves that file as the tree built it.
+The script is Brownie's, [as the Brownie guide describes
+it](brownie.md#the-light-ring), with twenty-four LEDs where that has
+twelve: it turns each trigger to `none`, sets the colour and fills the
+ring one LED at a time, in TWRP's orange, and leaves it lit. Run by hand,
+it takes a look as its first word, `fill`, `breathe`, `pulse`, `chase` or
+`off`, and a colour as `red,green,blue` as its second:
 
 ```sh
-uv run firebreak unlock --device laser \
-  --bundle "$LASER_BUNDLE" \
-  --check
+adb shell "sh /sbin/laser-leds.sh chase 0,200,255 >/dev/null 2>&1 &"
 ```
 
-## Install
+The script lights the LEDs in the order of their numbers. Whether that is
+the order round the ring was not reported. The script has run on one Laser,
+on 2026-12-17: in the second run below the ring lit, by the tester's
+account, which is the device init file imported and its service started.
+The first run took the tree's build of the day before, without the script,
+where the kernel's animation went on turning.
 
-Then the install itself. It repeats the checks, asks before the first
-write, and ends by waiting for the rooted Echo:
+## A port on top: layers
+
+What the command above installs is Amazon's own Fire OS with root, nothing
+of any other project in it. A port for the Echo can go on in the same run,
+as a **layer**: a ZIP with a manifest, `overlay.json`, that says what goes
+into the image and how. [Echo Dot Assist][eda] ships one beside its update
+bundle, made from that same bundle:
 
 ```sh
-uv run firebreak unlock --device laser \
-  --bundle "$LASER_BUNDLE"
+uv run firebreak unlock --device laser --overlay hassmic-laser-overlay.zip
 ```
 
-It asks you to power-cycle the Echo once the slot is written, then checks
-what booted: slot B, keyless root USB adb, SELinux enforcing, and the adb
-network listener off.
+[The Cannoli guide](cannoli.md#a-port-on-top-layers) has what a layer is and
+how it is checked. For a Laser two things differ:
 
-The bundle's root adb takes any computer on USB, with no key: the OS
-builder makes no image locked to one, and firebreak writes the bundle as it
-is. So the install says so before its first write, and goes on. `unlock
---device laser --bundle "$LASER_BUNDLE" --insecure-adb` says you know, and
-the note is left out. Keep a rooted Laser off USB ports you do not trust.
+- A layer may name 8349 alone, the one build firebreak lists: a layer made
+  for another Echo on 8349 names a build Laser has too, and firebreak takes
+  it. One made for another build stops the run, with nothing written.
+- A layer's files go into the stock image in place, where it has room. The
+  stock 8349 image leaves 173,160 blocks of 4 KiB free, about 670 MiB, and
+  Echo Dot Assist's layer takes 3,534 of them, about 14 MiB. firebreak
+  stops before TWRP writes anything where a layer needs more.
 
-The installer needs no USB serial: it reads the Echo's from the loader it
-starts in RAM and uses it to find the Echo over adb afterwards. `--serial`
-only names the Echo beforehand, for when other devices are on USB.
+A layer has run on one Laser, on 2026-12-17: [the fourth run
+below](#what-has-run-on-a-laser) says what it showed.
 
-If a write fails, the run stops there and writes nothing after it. Slot A
-is untouched throughout, so the Echo still boots as long as `misc` was not
-reached; rerun the command to repeat every write.
+[eda]: https://github.com/Gamer92000/echo-dot-assist
 
-## Going back, and the way back
+## Which build gets rooted
 
-`--select-a` writes only the `misc` block that selects slot A again. It is
-the undo of an install, and it is the rescue for an Echo that does not
-boot: it needs no working system, only a preloader window, and it catches
-the next one, for up to ten minutes.
+`firebreak builds` lists one build for a Laser, **8349**.
+`unlock --device laser` roots an Echo on 8349 on 8349. In TWRP, firebreak
+tells which build slot A holds by hashing its boot image against 8349's.
+Then:
+
+- **8349**: rooted on 8349, from an image made of its own OTA, and its own
+  stock boot image goes back on. That has run on one Laser, on 2026-12-17,
+  and is asked about until `stock` has run on one too; `--force` answers
+  for it.
+- **Any other boot image**: firebreak stops, and nothing is written to
+  slot A. That includes one a stopped run left half-written in `boot_a`,
+  which an eMMC partition cannot tell from another build's. TWRP is in slot
+  B; [Restore stock](#restore-stock) puts 8349 on both slots, and another
+  unlock roots it. No other build is rooted where it stands.
+
+One Laser on its factory build, `4195032452`, with `U-Boot
+2019.04-g0150e6c9da`, refused the 8349 `access.img` in the preloader window
+with `ff f3`, on 2026-12-05, and nothing was written: its preloader takes no
+loader firebreak makes, so no route of firebreak's can start there. Updated
+to build 8888, with `U-Boot 2019.04-g0a0a16d`, the same unit took the loader
+and then the whole slot B install of the day's 8349 bundle. The reporter read
+8888's `lk`, `uboot`, `tee1` and `tee2` as 8349's; that is not checked here.
+
+`unlock` on an Echo in rooted Fire OS roots it again, through the preloader's
+loader and TWRP, where layers are given or its adb is not what the run asks
+for: locked where the run was given `--insecure-adb`, or open where it was
+not. Otherwise the run says the Echo is rooted and writes nothing.
+
+## If a run stops
+
+Run the same command again, with the same layer if you gave one. firebreak
+looks at what the Echo is doing and carries on from there: a loader left in
+the Echo's RAM is used, an existing backup is kept, and slot B is written
+again rather than assumed to hold TWRP. If rooted Fire OS does not start and
+nothing shows on USB, run the same command too: it starts the Echo in the
+preloader's loader and puts TWRP back.
+
+### If TWRP does not answer
+
+After the Echo is power-cycled with TWRP in slot B, firebreak waits up to
+three minutes for TWRP's adb. When it gives up, it says which case this
+computer sees:
+
+- **The Echo is on USB as `18d1:d001`, and adb does not see it.** TWRP is
+  running, and firebreak says so during the wait as well. TWRP takes adb from
+  any computer, so another computer finishes the install too. Leave the Echo
+  as it is and run the same command again: it carries on from TWRP.
+- **The Echo is on USB as `18d1:d001`, and adb answers, but not as the TWRP
+  firebreak wrote.** The message says what adb answered.
+- **The Echo is on USB as something else, `1949:02c0` for one.** That is a
+  fastboot: the loader left in the RAM, which a power-cycle ends, or
+  Amazon's own. The recovery did not start.
+- **Nothing from the Echo is on USB.** The recovery did not start, or it
+  started without its USB: check the USB cable and try another USB port.
+
+In the last three cases nothing has been written to slot A. Run the same
+command again, which goes through the preloader's window and writes TWRP to
+slot B again. If it fails the same way, the Echo boots stock as soon as
+`--select-a` selects slot A, and [the troubleshooting
+guide](troubleshooting.md#an-echo-dot-5th-or-4th-generation-whose-twrp-does-not-answer)
+has more. The wait has run on one Laser, on 2026-12-17, and TWRP answered;
+none of these cases has.
+
+Do not use TWRP's generic wipe, format, or ZIP installation on this Echo.
+Those operations have not been validated for Laser's eMMC layout.
+
+## Laser's own options
 
 ```sh
-uv run firebreak unlock --device laser \
-  --bundle "$LASER_BUNDLE" \
-  --select-a
+uv run firebreak unlock --device laser --check
+```
+
+This runs everything up to the writes: the download, the upload, the loader's
+identity and partition sizes, and a rehearsal of the rescue move with nothing
+written. The loader is sent `reboot`, which hangs until the watchdog resets
+the Echo about 30 s on, and the preloader window after that reset is caught
+and given the loader again. Where it is not caught, the run stops and says
+the move is not shown on this Echo. `--check` leaves the loader in fastboot,
+which a power-cycle ends. It ran on one Laser on 2026-11-26, by the route
+this one replaces, with the same loader.
+
+`--select-a` and `--select-b` write only the `misc` block that selects that
+slot, and nothing else. `--select-b` boots the TWRP in slot B;
+`--select-a` boots rooted Fire OS after an unlock, stock on a stock Echo, and
+is the way back into an Echo whose other slot does not boot. Each needs no
+working system, only a preloader window, and catches the next one, for up to
+two minutes. Each asks before it writes.
+
+```sh
+uv run firebreak unlock --device laser --select-a
 ```
 
 Disconnect the power, press Enter, power the Echo on, and power-cycle it
-again when the block is written: it boots stock slot A. With `--check`
-added, the command loads the loader and stops, to show that a window can
-be caught, with nothing written.
+again when the block is written. With `--check` added, the command loads the
+loader and stops, to show that a window can be caught, with nothing written.
+With other devices on USB, `--serial SERIAL` names the loader to all three of
+these options, which are Laser's alone: with another device on the command
+line, firebreak stops.
+
+## Restore stock
+
+```sh
+uv run firebreak stock --device laser
+```
+
+This puts the stock 8349 system, boot image and U-Boot back on both slots
+from the OTA, each read back and compared, and selects slot A. It works from
+TWRP; from rooted Fire OS, and from an Echo that shows nothing on USB, it
+goes through the preloader's loader and TWRP first. TWRP goes with it, since
+slot B's boot image is stock again: afterwards the Echo is Amazon's own on
+both slots, and the only way back in is the preloader's USB window. `stock`
+has run on no Laser. Userdata is not touched, so a port that went on as a
+layer loses its files in the system image and keeps its data under `/data`.
+The backup is not needed for it.
+
+Nothing in this repository writes the preloader, `lk`, `tee1`, `tee2`,
+`recovery`, `persist` or `idme`. The LK that burns anti-rollback eFuses on
+loader updates is never touched: a U-Boot written to its partition is not a
+loader update.
 
 ## The boot-control block
 
@@ -225,42 +483,206 @@ The LK reads its slot decision from the end of `misc`'s first 0x368 bytes:
 a magic `0x42424100`, an init byte, and one flags byte per slot. The
 priority is the **inverted** low nibble (0xE is selected, 0xF is not), the
 tries are bits 4 to 6, and bit 7 marks a slot successful. The route writes
-the block with slot B selected, three tries, and both slots marked
-successful. That is the block the first rooted laser booted from, on a
-cold start and again after a reboot (2026-11-26). `--select-a` writes the
-same block with the other nibble selected.
+the block with the selected slot's nibble, three tries, and both slots
+marked successful, as the first rooted laser booted from, on a cold start
+and again after a reboot (2026-11-26). Into slot B it puts the recovery's
+trigger as well, the bytes `boot-recovery` at the block's start; into slot A
+nothing.
 
 Fastboot reports `misc` as 0x80000 bytes, while the kernel's partition
-table gives `mmcblk0p8` 1024 bytes. The route writes 0x80000, as fastboot
-expects; the block sits in the first 0x368 bytes either way.
+table gives `mmcblk0p8` 1024 bytes. Over fastboot the route writes 0x80000,
+as fastboot expects, and from TWRP the 1024 bytes the kernel gives; the
+block sits in the first 0x368 bytes either way.
 
-## What was shown on hardware
+## What has run on a Laser
 
-All of it on one unit on build 8349, 2026-11-26:
+**This route, on one Laser, on 2026-12-17**: `unlock --device laser` from
+end to end, on 8349, with the tree's recovery archive of 2026-12-16 and
+the daemon and the tool. It was the Echo the bundle route had rooted on
+2026-11-26, so slot B held that route's rooted bootloader, rooted system and
+stock boot image, and slot A was stock. What the run showed:
+
+- The access loader was already in the Echo's RAM and in fastboot when the
+  run began, so no upload was made in it. firebreak took the loader for what
+  it was, wrote TWRP to slot B's boot image and `misc` for slot B with the
+  recovery's trigger, each in under a second, and asked for the power to be
+  cut and connected again.
+- TWRP came up from slot B's boot image, by `misc`'s trigger, and answered
+  adb inside the three-minute wait. On this Echo it was the **bundle's
+  rooted bootloader** in `uboot_b` that started it, which is stock's with
+  one gate off: the stock U-Boot's own recovery path has started a TWRP on
+  no Echo yet.
+- Slot A's `system_a`, `boot_a` and `uboot_a`, and `misc`, were backed up to
+  the computer, the 1 GB system image in about two minutes, each read back
+  against its hash.
+- TWRP ran `magiskpolicy` on the stock policy with firebreak's rule set, and
+  dropped no rule. firebreak built the rooted image on the computer:
+  1,048,576,000 bytes.
+- The rooted system went to slot A from TWRP in 77 s, and the Echo's own
+  kernel read it back through a read-only mount. The stock boot image and
+  the rooted bootloader went onto `boot_a` and `uboot_a`, each read back and
+  compared, and `misc` selected slot A.
+- Rooted Fire OS came up, Fire OS 6.5.7.5 (NS6575/8349), with root adb that
+  takes this computer's key alone: the first Laser to run the releases' adb
+  daemon, and the first with a keyed adb.
+
+**A second run, on the same Laser, on 2026-12-17**, with the tree's
+recovery archive of that day, the first with the ring script in it. What it
+showed before firebreak stopped it at the backup:
+
+- The access loader went in through the preloader's USB window, the first
+  time by this code on a Laser. The Echo was off; firebreak listened for
+  the window, uploaded the loader as the Echo was powered on, and the
+  loader's `identify` gave the serial, product and partition geometry of
+  the survey.
+- TWRP went to slot B's boot image and started on the power-cycle, as in
+  the first run by the bundle's rooted bootloader in `uboot_b`. It
+  answered adb inside the wait, and its ring lit, by the tester's account:
+  the device init file imported, and the ring's service started.
+- The run stopped at the backup. This computer's backup of the first run
+  was labelled with the recovery it was made under, and was refused under
+  another, with `Resume requires the same image bundle`. That is fixed: a
+  backup follows the unlock now, not the recovery release. Nothing was
+  written to slot A.
+
+**A third run, from that TWRP, on 2026-12-17**, after the fix: by the
+tester's account, `unlock --device laser` found the Echo in TWRP, went on
+from the first run's backup, built the rooted image, wrote slot A from the
+recovery of 2026-12-17, and the Echo came up in rooted Fire OS. Its
+output was not kept, so the run is recorded as it was reported and no
+further.
+
+**A fourth run, on the same Laser, on 2026-12-17**, with a layer:
+`unlock --device laser --overlay hassmic-laser-overlay.zip`, Echo Dot
+Assist's, begun in the rooted Fire OS the third run had left. The run said
+it roots the Echo again with the layer given, and:
+
+- The access loader went in through the preloader's USB window, and TWRP
+  was written to slot B's boot image again rather than assumed, in a
+  second; the Echo was power-cycled into TWRP.
+- The first run's backup was validated and gone on from, in two seconds:
+  the first run whose output shows the backup rule above at work.
+- TWRP ran `magiskpolicy` with firebreak's rule set and then with the
+  layer's four steps, two rule files with a mirror script's rules after
+  each, and dropped no rule: the first time a layer's policy steps ran on
+  a Laser.
+- firebreak built the rooted image with the layer's 83 files on the
+  computer, 1,048,576,000 bytes. It went to slot A from TWRP in 83 s,
+  where the image without a layer took 77 s, and was read back and
+  compared, the layer's files with the rest. The stock boot image, the
+  rooted bootloader and slot A's block followed as before. The whole run
+  took two and a half minutes.
+- Rooted Fire OS came up, 8349, with root adb locked to this computer's
+  key. Read on it afterwards: the image holds the layer's files,
+  `/system/hassmic` with 82 of them, and `/init.hassmic.rc`, which
+  `init.rc` imports.
+- The Echo was then restarted from rooted Fire OS with `adb reboot`, and
+  answered adb again 65 s later: the first restart of a rooted system on
+  a Laser.
+
+**Not yet**: `stock`, on any Laser; `--check`; `--select-a` and
+`--select-b`; any build but 8349; and all of it on a
+Laser that was never rooted, whose stock U-Boot would start the TWRP.
+
+That Echo is left with rooted Fire OS in slot A and TWRP in slot B's boot
+image. Its `uboot_b` and `system_b` still hold what the bundle route wrote
+there; [Restore stock](#restore-stock) puts stock back on both.
+
+**Before it, on one unit on build 8349, on 2026-11-26**, by the route this
+one replaces, which wrote slot B from a bundle laser-os-builder made:
 
 - A sealed loader goes through the preloader window: 8 uploads of 8. One
   edited after sealing is refused after a correct checksum: 3 of 3.
 - A RAM-loaded loader only sits in fastboot. Three images reset at 31.7,
   31.8 and 31.8 s after an attempt to boot.
-- The system went in as ten sparse pieces, about 308 MB of downloads for
-  the 1 GB image.
-- Slot B booted from a cold start and again after `adb reboot`, with the
-  stock `boot_b`, `verity.img` in `uboot_b` and the rooted `system_b`.
-  Root USB adb came up by itself, about 29 s after the reboot.
-- The stock unit's `recovery` partition is 16 MiB of zeros. Stock never
-  uses it, and neither does this route.
-- The route's own `--check` (a second run the same day): the listener caught
-  the window and the access loader went through it. The loader answered
-  fastboot with the serial, `product laser`, the surveyed partition sizes and
-  `max-download-size`. `fastboot devices` lists it as `Android Fastboot`, not
-  `fastboot`; the route's first run stopped on that difference.
+- The route's own `--check`, a second run that day: the listener caught the
+  window and the access loader went through it. The loader answered fastboot
+  with the serial, `product laser`, the surveyed partition sizes and
+  `max-download-size`. `fastboot devices` lists it as `Android Fastboot`,
+  not `fastboot`. The rehearsal sent `reboot`, the watchdog reset the Echo,
+  and the window after that was caught and given the loader again.
+- The route itself ran end to end later that day, with the Echo Dot Assist
+  port baked into the system, and its checks of the booted Echo passed.
+- Slot B got the stock `boot_b`, the rooted bootloader in `uboot_b`, the
+  rooted `system_b` as ten sparse pieces, about 308 MB of downloads for the
+  1 GB image, and `misc`. It booted from a cold start and again after
+  `adb reboot`. Root USB adb came up by itself, about 29 s after the reboot.
+- The stock unit's `recovery` partition is 16 MiB of zeros.
 
-Those writes were first made by the day's separate stage tools, kept in
-the OS builder's `work/tools/2026-11-26/`. This route makes the same
-writes, in the same order, with the same loader and the same `misc`
-block, and ran end to end on the same unit later that day: its `--check`
-(the window, the loader's identity, the rescue rehearsal) and then its
-thirteen writes, with the Echo Dot Assist port baked into the system, and
-its checks of the booted Echo. Its first run that day stopped after the
-upload, on the loader's `Android Fastboot`; the fix was checked against
-the loader before the install ran.
+**On a second Laser, on 2026-12-05**: the unit
+[above](#which-build-gets-rooted), which refused the loader on its factory
+build and took the slot B install once updated to 8888.
+
+**And on a third, on 2026-12-15**, reported by Jonas Wolf: the bundle built
+in WSL2 and flashed from native Windows 11, with the day's flash fix applied
+by hand, fastboot reading a file only once firebreak has closed it, which
+this route has built in. The unit took the 8349 loader and the whole slot B
+install, and came up with keyless root adb, SELinux enforcing, and slot A
+untouched. `--select-a` was not tried on it.
+
+So each piece of the route has now run on one Laser, and none on more. What
+that one run cannot vouch for:
+
+- TWRP started by the **stock** U-Boot's recovery path. On the Laser that
+  ran, the rooted bootloader of the bundle route did the starting, from the
+  same code with one gate off. The path was read in the stock U-Boot's
+  disassembly on 2026-12-16, and has started a TWRP on no Echo.
+
+Read on a computer, on 2026-12-16 and on 2026-12-17, with firebreak's own
+readers:
+
+- **The 8349 OTA**, downloaded by firebreak itself: its boot, system and
+  U-Boot images, each hashed to its pin. All six builds ftvdb lists for
+  Laser ship one U-Boot.
+- **The recovery path** of that U-Boot: what starts it, which image it reads
+  and how much of it, which configuration it starts, and that nothing clears
+  the trigger.
+- **The stock system image**: an ext4 filesystem of 1,032,179,712 bytes in
+  the 1,048,576,000-byte partition, read whole, every file's bytes, mode,
+  owner and label equal to what `debugfs` reads.
+- **The two loaders**, made by firebreak from the OTA's U-Boot with the
+  builder's own patches: each comes out byte for byte as the one that ran on
+  2026-11-26.
+- **The TWRP image**, built on 2026-12-17 from the tree's build of that
+  day: Laser's tree's ramdisk, with its ring script in it, packed by
+  firebreak over the stock boot FIT, gives a 12,087,296-byte image whose
+  twenty signed streams equal stock's and whose default configuration is
+  the recovery's, with 495,616 bytes to spare; the tree's own packer gives
+  an image of the same size. Built as Cannoli's tree has it, the ramdisk
+  was too large to pack.
+- **The stock kernel**: its embedded configuration has every initramfs
+  decompressor, lzma included, and it is Brownie's kernel in all but 78
+  bytes of 17,510,400.
+- **The three archives**, taken by firebreak's own code from the cache as a
+  run takes them: the recovery is the tree's build of 2026-12-17,
+  `f3fbb360…`, from which firebreak's code packed the TWRP image above,
+  with the ring's script and the init file that starts it as the tree
+  built them; the daemon is `8c38b2eb…`, the one Cannoli's, Brownie's
+  and Cheesecake's releases hold, rebuilt from the same sources in Laser's
+  tree; the policy tool is `e5fafc1f…`, the same tool.
+- **The rooted image**, made from the stock one with the edits the bundle's
+  had: it reads back as its own tree, and against the bundle's image its
+  3,386 entries are equal in every file but the adb daemon, and in every
+  mode, owner and label but `init.firebreak.rc`'s, which takes `init.rc`'s
+  as on a Cannoli. The files it changes keep stock's timestamps where the
+  bundle's carry the day's. `e2fsck` finds nothing in it that it does not
+  find in stock's.
+- **The rooted image with a layer**: echo-dot-assist's own packer packs its
+  Laser bundle as `hassmic-laser-overlay.zip`, 83 files for 8349, since its
+  `device.conf` asks for a layer, and firebreak runs the image build on it
+  with the policy tool run on this computer under an emulator in place of
+  the Echo. Every file lands with its bytes, mode and label as the layer
+  says, the four policy steps drop no rule, and `e2fsck` is no less clean
+  than on stock. The policy holds every rule the bundle's image with the
+  port had, and three newer ones, and 694,923,264 bytes stay free. Against
+  that image 3,382 entries are equal; the port's directory is labelled as
+  `system/bin` is, where the bundle's carries no label.
+- **The light ring**, read on the rooted Echo on 2026-12-17: twenty-four
+  LEDs, `lp5036:ledmod_0` to `lp5036:ledmod_23`, twelve on an LP5036 at
+  `0x30` and twelve on one at `0x31`, each with the device tree's
+  `boot-anim` trigger. Against the tree's ramdisk of 2026-12-16, the one
+  that ran, that of 2026-12-17 adds the ring's script and changes the init
+  file that starts it; in all else the two differ in their build stamps
+  and in files the build gives other bytes on every run.
+
+Until each of the runs above has run, treat a first run of it as a test.

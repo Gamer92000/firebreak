@@ -7,7 +7,7 @@ import threading
 import time
 from typing import TYPE_CHECKING
 
-from firebreak import cannoli, recovery, screen, stock_one_slot, updates
+from firebreak import cannoli, laser, recovery, screen, stock_one_slot, updates
 from firebreak.bootrom_step import bootrom_step
 from firebreak.cache import (
     MAGISK,
@@ -29,6 +29,7 @@ from firebreak.devices import (
     LOADER_UNLOCKS,
     biscuit,
 )
+from firebreak.devices.laser import LASER
 from firebreak.emos import stage_emos
 from firebreak.fireos import (
     BOOT_ROOT,
@@ -400,17 +401,18 @@ def keeps_restarting() -> str:
 def loader_stages() -> dict[State, Stage]:
     device = ARGUMENTS.target.device
     unlock = LOADER_UNLOCKS[device]
-    ubivol = unlock.files["ubivol"]
+    route = laser if device is LASER else cannoli
+    ubivol = (unlock.files["ubivol"],) if "ubivol" in unlock.files else ()
     # The stage carries the plan out up to the Echo's first restart, as
     # stage_loader does: six steps on Cannoli and on Cheesecake, five on Brownie,
-    # whose recovery loader is started in the RAM.
-    steps = 1 + next(
-        i for i, step in enumerate(unlock.plan) if isinstance(step, Reboot)
-    )
+    # whose recovery loader is started in the RAM, and three on Laser, whose upload
+    # through the preloader's window draws no line and whose boot image carries TWRP.
+    first = next(i for i, step in enumerate(unlock.plan) if isinstance(step, Reboot))
+    steps = first + (0 if device is LASER else 1)
     to_twrp = Stage(
         needs=(unlock.source, ota_build),
         passes=INTO_TWRP,
-        run=cannoli.stage_loader,
+        run=route.stage_loader,
         steps=steps,
         then=State.UNLOCKED_TWRP,
     )
@@ -421,7 +423,7 @@ def loader_stages() -> dict[State, Stage]:
     }
     if cannoli.nand().prerequisites:
         table[State.STALE_TWRP] = Stage(
-            needs=(ota_build, ubivol),
+            needs=(ota_build, *ubivol),
             run=cannoli.stage_upgrade,
             steps=13,
             then=State.UNLOCKED_TWRP,
@@ -430,8 +432,8 @@ def loader_stages() -> dict[State, Stage]:
         return table | {
             State.UNLOCKED_BOOTED: to_twrp,
             State.UNLOCKED_TWRP: Stage(
-                needs=(ota_build, ubivol),
-                run=cannoli.stage_restore,
+                needs=(ota_build, *ubivol),
+                run=route.stage_restore,
                 steps=8,
                 then=State.STOCK_BOOTED,
             ),
@@ -441,12 +443,16 @@ def loader_stages() -> dict[State, Stage]:
     return table | {
         State.UNLOCKED_BOOTED: to_twrp,
         State.UNLOCKED_TWRP: Stage(
-            needs=(ota_build, adbd, tools, ubivol),
-            run=cannoli.stage_root,
+            needs=(ota_build, adbd, tools, *ubivol),
+            run=route.stage_root,
             steps=7,
             then=State.UNLOCKED_BOOTED,
         ),
     }
+
+
+def loader_way() -> str:
+    return laser.LOADER_WAY if ARGUMENTS.target.device is LASER else cannoli.LOADER_WAY
 
 
 def locked() -> str:
@@ -609,7 +615,7 @@ def refused() -> str:
     return (
         f"This {title()} answers adb but refuses this computer's key or gives it no"
         " root shell, as rooted Fire OS locked to another computer's key does, so"
-        f" firebreak {then}. {cannoli.LOADER_WAY}"
+        f" firebreak {then}. {loader_way()}"
     )
 
 
@@ -846,7 +852,7 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
                 if target.device in LOADER_UNLOCKS:
                     say(
                         text=f"This {title()} runs rooted Fire OS 6 on an unlocked"
-                        f" bootloader. {cannoli.LOADER_WAY}"
+                        f" bootloader. {loader_way()}"
                     )
                 else:
                     say(
@@ -868,7 +874,9 @@ def root() -> None:  # ruff: ignore[complex-structure, too-many-branches, too-ma
                 why = None
                 if not installed:
                     why = cannoli.rerooting(
-                        adb=adb_wanted() if adb_changes() else None, build=build
+                        adb=adb_wanted() if adb_changes() else None,
+                        build=build,
+                        way=loader_way(),
                     )
                 if why:
                     say(text=why)
@@ -1238,6 +1246,12 @@ def unlock_ask(*, device: Device) -> str:
 def usb_ask(*, device: Device) -> str:
     lead = f"Waiting for the {title()} on USB. Connect it with a USB cable."
     tail = "\n\nCtrl-C stops the script."
+    if device is LASER:
+        return (
+            f"Connect the {title()} to this computer over USB first, with its power"
+            " plug within reach. Nothing shows on USB until the preloader's window"
+            " opens, so firebreak goes straight to the step that listens for it." + tail
+        )
     if device in LOADER_UNLOCKS:
         # Nothing shows on USB until this Echo's bootloader answers, so there is no
         # waiting here: the stage that listens for it starts at once

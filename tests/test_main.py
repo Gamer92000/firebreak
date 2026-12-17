@@ -654,6 +654,7 @@ def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
         "Echo Dot with Clock (5th Generation), 8888 when left out:",
         "Echo Show 5 (2nd Generation), 8892 when left out:",
         "Echo Dot (3rd Generation), 8888 when left out:",
+        "Amazon Echo (4th Generation), 8349 when left out:",
         "Echo (2nd Generation), 8888 when left out:",
         "Echo Spot (1st Generation), 5.5.6.9-9181 when left out:",
     ]
@@ -691,6 +692,10 @@ def test_the_builds_list_gives_each_device_a_block_newest_first() -> None:
     donut = blocks[5].split("\n")[1:]
     assert donut[0] == "  8888          Fire OS 6575.1"
     assert donut[-1] == "  1895          Fire OS 6.5.2.9"
+    # Nothing of Laser's loader route has run, so its one build is not verified either
+    assert blocks[6].split("\n")[1:] == [
+        "  8349          Fire OS 6.5.7.5, not yet verified on hardware",
+    ]
 
 
 def test_the_builds_list_marks_a_build_not_verified(

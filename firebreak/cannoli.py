@@ -19,6 +19,7 @@ from firebreak.devices import (
     LOADER_UNLOCKS,
     brownie,
     cheesecake,
+    laser,
 )
 from firebreak.devices.cannoli import CANNOLI, Backup, LoadRam, Repack, Upgrade
 from firebreak.host import (
@@ -350,6 +351,12 @@ UNKNOWN_BUILD = (
     " nothing is written to it. TWRP is in slot B: docs/{guide} says how to put a"
     " stock build back on both slots"
 )
+# What a run asks before it writes a rooted build whose mark is off. The mark waits
+# until `stock` has run on the Echo too, so the build may have run there already.
+UNVERIFIED = (
+    "rooted Fire OS 6 {} is not yet verified on hardware for the {}, so firebreak"
+    " asks before it writes one"
+)
 UPGRADE_ORDER = ("system_a", "boot_a", "uboot_a", *FIRMWARE_VOLUMES)
 UPGRADE_PARTS = {
     "boot_a": "boot.img",
@@ -417,6 +424,7 @@ class Carrying:
         elif isinstance(step, Backup):
             back_up(self.recovery)
         elif isinstance(step, Repack):
+            PROGRESS.begin(estimate=60, label="build the rooted system image")
             built, self.checks = repacked(
                 daemon=self.daemon,
                 key=self.key,
@@ -428,6 +436,7 @@ class Carrying:
             self.image = self.made.directory / "system_a.img"
             self.image.parent.mkdir(exist_ok=True, parents=True)
             self.image.write_bytes(built)
+            PROGRESS.end()
         else:
             raise FatalError(
                 message="This unlock has a step firebreak cannot carry out: "
@@ -454,7 +463,7 @@ class Carrying:
             volumes[target], source, squashfs=self.checks if made else None
         )
         PROGRESS.end()
-        passed(message=label.capitalize() + ", read back and verified")
+        passed(message=label[:1].upper() + label[1:] + ", read back and verified")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -920,7 +929,7 @@ def made(unlock: Unlock) -> Made:
     return Made(tables.made)
 
 
-# What the UBI route needs of the Echo in front of it: another NAND Echo's device module
+# What the loader route needs of the Echo in front of it: another Echo's device module
 # holds its own, and Cannoli's are this module's own tables, read as they stand. A run
 # names its Echo by its target; the command names it before there is one.
 def nand(*, build: str | None = None, device: Device | None = None) -> Nand:
@@ -929,6 +938,8 @@ def nand(*, build: str | None = None, device: Device | None = None) -> Nand:
         return brownie.nand(build=build or DEFAULT_BUILDS[device])
     if device is cheesecake.CHEESECAKE:
         return cheesecake.nand(build=build or DEFAULT_BUILDS[device])
+    if device is laser.LASER:
+        return laser.NAND
     chosen = build or DEFAULT_BUILDS[CANNOLI]
     return Nand(
         assets=cannoli_build.ASSETS,
@@ -991,7 +1002,7 @@ def repacked(  # ruff: ignore[too-many-arguments]
 # Why a run that found this Echo in rooted Fire OS `build` roots it again: layers given,
 # a listed build older than the unlock's, or an adb the image it runs leaves otherwise.
 # Each is set in the system image slot A holds. None where the Echo is left as it is.
-def rerooting(*, adb: str | None, build: str) -> str | None:
+def rerooting(*, adb: str | None, build: str, way: str = LOADER_WAY) -> str | None:
     device, target = ARGUMENTS.target.device, ARGUMENTS.target.installs.build
     given = layers()
     listed = build in BUILDS[device] and same_firmware(build=build)
@@ -1021,7 +1032,7 @@ def rerooting(*, adb: str | None, build: str) -> str | None:
         )
     else:
         return None
-    return f"This {device.title} runs rooted Fire OS 6 {build}. {why} {LOADER_WAY}"
+    return f"This {device.title} runs rooted Fire OS 6 {build}. {why} {way}"
 
 
 # Tell whether this computer holds a backup of the Echo that the unlock goes on from:
@@ -1038,12 +1049,15 @@ def resumable(recovery: Recovery) -> bool:
 
 
 # What the light ring shows for as long as TWRP runs. The recovery's device trees
-# name boot-anim as the trigger of each LED. A recovery with a script for the ring, as
-# Brownie's has, takes it over; Cannoli's has none, and the kernel's animation goes on
-# turning. Cheesecake has a clock display where they have a ring, and the one Cheesecake
-# that has run this recovery showed nothing on it, so only that is said of it.
+# name boot-anim as the trigger of each LED. A recovery with a script for the ring takes
+# it over: Laser's, which its tree builds into its ramdisk, and Brownie's, for which a
+# script under `assets` is packed in. Cannoli's has none, and the kernel's animation
+# goes on turning. Cheesecake has a clock display where they have a ring, and the
+# one Cheesecake that has run this recovery showed nothing on it, so only that is
+# said of it.
 def ring() -> str:
-    if (nand().assets / "leds.sh").is_file():
+    table = nand()
+    if table.ring or (table.assets / "leds.sh").is_file():
         return "TWRP has no screen, and fills its ring in orange once its adb is ready."
     if nand().product == "cheesecake":
         return (
@@ -1100,8 +1114,7 @@ def rooted_build(recovery: Recovery, given: tuple[overlay.Overlay, ...] = ()) ->
     if not BUILDS[device][build].verified:
         confirm(
             force=SESSION.no_wait,
-            what=f"rooted Fire OS 6 {build} has not run on an {device.title}, so this"
-            " run would be its first",
+            what=UNVERIFIED.format(build, device.title),
         )
     return build
 
@@ -1314,6 +1327,8 @@ def stage_upgrade() -> None:
 
 # Tell whether the protected volumes are still those of firmware before 8349.
 def stale(recovery: Recovery) -> bool:
+    if not nand().prerequisites:
+        return False
     serial = recovery.serial or usb_serial()
     if serial not in STALE:
         volumes = recovery.volumes()
@@ -1401,8 +1416,9 @@ def unanswered(*, ids: frozenset[tuple[int, int]], last: str) -> str:
     else:
         seen = (
             "sees nothing from the Echo on USB, so the recovery did not start, or"
-            " started without its USB: check the soldered wires and try another USB"
-            " port"
+            " started without its USB: check the"
+            + (" USB cable" if product == "laser" else " soldered wires")
+            + " and try another USB port"
         )
     return (
         f"TWRP did not answer within {RECOVERY_WAIT // 60} minutes, and this computer"

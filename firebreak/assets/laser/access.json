@@ -1,0 +1,17 @@
+{
+  "stock_payload_sha256": "356d6a46cf0c96bf60577f2da624bed80a1fd4eeddca77802ba10ccd1122cf3e",
+  "patched_payload_sha256": "e7f4f0e1342101e47dd92a38568eac440dba655bc6fd61504b74becf69662742",
+  "changes": [
+    {
+      "offset": 286052,
+      "old": "fd7bbea9fd030091",
+      "new": "00008052c0035fd6"
+    },
+    {
+      "offset": 248224,
+      "old": "c0000034",
+      "new": "06000014"
+    }
+  ],
+  "image_size": 753664
+}

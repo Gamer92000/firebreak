@@ -9,6 +9,11 @@ docs/brownie.md is its guide. So does the Echo Dot with Clock (5th
 Generation) (cheesecake), whose unlock has run on one Cheesecake, on 8349:
 docs/cheesecake.md
 is its guide, lists what it assumes from cannoli and says what has run.
+The Echo (4th Generation) (laser), on eMMC, declares the same route, started
+through its preloader's USB window; its `unlock` has run on one Laser, on
+8349, and its `stock` on none:
+docs/laser.md
+is its guide, and opens with what bricks a Laser.
 README.md has how to
 install and run it. `docs/unlocking.md` says why each step is there; read the
 section for a step **before** you touch it. Most of it was measured on

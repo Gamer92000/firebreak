@@ -104,12 +104,14 @@ Rortiz2 takes support for that work.
   https://github.com/sponsors/R0rt1z2
 AntiEngineer helped find the pins and bring up UART on a Dot.
 Gamer92000's recovery trees build the recoveries of Cannoli, of Brownie, the
-Echo Dot (4th Generation), and of Cheesecake, the Echo Dot with Clock
-(5th Generation), and Cannoli's adb daemon, the UBI helper and the tool that
-patches its SELinux policy, from AOSP, TWRP and Magisk.
+Echo Dot (4th Generation), of Cheesecake, the Echo Dot with Clock
+(5th Generation), and of Laser, the Echo (4th Generation), and Cannoli's
+adb daemon, the UBI helper and the tool that patches its SELinux policy,
+from AOSP, TWRP and Magisk.
   https://github.com/Gamer92000/twrp_device_amazon_cannoli
   https://github.com/Gamer92000/twrp_device_amazon_brownie
   https://github.com/Gamer92000/twrp_device_amazon_cheesecake
+  https://github.com/Gamer92000/twrp_device_amazon_laser
 topjohnwu wrote Magisk, which roots Fire OS 5.
   https://github.com/topjohnwu/Magisk
 Andy Goetz described how to short the eMMC bus at the passives beside R60.
@@ -143,16 +145,17 @@ UNTESTED = {
         " connection, and its TWRP takes adb from any computer, with no key. See"
         " docs/cheesecake.md."
     ),
+    "laser": (
+        "kept by its author, not by firebreak's maintainer, who has not tested it."
+        " Its loader route, with TWRP, has run on one Laser, on 8349: the bundle"
+        " it took before rooted three. Its TWRP takes adb from any computer, with"
+        " no key. See docs/laser.md."
+    ),
 }
 WRITE_TEST = "write-test"
 
 
 def add_laser_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument(
-        "--bundle",
-        help="image bundle (with --device laser)",
-        type=pathlib.Path,
-    )
     parser.add_argument(
         "--serial",
         help="USB serial, to name the Echo when other devices are on USB (Laser)",
@@ -168,6 +171,12 @@ def add_laser_options(parser: argparse.ArgumentParser) -> None:
         help="Laser: write the boot-control block that selects stock slot A"
         " again, the undo of an install and the way back when slot B does"
         " not boot",
+    )
+    parser.add_argument(
+        "--select-b",
+        action="store_true",
+        help="Laser: write the boot-control block that selects slot B again,"
+        " the way back to a TWRP that slot B holds",
     )
 
 
@@ -344,8 +353,8 @@ other commands:
                 action="append",
                 default=[],
                 help="a layer to bake into the rooted system image, as a port ships"
-                " beside its update bundle (with --device cannoli, brownie or"
-                " cheesecake); the Echo"
+                " beside its update bundle (with --device cannoli, brownie,"
+                " cheesecake or laser); the Echo"
                 " is put on the Fire OS build the layer names first; may be given more"
                 " than once",
                 metavar="LAYER",
@@ -476,9 +485,6 @@ def cli() -> None:
     SESSION.no_wait = options.force
     SESSION.short = options.command == SHORT
     SESSION.device = DEVICES.get(options.device)
-    if options.device == "laser":
-        laser_run(options)
-        return
     command = {
         BACKUP: functools.partial(
             backup, directory=options.directory, force=options.force
@@ -504,6 +510,16 @@ def cli() -> None:
         return
     name = options.target if options.command == UNLOCK else options.command
     ARGUMENTS.target = chosen(device=options.device, name=name)
+    if options.device == "laser" and (
+        options.check or options.select_a or options.select_b
+    ):
+        laser.rescue(
+            check=options.check,
+            force=options.force,
+            select="b" if options.select_b else "a",
+            serial=options.serial,
+        )
+        return
     ARGUMENTS.factory_reset = options.factory_reset
     ARGUMENTS.overlays = getattr(options, "overlay", ())
     ARGUMENTS.insecure_adb = options.insecure_adb
@@ -531,27 +547,24 @@ def fireos_version(*, build: str, name: str) -> str:
     return f"{base}.{patch}" if patch else ".".join(base)
 
 
-def laser_options(parser: argparse.ArgumentParser, options: argparse.Namespace) -> bool:
-    if options.device == "laser":
-        if options.command != UNLOCK:
-            parser.error("Laser supports unlock only; see docs/laser.md")
-        if not options.bundle:
-            parser.error("Laser requires --bundle")
-        if options.target or options.factory_reset:
-            parser.error("Laser takes no TARGET or --factory-reset")
-        return True
-    return False
+def laser_only(
+    parser: argparse.ArgumentParser, options: argparse.Namespace, device: Device | None
+) -> bool:
+    """Refuse what Laser's own options cannot go with, where any was given.
 
+    Returns:
+        Whether one of `--check`, `--select-a`, `--select-b` and `--serial` was given.
 
-def laser_run(options: argparse.Namespace) -> None:
-    laser.run(
-        bundle_dir=options.bundle,
-        check=options.check,
-        force=options.force,
-        insecure_adb=options.insecure_adb,
-        select_a=options.select_a,
-        serial=options.serial,
+    """
+    own = any(
+        getattr(options, name, None)
+        for name in ("check", "select_a", "select_b", "serial")
     )
+    if own and device is not LASER:
+        parser.error("Laser's options require --device laser")
+    if own and (options.target or (options.select_a and options.select_b)):
+        parser.error("Laser takes one of --select-a and --select-b, and no TARGET")
+    return own
 
 
 def leave(*, status: object) -> None:
@@ -580,18 +593,14 @@ def listed(*, label: str, summary: str) -> list[str]:
     ]
 
 
-# Applies what an Echo whose unlock starts in a USB loader takes: Cannoli's. It has no
-# bundle to build, so it takes none of Laser's options, and it goes by `unlock` and
-# `stock` alone; it is not shorted either.
+# Applies what an Echo whose unlock starts in a USB loader takes: Cannoli's, Brownie's,
+# Cheesecake's and Laser's. Each goes by `unlock` and `stock` alone, and none is
+# shorted.
 def loader_rules(parser: argparse.ArgumentParser, options: argparse.Namespace) -> bool:
     device = DEVICES.get(options.device)
     given = getattr(options, "overlay", [])
+    laser_only(parser, options, device)
     if device not in LOADER_UNLOCKS:
-        if any(
-            getattr(options, name, None)
-            for name in ("bundle", "check", "select_a", "serial")
-        ):
-            parser.error("Bundle options require --device laser")
         if given:
             parser.error(
                 "--overlay goes with --device"
@@ -653,8 +662,7 @@ def option_parents(*, hidden: bool = False) -> dict[str, argparse.ArgumentParser
                 "let any computer use the rooted Echo's root adb, with no key,"
                 " over USB and, where its root listens there, Wi-Fi port 5555,"
                 " where anyone on its network gets a root shell. Without it,"
-                " adb takes only this computer's key, but on a Laser, whose"
-                " bundle holds none"
+                " adb takes only this computer's key"
             ),
         ),
         (
@@ -742,6 +750,7 @@ def parsed() -> argparse.Namespace:
         ("no_wait", False),
         ("only_userdata", False),
         ("select_a", False),
+        ("select_b", False),
         ("target", None),
         ("verbose", False),
     ):
@@ -762,9 +771,7 @@ def parsed() -> argparse.Namespace:
         TWRP: {"force"},
         WRITE_TEST: set(),
     }.get(options.command, {"factory_reset", "force", "insecure_adb"})
-    if laser_options(parser, options):
-        takes = {"device", "force", "insecure_adb"}
-    elif loader_rules(parser, options):
+    if loader_rules(parser, options):
         takes = {"device", "force"}
         if options.command == STOCK:
             takes |= {"end_in_fireos", "no_wait"}
@@ -883,14 +890,6 @@ def target_help() -> str:
             )
         if device.name in UNTESTED:
             lines.extend(listed(label=COMMUNITY, summary=UNTESTED[device.name]))
-    lines.extend([
-        "",
-        "commands for the Amazon Echo (4th Generation), Laser 8349:",
-        "  unlock --device laser --bundle DIRECTORY",
-        "      Root slot B through a RAM-booted access loader; slot A stays",
-        "      stock, and root adb takes any computer, with no key. See",
-        "      docs/laser.md to build the required local image bundle.",
-    ])
     return "\n".join(lines)
 
 

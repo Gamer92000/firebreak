@@ -11,9 +11,11 @@ bootloader's USB loader, with a `stock` target and a `fireos6` target; the
 [cannoli guide](cannoli.md) covers both, and none of it has run on an Echo
 yet. brownie, the Echo Dot (4th Generation), declares the same route,
 `unlock --device brownie`; the [brownie guide](brownie.md) covers it.
-laser has a route of its own,
+laser, the Echo (4th Generation), declares it too over eMMC,
 `unlock --device laser`, which the
-[laser guide](laser.md) covers. The other thirty-two devices here declare
+[laser guide](laser.md) covers; `unlock` has run on one Laser, on 8349, and
+`stock` on none. The other
+thirty-two devices here declare
 nothing at all, and are here because their OTAs are read the same way:
 crumpet, doebrite, pascal,
 sonar, lidar, ganache, cheesecake, churro, checkers,
@@ -947,16 +949,21 @@ The Echo (4th Generation) of 2020, model `L4S3RE`, `ro.product.device` `laser`
 and `ro.product.model` `AEOLS`, with kernel 4.9.77. Read on 2026-11-23, and on
 2026-11-26 for 8888, from all 6 OTAs ftvdb lists: Fire OS 6 6562, 8149, 8338,
 8344, 8349 and 8888. ftvdb has no other laser OTA, and none is Fire OS 5. No kit
-here unlocks it; `unlock --device laser` does, on 8349. Its OTAs name
-themselves `laser_mt8512`, so the SoC is an MT8512.
+here unlocks it; `unlock --device laser` roots it on 8349, which has run on
+one Laser, on 2026-12-17, and `stock --device laser` puts 8349 back, which
+has run on none. Its OTAs name themselves `laser_mt8512`, so the SoC is an
+MT8512.
 
 Its firmware is an ext4 system-as-root image on eMMC, with A/B slots of `boot`,
 `system` and `uboot`, a `misc` that holds the boot-control block, and a
-16 MiB `recovery` partition that stock leaves empty. It takes none of this
-repository's eMMC routes: laser-os-builder makes its bundle, and
-`unlock --device laser` writes slot B through a loader RAM-loaded over the
-preloader's USB window. [laser.md](laser.md) is its guide; it opens with how a
-wrong loader image bricks the Echo.
+16 MiB `recovery` partition that stock leaves empty, which nothing in the
+boot chain reads: a recovery is started by `misc`'s `boot-recovery` trigger
+and run from the active slot's `boot`. It declares Cannoli's route:
+`unlock --device laser` starts the Echo in TWRP through a loader RAM-loaded
+over the preloader's USB window, writes TWRP to slot B over that loader's
+fastboot, and roots slot A from TWRP. 8349 is the one build its table pins.
+[laser.md](laser.md) is its guide; it opens with how a wrong loader image
+bricks the Echo.
 
 ### Builds
 
@@ -990,8 +997,9 @@ read as biscuit's are.
 - Every laser OTA is an A/B payload OTA, so every hash is the one in its
   `payload.bin` manifest, and none carries the erased-block caveat the block
   OTAs do.
-- Nothing here has looked inside a laser's eMMC. One has been seen: the unit
-  the [laser](laser.md) route ran on, on 8349.
+- Nothing here has looked inside a laser's eMMC. Two have been seen: the
+  units the bundle route that [laser](laser.md) replaces ran on, on 8349 and
+  on 8888.
 
 ## brownie
 

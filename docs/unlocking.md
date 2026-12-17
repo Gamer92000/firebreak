@@ -4557,9 +4557,11 @@ the run says the Dot is rooted and writes nothing. The upgrade's question
 names TWRP's write to slot B as well, so the loader stage asks no second
 one. A Dot taken back in this way goes through the stock Dot's route,
 backup and checks included, and the backup is the one the first unlock
-made: its label is the recovery's hash, so a backup made by a release with
-another recovery stops the run with `Resume requires the same image
-bundle`. A computer that holds no backup of the Dot makes one of it as it
+made, whichever recovery release it was made under: its label names the
+unlock and, after it, the recovery, and the unlock alone is compared, as
+the volumes in the backup are the Dot's own either way. A backup made for
+another unlock stops the run, and says to move its directory aside. A
+computer that holds no backup of the Dot makes one of it as it
 is, rooted. The answer to the upgrade's question lasts the run: a run that
 stops after it, before slot A is written, leaves TWRP in slot B and the
 old build in slot A, and the next run, from TWRP, roots the build slot A
@@ -4963,39 +4965,132 @@ recovery sources, as for Cannoli.
 
 ### Laser
 
-Laser is an eMMC A/B device whose stock loader refuses to start a system
-it has not verified and whose fastboot is locked. `unlock --device laser`
-RAM-loads a sealed, patched loader through the preloader's USB window and
-writes slot B through its fastboot. Slot A is never addressed.
-[The Laser guide](laser.md) has the commands and opens with what bricks an
-Echo and the rules that keep a run clear of it. In `firebreak/laser.py`
-each of those rules is a check rather than a promise.
+Laser is an eMMC A/B device whose stock loader refuses to start a system it
+has not verified and whose fastboot is locked. `unlock --device laser`
+RAM-loads a sealed, patched loader through the preloader's USB window, writes
+TWRP into slot B's boot image through its fastboot, and goes on from TWRP as
+[Cannoli's route](#cannoli) does: back up, repack the stock system image on
+the computer, write slot A from TWRP, and select it. `stock --device laser`
+puts the build back on both slots the same way. [The Laser guide](laser.md)
+has the commands and opens with what bricks an Echo and the rules that keep a
+run clear of it. In `firebreak/laser.py` each of those rules is a check
+rather than a promise. **The route has run on one Laser**, on 2026-12-17,
+`unlock` from end to end: what has run, on how many, and by what, is [the
+guide's last section](laser.md#what-has-run-on-a-laser).
+
+**One route, a table for each Echo**, as [Brownie's](#brownie) and
+Cheesecake's are. `cannoli.nand()` returns Laser's table, in
+`firebreak/devices/laser.py`, with `ext4` set, and `cannoli.extracted()`,
+`made()`, `layers()`, `rooted_build()`, `repacked()`, `back_up()` and
+`wait_recovery()` serve it as they serve a Cannoli. What is Laser's own is in
+`firebreak/laser.py`: the preloader's window, the fastboot of the loader in
+the RAM, and a `Recovery` that reads and writes eMMC partitions where
+Cannoli's reads UBI volumes. The plan is `LoadRam(access)`, TWRP to `boot_b`
+over fastboot, the `misc` block, a power-cycle, and then the backup, the
+repack and four writes from TWRP, `system_a`, `boot_a`, `uboot_a` and
+`misc`. `stock` writes stock's `system_a`, `boot_a` and `uboot_a`, then
+slot B's three, and last the block that selects slot A without the trigger,
+so that a run which stops before it leaves an Echo that comes back into its
+TWRP. 8349 is the one build the table lists: every unlock roots it, a layer
+may name it alone, and another build in slot A stops the run with nothing
+written.
+
+**The recovery path, read in the stock U-Boot.** No partition of a Laser is
+loaded as a recovery: the LK and U-Boot have no `recovery` partition name,
+and the 16 MiB partition stock keeps as zeros is read by nothing. What
+starts one is `is_recovery_boot()`, computed once per boot, and three things
+set its flag: a watchdog recovery bit, which U-Boot clears when it sees it;
+idme `bootmode` 3, which U-Boot sets back to 1; and `check_recovery_mode()`,
+which reads 0x440 bytes of `misc` and compares its first 13 with
+`boot-recovery`, and which nothing clears. All three were read in the 8349
+U-Boot's disassembly on 2026-12-16, and the route uses the third alone, the
+one its loader's fastboot can write. In a recovery boot the board's
+configuration is its `-recovery` one, `laser-mt8512-recovery`; `boot_rd_img`
+reads 0x6000 blocks, 12 MiB, of the **active slot's boot partition** into
+memory; and `bootm` starts that configuration with `root=/dev/ram0` on the
+kernel's command line, without `skip_initramfs`, and never calls the
+dm-verity gate. `bootcmd` ends in `reset`, so an image that does not start
+brings the Echo back to the same path. The trigger stays set for as long as
+slot B is selected, and every restart comes back into TWRP: which is what a
+run that stops wants, and what the `misc` written for slot A ends.
+
+**The TWRP image.** `cannoli_build.recovery()` packs it around Amazon's
+stock kernel from what [twrp_device_amazon_laser][twrp-laser] publishes, as
+it does for a Cannoli: the ramdisk's cpio read, `init.recovery.mt8512.rc`
+left as the tree built it, `init.recovery.usb.rc` replaced by firebreak's
+own, the headless `libminuitwrp.so` swapped in, `ro.adb.secure=0` and
+`ro.twrp.headless=1` appended to `prop.default`, and `laser-usb-bind.sh`
+added with the header of the ramdisk's own `permissive.sh`; the ramdisk
+packed again and
+lzma-compressed, its `hash-1` made to follow, and the FIT's `default`
+configuration set to `laser-mt8512-recovery`. `ramdisk-1` is in no
+signature's hashed nodes, where each configuration is in exactly one, so
+every signed stream stays stock's, and the packer checks that before it
+hands the image over. The image has to fit the 12 MiB U-Boot reads, which
+`boot_limit` says: the stock kernel, the device tree and the FIT's frames
+leave 5,447,449 bytes for the ramdisk as packed. Laser's tree is Cannoli's
+carried over, and built that way, on 2026-12-16, its ramdisk was too large
+to pack: 6,945,813 bytes as firebreak packs it, 1,498,364 over. The tree
+now leaves out what Brownie's tree leaves out, nano, bash, Python and MTP,
+and charger and keymaster's libraries, and built that way its ramdisk
+packed to 4,946,852 bytes on 2026-12-16; with the light ring's script in
+it, as the tree builds it since 2026-12-17, it packs to 4,949,592 bytes,
+495,616 under the limit: an image of 12,087,296 bytes
+whose twenty signed streams equal stock's and whose default configuration
+is the recovery's. The kernel it boots is Brownie's in all but 78 bytes of
+17,510,400, and its embedded configuration has every initramfs decompressor,
+lzma included.
+
+**The light ring is the recovery's own.** The tree's ramdisk carries the
+script, `/sbin/laser-leds.sh`, and the device init file starts it once
+adbd is ready; firebreak adds no script for the ring. That file,
+`init.recovery.mt8512.rc`, is the recovery's own: init imports
+`/init.recovery.${ro.hardware}.rc` after reading the kernel's command
+line, and the stock U-Boot's names `mt8512` there. Until 2026-12-17 the
+file held stock's writes to `mt_usb`'s `cmode`, and the packer emptied it,
+as it empties Brownie's, which `Nand.ramdisk_rc` names. For Laser that is
+None: the packer leaves the file alone. The release the tree makes from
+the build of 2026-12-17, `recovery-2026-12-17`, is published and pinned
+in `RECOVERY`, with the daemon and the tool of 2026-12-16 in `ADBD` and
+`TOOLS`: [the Laser guide](laser.md) says how a run takes each from the
+cache or from the release.
+
+**The loaders are made here.** The route needs two, and
+`cannoli_build.loaders()` makes both from the OTA's U-Boot with the tables
+under `firebreak/assets/laser`, the builder's patches in Cannoli's recipe
+shape. `access` is the stock loader with its fastboot restriction off, and
+is uploaded. `verity` is stock's with its dm-verity gate off: the stock
+loader answers "enforcing" on a retail unit and will not start a rooted
+system, so `verity` is what `uboot_a` boots it with. Each table pins the
+stock payload, so a U-Boot the patches were not made for stops the run, and
+the patched payload; each patch is a checked preimage; and `shadow` reseals
+under Laser's key (`Nand.key`). No loader is written to `uboot_b`, since the
+stock U-Boot is what starts the recovery.
 
 **The seal.** U-Boot's FIT signature leaves an image's `data` out of the
 signed stream ([CVE-2026-46728][laser-cve]), so a sealed loader can be
-patched and still verify while its `hash-1` goes stale. The preloader refuses exactly
-that, after a correct checksum. So before USB is touched, the route checks
-each loader three ways. `sha256(data)` equals `hash-1`. The signed stream
-equals the stock loader's and verifies under Amazon's key, which covers
-everything about the image except the payload and its hash. And the whole
-file equals the one that ran on hardware, which covers the payload. The
-pins are `LOADERS`, `STOCK_STREAM`, `KEY` and `STOCK_BOOT`. `access` is
-uploaded, so the preloader gives a verdict of its own besides. `verity` is
-only written, so the seal and the pin are all that stand between it and
-the partition.
+patched and still verify while its `hash-1` goes stale. The preloader
+refuses exactly that, after a correct checksum. So before USB is touched,
+`sealed()` checks each loader four ways. `sha256(data)` equals `hash-1`. The
+signed stream equals the stock loader's. The signature verifies under
+Amazon's key, which covers everything about the image except the payload and
+its hash. And the whole file equals the one that ran on hardware, `LOADERS`,
+which covers the payload. `access` is uploaded, so the preloader gives a
+verdict of its own besides. `verity` is only written, from TWRP, so the seal
+and the pin are all that stand between it and the partition.
 
 **A RAM loader is never asked to boot.** A loader that arrives over the
 download port only ever sits in fastboot. Asked to boot, or sent
 `reboot`, it hangs and the watchdog resets the Echo about 30 s later
 (2026-11-26: 31.7, 31.8 and 31.8 s for three images; `do_reset` is a PSCI
 `SMC`, and the secure monitor that call needs is most likely missing, an
-inference from the timing). So no `reboot` is sent after a write: the
-route ends with a power prompt instead. The same reset is what makes the
-rescue rehearsal safe to practise on every run. The catcher starts
+inference from the timing). So no `reboot` is sent after a write: the two
+fastboot writes end in a power prompt instead. The same reset is what makes
+the rescue rehearsal safe to practise on every run. The catcher starts
 waiting for the next window before `reboot` is sent, the watchdog supplies
 the reset, and the window after it is given the loader again. Only when
-that has worked does the route go on to write. If the Echo is still in
-fastboot once `reboot` has returned and no window was caught, the
+that has worked does `--check` report the move as shown. If the Echo is
+still in fastboot once `reboot` has returned and no window was caught, the
 rehearsal stops at once instead of waiting out its ten minutes. A reset is
 also what an Echo does whose slot does not boot, which is why catching the
 window after one is the rescue move.
@@ -5016,74 +5111,159 @@ under its serial with the name of its USB interface, `Android Fastboot`, where a
 stock fastboot is listed as `fastboot`. The route looks for a serial, never
 for the second word: its first run on hardware (2026-11-26, `--check`) waited
 twenty seconds for a line ending in `fastboot` and reported the loader missing
-while it sat in fastboot. No serial is asked of the user. Until the loader has
-given its own in `identify` any well-formed serial counts, and from then on
-only that one, so a second Echo is never taken for the first. It is also what
-names the Echo to adb once it has booted, which the run on hardware showed:
-the one serial given on the command line served the loader's check and adb
-after the boot. The bundle takes none either, since no Laser image ever
-carried one.
+while it sat in fastboot. Until the loader has given its own in `identify`
+any well-formed serial counts, and from then on only that one, so a second
+Echo is never taken for the first. `identify` also requires `product laser`,
+the surveyed size of each of seven partitions and `max-download-size`
+0x1e00000, and stops before any write where one differs. `--serial` gives the
+serial beforehand, to `--check` and the two `--select` options; the unlock
+needs none, since from TWRP on the Echo is found over adb as every loader
+route's is.
 
-**Pieces, not one image.** The loader takes at most `0x1e00000` bytes per
-download and starts every download at the start of the partition. Its
-sparse writer was read from the stock U-Boot: a `RAW` chunk writes its
-blocks, `FILL` writes a four-byte value 512 KiB at a time, `DONT_CARE`
-calls the erase callback, which is `mov x0, x2; ret` and erases nothing,
-and the offset moves on. So the system image travels as pieces that each
-fit one download: a sparse header, a `DONT_CARE` chunk up to the piece's
-first block, then `FILL` chunks for zero blocks and `RAW` chunks for the
-rest. `firebreak/sparse.py` proves of any image that the pieces put it
-back byte for byte and write every block exactly once, and the route runs
-that proof on the bundle before USB is touched. Nothing records which
-pieces are on the Echo, so every run writes all ten: skipping one on a
-remembered checksum could leave a stale block in place after an update
-wrote the slot.
+The second word is read in one place. A device already in fastboot when the
+unlock begins is taken for the loader, and spared the upload, only as
+`Android Fastboot`, and `identify` is put to it before the first write; under
+any other name, as the stock fastboot's, it is left alone, and the loader is
+uploaded through the window. The run of 2026-12-17 began that way, with the
+loader already in fastboot.
 
-**The order.** `boot_b`, `uboot_b`, `system_b`, `misc`. Nothing written
-matters to a boot until `misc` selects slot B, so `misc` is last and the
-route stops at the first failed write, which `Transport.fastboot` reads from
-fastboot's exit status and its last answer, as Cannoli's does; the Cannoli
-section above says what was measured. `Transport.flash` refuses any
-partition outside those four, so slot A, the preloader, `lk`, the TEE
-partitions and `recovery` cannot be reached by the route at all.
-`uboot_b` gets the builder's `verity.img` and not the stock loader because
-the stock one answers "enforcing" for dm-verity on a retail unit and will
-not start a rooted system.
+**What goes over fastboot.** The loader takes at most 0x1e00000 bytes per
+download and starts every download at the start of the partition, so each
+image goes as one `flash`: TWRP's boot image, under the 12 MiB U-Boot reads,
+and the `misc` block. `Transport.flash` refuses any partition outside
+`boot_b` and `misc`, so slot A, slot B's system and bootloader, the
+preloader, `lk`, the TEE partitions and `recovery` cannot be reached by the
+route over fastboot at all. `misc` is written last of the two, since nothing
+written before it matters to a boot, and the route stops at the first failed
+write, which `Transport.fastboot` reads from fastboot's exit status and its
+last answer, as Cannoli's does; the Cannoli section above says what was
+measured. The route this one replaces wrote the 1 GB `system_b` as ten
+sparse pieces, through the loader's sparse writer, whose handling of `RAW`,
+`FILL` and `DONT_CARE` chunks was read from the stock U-Boot; nothing here
+sends a piece.
+
+**The rooted image.** Laser's system is ext4 where a Cannoli's is SquashFS, so
+`firebreak/ext4.py` reads the stock image into the same `squashfs.Node` tree and
+writes a tree's changes back into the image, in place. It is PR #9's editor
+reworked: `FatalError` everywhere, no block leaked, owner and mode from `like`,
+and a refusal of any feature it does not keep, named. `cannoli_repack.repack()`
+is one function for both filesystems, told by the table which module reads and
+writes, which fstab it edits and what the rooted mount line is: Laser's is
+`fstab.mt8512`, whose `/ ext4 ro wait,recoveryonly,verify` loses its `verify`,
+since the rooted image has no hash tree. `overlay.apply()` and `squashfs.same()`
+are reused untouched. The stock image is 251,997 blocks of 4 KiB in eight
+groups, with 173,160 free, and stays that size. The editor:
+
+- takes blocks and inodes only from groups whose bitmaps stock initialised:
+  on 8349, blocks from any group and inodes from the first, which has 4,493
+  free;
+- keeps what it takes and gives accounted for, in each group's bitmap, the
+  free counts of the group and of the superblock, the backup superblocks and
+  group descriptors, and the padding at the end of each bitmap;
+- honours `bg_itable_unused`, so that it hands out no inode from a group's
+  uninitialised tail;
+- keeps the features stock has, and stops on an image with another, `64bit`,
+  `flex_bg` or `metadata_csum` for one, before it writes;
+- does not relabel a node whose attributes lie in a block of their own, and
+  requires both attributes of a node it relabels to fit in the inode's body;
+- writes no removed directory entry, and refuses a file that is changed and
+  hard-linked.
+
+The built image is read back and compared with its tree before it leaves
+the computer. Reading the stock image takes about 1.4 GB of memory at its
+most and writing the rooted one 2.4 GB, a second or two each on a fast
+computer; the guide asks for 2.5 GB free. Made on 2026-12-16 from the OTA's
+own image, with the bundle's patched policy and the release's daemon, the
+image read back as the bundle's own tree in all 3,386 entries but for
+these: the daemon (below), `init.firebreak.rc`, which takes `init.rc`'s
+mode and owner where the bundle gave it its own, and the timestamps of the
+files changed, which stay stock's where the bundle's carry the day's.
+`e2fsck` found nothing in it that it does not find in stock's: on both, one
+complaint about the padding at the end of an inode bitmap, which firebreak
+keeps as stock has it.
+
+**Writing from TWRP.** Laser's `Recovery` finds partitions through the
+by-name links under `/dev/block/platform/*/by-name` and
+`/dev/block/bootdevice/by-name`, and requires each to resolve to
+`/dev/block/mmcblk0pN` with the size the loader reported for it; `misc` must
+be at least the 0x368 bytes the block needs and no larger than the 0x80000
+fastboot reports for it. A write streams the image through `host.stream` to
+`dd` over adb's stdin, 1 MiB at a time, since the Echo cannot hold the 1 GB
+image in memory, and reads `dd`'s exit status from a line of its own. The
+partition is then read back as a sha256 over the image's exact length, and
+for the rooted system it is mounted read-only and the Echo's own kernel
+reads back every file firebreak and the layers wrote. A partition that is
+mounted is not written, and a write that fails says not to reboot.
+
+**The backup and the build.** The backup is Cannoli's: `system_a`, `boot_a`,
+`uboot_a` and `misc` go to `firebreak-backups/laser-<serial>` with the same
+manifest, and `rooted_build()` reads slot A's boot image as it does for a
+Cannoli. An image none of them names stops the run with nothing written to
+slot A. So does one a stopped run left half-written in `boot_a`, which on
+eMMC reads as any other: a UBI volume's header says how much of it is
+written, where an eMMC partition says only its size. So `INCOMPLETE` and
+`NO_BACKUP` are Cannoli's alone, and on a Laser `stock` is the way back from
+both. No build is `verified`, so every unlock is asked about first.
 
 **The block.** The LK reads its slot decision from the end of the first
 0x368 bytes of `misc`: magic `0x42424100`, an init byte, then one flags
 byte per slot, slot B at 0x365 and slot A at 0x366. The low nibble is the
 inverted priority (0xE is selected), bits 4 to 6 the tries, bit 7
 successful. The route writes `0xBE` for the selected slot and `0xBF` for
-the other: selected or not, three tries, both successful. Fastboot reports
-`misc` as 0x80000 bytes and the kernel's table gives the partition 1024;
-the block lies well inside both.
+the other: selected or not, three tries, both successful, as the first
+rooted Laser booted from. Into the block that selects slot B it puts the
+recovery's trigger, `boot-recovery` in the block's first 13 bytes; into the
+one that selects slot A, zeros. Fastboot reports `misc` as 0x80000 bytes and
+the kernel's table gives the partition 1024; the block lies well inside
+both.
 
-**Undo and rescue.** `--select-a` loads the access loader the same way and
-writes only the `misc` block with slot A selected. Slot A is untouched
-stock, so that one write is a complete return. With `--check` it writes
-nothing.
+**adb is locked to this computer's key**, as on a Cannoli: the rooted image
+gets `ro.adb.secure=1` and this computer's `~/.android/adbkey` as
+`/adb_keys`, and `--insecure-adb` leaves the root shell open to any computer
+instead. Either way the network listener stays off, and is checked. SELinux
+stays enforcing, with the root `su` domain and the shell permissive. The
+daemon is the release's, built from AOSP, the one Cannoli's, Brownie's and
+Cheesecake's releases hold; the bundle carried another, taken from an
+emulator image, and that is the one every Laser rooted so far ran. The
+bundle the replaced route wrote also sealed `ro.adb.secure=0` into its
+image, under verity, where no key could go in: a Laser rooted by it takes
+adb from any computer on USB, and this route roots it again where the run
+asks for a locked one.
 
-**adb stays open.** The OS builder seals `ro.adb.secure=0` into the image,
-under verity, and the route checks it reads 0 once slot B is up: a bundle
-whose image asks for a key is one this route has not run. A locked image
-would need the builder to put the computer's key in it before it is sealed,
-and it makes none. So `--insecure-adb` changes nothing on this Echo but the
-note: without it the run says, before its first write, that the bundle's
-root adb takes any computer on USB, and goes on. The listener on Wi-Fi is
-off either way, and checked.
+**Undo and rescue.** `--select-a` and `--select-b` load the access loader the
+same way and write only the `misc` block, the first with slot A selected and
+the trigger gone, the second with slot B selected and the trigger set. On a
+stock Echo, or after an unlock, `--select-a` is a complete return to a boot
+that works. With `--check` they write nothing.
 
-**Measured on one unit on 8349, 2026-11-26.** Sealed uploads accepted, 8
-of 8; unsealed ones refused after a correct checksum, 3 of 3. Ten pieces,
-about 308 MB of downloads, wrote the 1 GB system. Slot B booted from a
-cold start and after `adb reboot`; root USB adb enumerated by itself about
-29 s after the reboot (`1949:02c8`, the stock USB rc brings the gadget
-up). The stock `recovery` partition is 16 MiB of zeros. The first writes were
-made by the day's stage tools, which this route reproduces; the route
-itself ran end to end the same day, its check with the rescue rehearsal
-and then its thirteen writes, on a unit that booted the result.
+**Measured before this route**, on one unit on 8349, 2026-11-26, on a second
+on 2026-12-05 and on a third, by another hand, on 2026-12-15 from native
+Windows 11: sealed uploads accepted, 8 of 8; unsealed ones refused
+after a correct checksum, 3 of 3. The access loader in the RAM answered
+fastboot with its serial, `product laser`, the partition sizes and
+`max-download-size`, and its `reboot` ended in the watchdog's reset and a
+window that was caught. The verity loader in `uboot_b`, the stock `boot_b`
+and a rooted `system_b`, written as ten sparse pieces, about 308 MB of
+downloads, booted from a cold start and after `adb reboot`; root USB adb
+enumerated by itself about 29 s after the reboot (`1949:02c8`, the stock USB
+rc brings the gadget up). The stock `recovery` partition is 16 MiB of zeros.
+What this route adds, TWRP started by the trigger, every write from TWRP,
+the release's daemon and rooted Fire OS in slot A, ran on that Echo on
+2026-12-17, with the bundle's rooted bootloader in `uboot_b` doing the
+starting. TWRP started by the stock U-Boot's own path has run on no Echo.
+
+**Read on a computer, 2026-12-16.** The 8349 OTA, downloaded by firebreak's
+own code, verified, and its boot, system and U-Boot images hash to their
+pins; all six builds ftvdb lists for Laser ship one U-Boot. Both loaders,
+made from that U-Boot, hash to `LOADERS`, byte for byte the ones that ran
+on 2026-11-26. The recovery path was read in that U-Boot's disassembly. The
+stock system image reads whole, every file equal to what `debugfs` reads of
+it. The TWRP image, packed from the ramdisk Laser's tree built, is
+12,083,200 bytes with its twenty signed streams equal to stock's. The rooted
+image is as the paragraph above says.
 
 [laser-cve]: https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/2026/46xxx/CVE-2026-46728.json
+[twrp-laser]: https://github.com/Gamer92000/twrp_device_amazon_laser
 
 ### Echo Spot (1st Generation)
 

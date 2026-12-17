@@ -207,7 +207,7 @@ def recovery(  # ruff: ignore[complex-structure,too-many-branches,too-many-local
     entries = read_cpio(unpacked)
     headers = {name: header for name, header, _ in entries}
     require(
-        REQUIRED.issubset(headers) and ramdisk_rc in headers,
+        REQUIRED.issubset(headers) and (ramdisk_rc is None or ramdisk_rc in headers),
         "The recovery ramdisk is not one this route packs",
     )
     changed = []
@@ -217,7 +217,7 @@ def recovery(  # ruff: ignore[complex-structure,too-many-branches,too-many-local
         data = original
         if name == "init.recovery.usb.rc":
             data = (assets / "usb.rc").read_bytes()
-        elif name == ramdisk_rc:
+        elif ramdisk_rc is not None and name == ramdisk_rc:
             data = b"\n"
         elif name == "prop.default":
             data += b"\nro.adb.secure=0\nro.twrp.headless=1\n"

@@ -28,6 +28,9 @@ REMOTE_RAW = "/tmp/firebreak-raw"  # ruff: ignore[hardcoded-temp-file]
 
 
 class Recovery:
+    backed_up: tuple[str, ...] = BACKUP_VOLUMES
+    most = MAX_VOLUME
+
     def __init__(self, serial: str | None, *, product: str = "cannoli") -> None:
         require(
             serial is None or bool(re.fullmatch(r"[A-Za-z0-9_-]{4,64}", serial)),
@@ -44,7 +47,13 @@ class Recovery:
         manifest_path = directory / "backup.json"
         if manifest_path.exists():
             say(text="Validating the existing backup before resuming")
-            return load_backup(directory, self.serial, bundle, self.product)
+            return load_backup(
+                directory,
+                self.serial,
+                bundle,
+                self.product,
+                kind=type(self),
+            )
         require(
             not directory.exists() or not any(directory.iterdir()),
             "Use a new backup directory; incomplete backup exists",
@@ -58,7 +67,7 @@ class Recovery:
             "serial": self.serial or "",
             "volumes": {},
         }
-        for name in BACKUP_VOLUMES:
+        for name in self.backed_up:
             volume = volumes[name]
             require(
                 volume.used > 0 and not volume.updating,
@@ -368,6 +377,8 @@ def load_backup(
     serial: str | None,
     bundle: str | None = None,
     product: str = "cannoli",
+    *,
+    kind: type[Recovery] = Recovery,
 ) -> dict:
     try:  # ruff: ignore[too-many-statements-in-try-clause]
         require(
@@ -382,16 +393,18 @@ def load_backup(
             "Backup belongs to a different device",
         )
         require(
-            bundle is None or report["bundle"] == bundle,
-            "Resume requires the same image bundle",
+            bundle is None or same_unlock(report["bundle"], bundle),
+            "Resume requires a backup made for this unlock, and this one was made for"
+            " another: move its directory aside, and the run backs the Echo up as it"
+            " finds it",
         )
         require(
-            set(report["volumes"]) == set(BACKUP_VOLUMES), "Backup volume set differs"
+            set(report["volumes"]) == set(kind.backed_up), "Backup volume set differs"
         )
         for name, saved in report["volumes"].items():
             path = directory / (name + ".bin")
             require(
-                not path.is_symlink() and 0 < saved["size"] <= MAX_VOLUME,
+                not path.is_symlink() and 0 < saved["size"] <= kind.most,
                 "Invalid backup file",
             )
             require(
@@ -409,3 +422,11 @@ def load_backup(
 def require(condition: bool, message: str) -> None:  # ruff: ignore[boolean-type-hint-positional-argument]
     if not condition:
         raise FatalError(message=message)
+
+
+# The label a backup is kept under names its unlock and, after a space, the recovery
+# release it was made under. The backup is of the Echo's own volumes whichever release
+# read them, so one made under another release is gone on from: the unlock alone has to
+# be the same.
+def same_unlock(kept: object, label: str) -> bool:
+    return isinstance(kept, str) and kept.partition(" ")[0] == label.partition(" ")[0]

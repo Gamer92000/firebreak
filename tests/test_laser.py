@@ -1,32 +1,153 @@
 from __future__ import annotations
 
+import dataclasses
 import functools
+import gzip
 import hashlib
 import itertools
 import json
+import lzma
 import pathlib
 import struct
 import subprocess
+import tempfile
 import threading
 import types
 from typing import TYPE_CHECKING
 
 import pytest
-from conftest import FASTBOOT_SAID, FIT_KEY, fit_image, fit_stream
+from conftest import (
+    FASTBOOT_SAID,
+    FIT_KEY,
+    FitTree,
+    fit_image,
+    fit_stream,
+    pss_sign,
+)
 
-from firebreak import __main__, laser, sparse
-from firebreak.mediatek import bl2
+from firebreak import cannoli, cannoli_build, laser, probe, route
+from firebreak.devices import DEFAULT_BUILDS, LOADER_UNLOCKS, TARGETS
+from firebreak.devices import laser as declaration
+from firebreak.devices.cannoli import CANNOLI, Backup, LoadRam, Repack
+from firebreak.mediatek import bl2, fit
+from firebreak.plugin import FastbootFlash, Reboot, Write, ZeroRpmb
+from firebreak.states import State
+from firebreak.ubi import MOUNT, Volume
 from firebreak.ui import FatalError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from typing import Self
 
+ACCESS = b"the access loader, made here"
+BUILT = b"the rooted system image, built on the computer"
+CHECKS = {"init.firebreak.rc": b"service adbd /sbin/adbd\n"}
+GRAPHICS = b"ELF" + b"headless memory graphics" + b" backend"
+NAMES = (
+    "boot_a",
+    "boot_b",
+    "system_a",
+    "system_b",
+    "uboot_a",
+    "uboot_b",
+    "misc",
+    "userdata",
+)
+# What recovery lists under by-name on a Laser: each partition once by each of the
+# two paths, as the one surveyed on 2026-11-26 did.
+PARTED = "\n".join(
+    f"{name} /dev/block/mmcblk0p{index}" for index, name in enumerate(NAMES, 1)
+)
+PARTED = PARTED + "\n" + PARTED
 PORT = "/dev/ttyACM0"
 SERIAL = "TEST1234"
+SIZES = {
+    "boot_a": 0x1000000,
+    "boot_b": 0x1000000,
+    "misc": laser.MISC_SIZE,
+    "system_a": 0x3E800000,
+    "system_b": 0x3E800000,
+    "uboot_a": 0x100000,
+    "uboot_b": 0x100000,
+    "userdata": 0x1000000,
+}
 STOCK = b"the stock loader" * 40
-SYSTEM = bytearray(1024 * 1024)
-SYSTEM[0x438:0x43A] = b"\x53\xef"
+TWRP = b"the TWRP boot image, made here" * 4
+
+
+# The Echo as Laser's recovery sees it: what it holds, and what firebreak did to it.
+class Echo:
+    def __init__(self, serial: str | None = SERIAL) -> None:
+        self.adb = ["adb", *(["-s", serial] if serial else [])]
+        self.actions: list[object] = []
+        self.holds: dict[str, bytes] = {}
+        self.made = pathlib.Path("made")
+        self.mounts = ""
+        self.parts = pathlib.Path("parts")
+        self.serial = serial
+
+    def check(self) -> None:
+        self.actions.append("check")
+
+    def command(self, *arguments: str, **_options: object) -> bytes:
+        self.actions.append(("command", *arguments))
+        return b""
+
+    def reboot(self) -> None:
+        self.actions.append("reboot")
+
+    def remote_digest(self, volume: Volume, size: int | None = None) -> str:
+        data = self.holds.get(volume.name, volume.name.encode())
+        return hashlib.sha256(data[:size] if size is not None else data).hexdigest()
+
+    def shell(self, command: str) -> str:
+        self.actions.append(("shell", command))
+        return self.mounts if command == "cat /proc/mounts" else ""
+
+    def volumes(self) -> dict[str, Volume]:
+        self.actions.append("volumes")
+        return {
+            name: Volume(
+                name, f"/dev/block/mmcblk0p{index}", SIZES[name], SIZES[name], 0
+            )
+            for index, name in enumerate(NAMES, 1)
+        }
+
+    def write(
+        self, volume: Volume, image: pathlib.Path, files: dict[str, bytes] | None = None
+    ) -> None:
+        self.actions.append(("write", volume.name, image.name, files))
+        self.holds[volume.name] = image.read_bytes()
+
+    # The volumes written, by name, in order.
+    def written(self) -> list[str]:
+        return [action[1] for action in self.actions if action[:1] == ("write",)]
+
+
+# The Echo's preloader window, holding whatever image firebreak started in its RAM.
+class Loader:
+    def __init__(self) -> None:
+        self.actions: list[object] = []
+        self.named = False
+        self.resident = False
+
+    def flash(self, partition: str, image: bytes) -> None:
+        self.actions.append(("flash", partition, image))
+
+    def identify(self) -> None:
+        self.actions.append("identify")
+
+    def in_fastboot(self) -> bool:
+        return self.resident
+
+    def listed_as_loader(self) -> bool:
+        return self.named
+
+    def load(self, data: bytes) -> None:
+        self.actions.append(("load", data))
+
+    def rehearse(self, data: bytes) -> None:
+        self.actions.append(("rehearse", data))
 
 
 class Port:
@@ -38,29 +159,6 @@ class Port:
 
     def __init__(self, device: str) -> None:
         self.device = device
-
-
-class StubTransport:
-    failing: tuple[str, int] | None = None
-
-    def __init__(self, serial: str | None) -> None:
-        self.serial = serial
-        self.calls: list[tuple] = []
-        self.counts: dict[str, int] = {}
-
-    def flash(self, partition: str, image: bytes) -> None:
-        self.calls.append(("flash", partition, image))
-        self.counts[partition] = self.counts.get(partition, 0) + 1
-        if self.failing == (partition, self.counts[partition]):
-            said = "Laser fastboot failed; no further writes attempted"
-            raise FatalError(message=said)
-
-    def load(self, data: bytes) -> None:
-        self.calls.append(("load", data))
-        self.serial = self.serial or SERIAL
-
-    def rehearse(self, data: bytes) -> None:
-        self.calls.append(("rehearse", data))
 
 
 class Windows:
@@ -100,24 +198,6 @@ class Windows:
         self.uploads.append((port.device, data))
 
 
-@pytest.fixture(autouse=True)
-def validated(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
-    images = {
-        "access": fit_image(b"access payload" * 30, stock=STOCK),
-        "boot_b": b"\xd0\x0d\xfe\xed" + b"stock boot" + bytes(20),
-        "verity": fit_image(b"verity payload" * 30, stock=STOCK),
-    }
-    monkeypatch.setattr(laser, "KEY", FIT_KEY)
-    monkeypatch.setattr(laser, "STOCK_STREAM", fit_stream(images["access"]))
-    monkeypatch.setattr(
-        laser,
-        "LOADERS",
-        {"access": sha(images["access"]), "verity": sha(images["verity"])},
-    )
-    monkeypatch.setattr(laser, "STOCK_BOOT", sha(images["boot_b"]))
-    return images
-
-
 @pytest.fixture
 def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     now = [0.0]
@@ -134,136 +214,227 @@ def clock(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return now
 
 
+# Two loaders that would pass every check of `sealed`, signed under the test's key.
+@pytest.fixture
+def loaders(monkeypatch: pytest.MonkeyPatch) -> dict[str, bytes]:
+    images = {
+        "access": fit_image(b"access payload" * 30, stock=STOCK),
+        "uboot_a": fit_image(b"verity payload" * 30, stock=STOCK),
+    }
+    monkeypatch.setattr(laser, "STOCK_STREAM", fit_stream(images["access"]))
+    monkeypatch.setattr(
+        laser, "LOADERS", {name: sha(data) for name, data in images.items()}
+    )
+    monkeypatch.setattr(
+        laser.cannoli, "nand", lambda **_: types.SimpleNamespace(key=FIT_KEY)
+    )
+    return images
+
+
+# The Echo and its preloader window as fakes, aimed at rooted Fire OS, asked nothing,
+# with what the route makes and reads out of the OTA already on the computer.
+@pytest.fixture
+def rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Echo, Loader]:
+    echo, loader = Echo(), Loader()
+    asked: list[str] = []
+    monkeypatch.setattr(laser, "asked", asked, raising=False)
+    monkeypatch.setattr(laser, "confirm", lambda *, what, **_: asked.append(what))
+    monkeypatch.setattr(laser, "Recovery", lambda _serial=None, **_options: echo)
+    monkeypatch.setattr(laser, "Transport", lambda _serial=None: loader)
+    monkeypatch.setattr(laser, "usb_serial", lambda: SERIAL)
+    monkeypatch.setattr(laser, "cycle", lambda: loader.actions.append("power-cycle"))
+    seals: list[tuple[str, str]] = []
+    monkeypatch.setattr(laser, "seals", seals, raising=False)
+    monkeypatch.setattr(
+        laser, "sealed", lambda data, name: seals.append((name, sha(data)))
+    )
+    made, parts = tmp_path / "made", tmp_path / "parts"
+    made.mkdir()
+    parts.mkdir()
+    for name, data in (("access", ACCESS), ("boot_b", TWRP), ("uboot_a", b"loader")):
+        (made / f"{name}.img").write_bytes(data)
+    for name in ("boot.img", "system.img", "uboot.img"):
+        (parts / name).write_bytes(b"stock " + name.encode())
+    echo.made, echo.parts = made, parts
+    images = {"boot_a": "boot.img", "system_a": "system.img", "uboot_a": "uboot.img"}
+    monkeypatch.setattr(
+        laser.cannoli,
+        "nand",
+        lambda **_: types.SimpleNamespace(
+            images=images, key=FIT_KEY, made=made, parts=parts
+        ),
+    )
+    monkeypatch.setattr(laser.cannoli, "made", lambda **_: cannoli.Made(made))
+    monkeypatch.setattr(
+        laser.cannoli, "extracted", lambda **_: cannoli.Parts(parts, images)
+    )
+    monkeypatch.setattr(
+        laser.cannoli, "loaders_of", lambda _parts, _size: {"access": ACCESS}
+    )
+    monkeypatch.setattr(laser.cannoli, "save", lambda _images: None)
+    monkeypatch.setattr(laser.cannoli, "layers", lambda: ())
+    monkeypatch.setattr(laser.cannoli, "rooted_build", lambda _recovery, _given: "8349")
+    monkeypatch.setattr(
+        laser.cannoli, "back_up", lambda _recovery: echo.actions.append("backed up")
+    )
+    monkeypatch.setattr(
+        laser.cannoli, "wait_recovery", lambda _recovery: echo.actions.append("waited")
+    )
+    monkeypatch.setattr(laser.fireos, "lock_key", lambda: b"the key")
+    release = LOADER_UNLOCKS[declaration.LASER]
+    unpacked = {release.files[name].name: tmp_path / name for name in ("adbd", "tools")}
+    monkeypatch.setattr(laser, "unpack", lambda *, download: unpacked[download.name])
+    repacking(monkeypatch)
+    aimed(monkeypatch, TARGETS[declaration.LASER]["fireos6"])
+    return echo, loader
+
+
 @pytest.fixture
 def windows(monkeypatch: pytest.MonkeyPatch, clock: list[float]) -> Windows:
     return Windows(monkeypatch, clock)
 
 
-def argv(monkeypatch: pytest.MonkeyPatch, *arguments: str) -> list[dict[str, object]]:
-    monkeypatch.setattr(
-        __main__.sys, "argv", ["firebreak", *arguments, "--no-update-check"]
+# Aim the run at one of Laser's targets, as its command does.
+def aimed(monkeypatch: pytest.MonkeyPatch, target: object) -> None:
+    monkeypatch.setattr(name="target", target=laser.ARGUMENTS, value=target)
+    given = (
+        DEFAULT_BUILDS[declaration.LASER]
+        if getattr(target, "unlock", 1) is None
+        else ""
     )
-    for name in ("check_python", "check_root", "check_adb", "make_cache"):
-        monkeypatch.setattr(__main__, name, lambda: None)
-    monkeypatch.setattr(__main__.shutil, "which", lambda **_: "tool")
-    calls: list[dict[str, object]] = []
-    monkeypatch.setattr(laser, "run", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr(name="build", target=laser.ARGUMENTS, value=given)
+
+
+# Laser's recovery as a script answers its questions: `listing` under by-name, each
+# partition's size in bytes (None where it says nothing) and what is mounted.
+def answered(
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    listing: str = PARTED,
+    mounted: str = "",
+    sizes: dict[str, int | None] | None = None,
+) -> laser.Recovery:
+    echo = laser.Recovery(SERIAL)
+    given = {
+        f"/dev/block/mmcblk0p{index}": {**SIZES, **(sizes or {})}[name]
+        for index, name in enumerate(NAMES, 1)
+    }
+
+    def shell(command: str, **_options: object) -> str:
+        if command == "cat /proc/mounts":
+            return mounted
+        if command.startswith("for link in"):
+            return listing
+        if command.startswith("cat /sys/class/block/"):
+            size = given.get("/dev/block/" + command.split("/")[4])
+            return "" if size is None else str(size // 512)
+        pytest.fail(command)
+
+    monkeypatch.setattr(echo, "shell", shell)
+    return echo
+
+
+# A stock boot FIT signed as Laser's is: no signed node covers the ramdisk.
+def boot_image() -> bytes:
+    tree = FitTree()
+    tree.begin("")
+    tree.begin("images")
+    tree.begin("kernel-1")
+    tree.prop("data", b"the stock kernel")
+    tree.begin("hash-1")
+    tree.prop("algo", b"sha256\0")
+    tree.prop("value", hashlib.sha256(b"the stock kernel").digest())
+    tree.end()
+    tree.end()
+    tree.begin("ramdisk-1")
+    tree.prop("data", b"the stock ramdisk")
+    tree.prop("compression", b"gzip\0")
+    tree.begin("hash-1")
+    tree.prop("algo", b"sha256\0")
+    tree.prop("value", hashlib.sha256(b"the stock ramdisk").digest())
+    tree.end()
+    tree.end()
+    tree.end()
+    tree.begin("configurations")
+    tree.prop("default", b"laser-mt8512\0")
+    tree.begin("conf-1")
+    tree.prop("kernel-1", b"kernel-1\0")
+    tree.begin("signature-1")
+    tree.prop("algo", b"sha256,rsa2048\0")
+    tree.prop("key-name-hint", b"fireos-production\0")
+    tree.prop(
+        "hashed-nodes",
+        b"/\0/configurations/conf-1\0/images/kernel-1\0/images/kernel-1/hash-1\0",
+    )
+    tree.prop("hashed-strings", struct.pack(">II", 0, len(tree.strings)))
+    length = FIT_KEY[0].bit_length() // 8
+    at = tree.prop("value", bytes(length))
+    tree.end()
+    tree.end()
+    tree.end()
+    tree.end()
+    image = bytearray(tree.image())
+    image[at : at + length] = pss_sign(fit.Fit(image).signed_stream(fit.SIGNATURE))
+    return bytes(image)
+
+
+# A loader release pinned, as Laser's is to be: the unlock's source with a sha256.
+def pinned(monkeypatch: pytest.MonkeyPatch, name: str = "fireos6") -> None:
+    release = LOADER_UNLOCKS[declaration.LASER]
+    unlock = dataclasses.replace(
+        release,
+        source=dataclasses.replace(release.source, sha256="0" * 64, size=4096),
+    )
+    monkeypatch.setattr(laser, "LOADER_UNLOCKS", {declaration.LASER: unlock})
+    target = TARGETS[declaration.LASER][name]
+    aimed(
+        monkeypatch,
+        target if target.unlock is None else dataclasses.replace(target, unlock=unlock),
+    )
+
+
+def ramdisk() -> bytes:
+    def header(inode: int) -> bytes:
+        return b"070701" + f"{inode:08x}".encode() + b"0" * 96
+
+    entries = [
+        ("init.recovery.mt8512.rc", header(1), b"on init\n"),
+        ("init.recovery.usb.rc", header(2), b"on boot\n"),
+        ("prop.default", header(3), b"ro.adb.secure=1\n"),
+        ("sbin/libminuitwrp.so", header(4), b"ELF, the build's own"),
+        ("sbin/permissive.sh", header(5), b"#!/sbin/sh\nsetenforce 0\n"),
+        ("TRAILER!!!", header(6), b""),
+    ]
+    return gzip.compress(cannoli_build.write_cpio(entries), mtime=0)
+
+
+# What `cannoli.repacked` was asked, as it builds the rooted image.
+def repacking(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    calls: list[dict] = []
+
+    def repacked(**options: object) -> tuple[bytes, dict[str, bytes]]:
+        calls.append(options)
+        return BUILT, CHECKS
+
+    monkeypatch.setattr(laser.cannoli, "repacked", repacked)
     return calls
-
-
-def make_bundle(
-    tmp_path: pathlib.Path,
-    images: dict[str, bytes],
-    replace: dict[str, bytes] | None = None,
-) -> pathlib.Path:
-    directory = tmp_path / "bundle"
-    directory.mkdir(parents=True)
-    content = {
-        "access": images["access"],
-        "boot_b": images["boot_b"],
-        "system_a": bytes(SYSTEM),
-        "verity": images["verity"],
-        **(replace or {}),
-    }
-    manifest: dict[str, object] = {
-        "adb": "keyless",
-        "build": "NS6575/8349",
-        "format": 1,
-        "images": {},
-        "product": "laser",
-    }
-    saved: dict[str, object] = manifest["images"]  # type: ignore[assignment]
-    for name, data in content.items():
-        (directory / (name + ".img")).write_bytes(data)
-        saved[name] = {"sha256": sha(data), "size": len(data)}
-    (directory / "bundle.json").write_text(json.dumps(manifest))
-    return directory
-
-
-def rewrite(directory: pathlib.Path, name: str, data: bytes) -> None:
-    path = directory / "bundle.json"
-    manifest = json.loads(path.read_text())
-    (directory / (name + ".img")).write_bytes(data)
-    manifest["images"][name] = {"sha256": sha(data), "size": len(data)}
-    path.write_text(json.dumps(manifest))
-
-
-def rig(
-    monkeypatch: pytest.MonkeyPatch, failing: tuple[str, int] | None = None
-) -> list[list[tuple]]:
-    made: list[list[tuple]] = []
-
-    class Transport(StubTransport):
-        def __init__(self, serial: str | None) -> None:
-            super().__init__(serial)
-            made.append(self.calls)
-
-    Transport.failing = failing
-    monkeypatch.setattr(laser, "Transport", Transport)
-    monkeypatch.setattr(laser, "wait_adb", lambda *_args, **_kwargs: None)
-    answers = {
-        "getenforce": "Enforcing",
-        "getprop ro.adb.secure": "0",
-        "getprop ro.boot.slot_suffix": "_b",
-        "getprop ro.product.device": "laser",
-        "getprop service.adb.tcp.port": "-1",
-        "id -u": "0",
-    }
-    monkeypatch.setattr(
-        laser, "shell", lambda _serial, command, **_unused: answers[command]
-    )
-    monkeypatch.setattr(laser, "confirm", lambda **_kwargs: None)
-    return made
 
 
 def sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-@pytest.mark.parametrize(
-    ("answers", "said"),
-    [
-        ({"getprop ro.boot.slot_suffix": "_a"}, "Slot B did not boot"),
-        ({"getprop ro.adb.secure": "1"}, "authentication is still enabled"),
-        ({"id -u": "2000"}, "did not provide root"),
-        ({"getenforce": "Permissive"}, "SELinux enforcing"),
-        ({"getprop service.adb.tcp.port": "5555"}, "USB-only"),
-    ],
-)
-def test_a_boot_that_is_not_the_rooted_image_is_reported(
-    tmp_path: pathlib.Path,
-    validated: dict[str, bytes],
-    monkeypatch: pytest.MonkeyPatch,
-    answers: dict[str, str],
-    said: str,
-) -> None:
-    made = rig(monkeypatch)
-    rooted = {
-        "getenforce": "Enforcing",
-        "getprop ro.adb.secure": "0",
-        "getprop ro.boot.slot_suffix": "_b",
-        "getprop ro.product.device": "laser",
-        "getprop service.adb.tcp.port": "-1",
-        "id -u": "0",
-        **answers,
-    }
-    monkeypatch.setattr(
-        laser, "shell", lambda _serial, command, **_unused: rooted[command]
-    )
-    with pytest.raises(FatalError, match=said):
-        laser.run(
-            bundle_dir=make_bundle(tmp_path, validated),
-            check=False,
-            force=True,
-            select_a=False,
-            serial=SERIAL,
-        )
-    assert [call[1] for call in made[-1][2:]] == [
-        "boot_b",
-        "uboot_b",
-        "system_b",
-        "misc",
-    ]
+def test_a_boot_control_block_selects_a_slot_and_asks_for_its_recovery_or_not() -> None:
+    image = laser.misc_image("b", recovery=True)
+    assert len(image) == 0x80000
+    assert image[:13] == b"boot-recovery"
+    assert image[13:0x360] == bytes(0x360 - 13)
+    assert struct.unpack_from("<I", image, 0x360) == (0x42424100,)
+    assert image[0x364:0x367] == b"\x01\xbe\xbf"
+    assert laser.misc_image("a")[0x364:0x367] == b"\x01\xbf\xbe"
+    assert laser.misc_image("a")[:0x360] == bytes(0x360)
+    with pytest.raises(FatalError, match="Unknown slot"):
+        laser.misc_image("c")
 
 
 def test_a_failed_upload_waits_for_the_next_window(windows: Windows) -> None:
@@ -279,39 +450,49 @@ def test_a_failed_upload_waits_for_the_next_window(windows: Windows) -> None:
     ]
 
 
-def test_a_failed_write_stops_before_misc(
-    tmp_path: pathlib.Path,
-    validated: dict[str, bytes],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    directory = make_bundle(tmp_path, validated)
-    rewrite(directory, "system_a", bytes(SYSTEM) + b"x" * (30 * 4096))
-    monkeypatch.setattr(laser, "DOWNLOAD_LIMIT", 0x8000)
-    made = rig(monkeypatch, failing=("system_b", 2))
-    with pytest.raises(
-        FatalError, match="Writing system_b failed; nothing after it was written"
-    ):
-        laser.run(
-            bundle_dir=directory,
-            check=False,
-            force=True,
-            select_a=False,
-            serial=SERIAL,
-        )
-    assert [call[:2] for call in made[-1][2:]] == [
-        ("flash", "boot_b"),
-        ("flash", "uboot_b"),
-        ("flash", "system_b"),
-        ("flash", "system_b"),
-    ]
-
-
 def test_a_fresh_window_is_caught_and_given_one_attempt(windows: Windows) -> None:
     windows.when = lambda now: now > 0.5
     laser.through_window(b"loader", fresh=True, seconds=120)
     assert windows.uploads == [(PORT, b"loader")]
     assert windows.warnings == []
     assert windows.attempts == 1
+
+
+@pytest.mark.parametrize(
+    ("kept", "goes_on"),
+    [
+        ("preloader-laser-v1.0.0 0f82f24d1832", True),
+        ("preloader-laser-v1.0.0 ", True),
+        ("bl2-brownie-v1.0.0 f3fbb360f5f4", False),
+    ],
+)
+def test_a_laser_s_backup_made_under_another_recovery_release_is_gone_on_from(
+    kept: str, goes_on: bool, tmp_path: pathlib.Path
+) -> None:
+    # The first unlock of 2026-12-17 backed the Echo up under the tree's recovery of
+    # 2026-12-16, and a rerun under that of 2026-12-17 stopped at it.
+    directory = tmp_path / "backup"
+    directory.mkdir()
+    volumes = {}
+    for name in laser.BACKUP:
+        data = name.encode()
+        (directory / f"{name}.bin").write_bytes(data)
+        volumes[name] = {"sha256": sha(data), "size": len(data)}
+    report = {
+        "bundle": kept,
+        "format": 1,
+        "product": "laser",
+        "serial": SERIAL,
+        "volumes": volumes,
+    }
+    (directory / "backup.json").write_text(json.dumps(report))
+    echo = laser.Recovery(SERIAL)
+    label = "preloader-laser-v1.0.0 f3fbb360f5f4"
+    if goes_on:
+        assert echo.backup(directory, {}, label) == report
+    else:
+        with pytest.raises(FatalError, match="made for another"):
+            echo.backup(directory, {}, label)
 
 
 def test_a_port_that_is_not_openable_yet_is_retried(windows: Windows) -> None:
@@ -333,26 +514,142 @@ def test_a_port_unopenable_beyond_its_grace_is_left_until_it_comes_back(
     assert windows.warnings == [f"{PORT} stayed unopenable for 0.9 s: busy"]
 
 
-@pytest.mark.parametrize("insecure", [False, True])
-def test_a_write_says_the_bundle_leaves_adb_open_unless_told_it_is_known(
-    *,
-    capsys: pytest.CaptureFixture[str],
-    insecure: bool,
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: pathlib.Path,
-    validated: dict[str, bytes],
+def test_a_power_cycle_asks_for_the_disconnect_then_says_when_to_connect(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    rig(monkeypatch)
-    laser.run(
-        bundle_dir=make_bundle(tmp_path, validated),
-        check=False,
-        force=True,
-        insecure_adb=insecure,
-        select_a=False,
-        serial=SERIAL,
+    asked: list[str] = []
+    monkeypatch.setattr(laser.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", asked.append)
+    laser.cycle()
+    assert asked == ["Disconnect the Echo's power, wait 5 s, then press Enter: "]
+    assert capsys.readouterr().out.splitlines()[-1] == "Connect the Echo's power now."
+
+
+def test_a_power_cycle_under_a_spinning_step_asks_on_a_line_of_its_own(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[str] = []
+    monkeypatch.setattr(laser.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(laser.sys.stdout, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", asked.append)
+    laser.PROGRESS.begin(estimate=5, label="power-cycle")
+    assert laser.PROGRESS.ticker is not None
+    laser.cycle()
+    assert asked == ["Disconnect the Echo's power, wait 5 s, then press Enter: "]
+    laser.PROGRESS.end()
+    first, second = capsys.readouterr().out.split("\nConnect the Echo's power now.\n")
+    assert first.startswith(laser.PROGRESS.line)
+    assert "\n" not in first
+    assert second.startswith(laser.PROGRESS.line + "\r" + laser.PROGRESS.line)
+    assert second.rstrip("\n").endswith("total")
+    assert laser.PROGRESS.ticker is None
+
+
+def test_a_slot_a_whose_boot_image_no_listed_build_names_stops_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aimed(monkeypatch, TARGETS[declaration.LASER]["fireos6"])
+    monkeypatch.setattr(laser.cannoli, "layers", lambda: ())
+    echo = answered(monkeypatch)
+    read: list[tuple[str, int | None]] = []
+
+    def remote_digest(volume: Volume, size: int | None = None) -> str:
+        read.append((volume.name, size))
+        return "0" * 64
+
+    monkeypatch.setattr(echo, "remote_digest", remote_digest)
+    with pytest.raises(FatalError, match="does not know") as stopped:
+        laser.cannoli.rooted_build(echo)
+    assert read == [("boot_a", declaration.BOOT[declaration.BUILD][0])]
+    assert "nothing is written to it" in stopped.value.message
+    assert "docs/laser.md" in stopped.value.message
+
+
+def test_a_slot_a_with_the_listed_build_s_boot_image_is_rooted_where_it_stands(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aimed(monkeypatch, TARGETS[declaration.LASER]["fireos6"])
+    monkeypatch.setattr(laser.cannoli, "layers", lambda: ())
+    asked: list[str] = []
+    monkeypatch.setattr(
+        laser.cannoli, "confirm", lambda **options: asked.append(options["what"])
     )
-    told = " ".join(capsys.readouterr().out.split())
-    assert ("leaves its root adb open to any computer" in told) is not insecure
+    echo = answered(monkeypatch)
+    monkeypatch.setattr(
+        echo, "remote_digest", lambda *_given: declaration.BOOT[declaration.BUILD][1]
+    )
+    assert laser.cannoli.rooted_build(echo) == "8349"
+    assert asked == [
+        (
+            "rooted Fire OS 6 8349 is not yet verified on hardware for the Amazon Echo "
+            "(4th Generation), so firebreak asks before it writes one"
+        )
+    ]
+
+
+def test_a_staged_image_is_a_file_only_while_it_is_written(
+    tmp_path: pathlib.Path,
+) -> None:
+    monkeypatch_dir = tmp_path / "staging"
+    monkeypatch_dir.mkdir()
+    original = laser.tempfile.mkstemp
+    laser.tempfile.mkstemp = lambda **options: original(  # type: ignore[assignment]
+        dir=monkeypatch_dir,
+        **{key: value for key, value in options.items() if key != "dir"},
+    )
+    try:
+        with laser.staged(b"the block") as path:
+            held = (
+                path.parent,
+                path.name.startswith("firebreak-laser-"),
+                path.read_bytes(),
+            )
+        gone = not path.exists()
+    finally:
+        laser.tempfile.mkstemp = original  # type: ignore[assignment]
+    assert held == (monkeypatch_dir, True, b"the block")
+    assert gone
+
+
+def test_a_step_firebreak_cannot_carry_out_is_refused(rig: tuple[Echo, Loader]) -> None:
+    echo, loader = rig
+    carrying = laser.Carrying(
+        made=cannoli.Made(echo.made),
+        parts=cannoli.Parts(echo.parts),
+        recovery=echo,
+        restart=lambda: None,
+        stock=False,
+        transport=loader,
+    )
+    with pytest.raises(FatalError, match="cannot carry out: ZeroRpmb"):
+        carrying.perform(ZeroRpmb(expect=b""))  # type: ignore[arg-type]
+
+
+def test_a_window_that_did_not_take_the_loader_is_not_offered_it_again(
+    windows: Windows,
+) -> None:
+    windows.when = lambda now: now > 0.5
+    windows.failing = 1
+    with pytest.raises(FatalError, match="No preloader window was caught in 1 s"):
+        laser.through_window(b"loader", fresh=False, seconds=1)
+    assert windows.uploads == []
+    assert windows.attempts == 1
+
+
+def test_a_write_over_fastboot_that_fails_says_nothing_after_it_was_written(
+    rig: tuple[Echo, Loader],
+) -> None:
+    _, loader = rig
+
+    def flash(partition: str, image: bytes) -> None:
+        loader.actions.append(("flash", partition, image))
+        said = "Laser fastboot failed; no further writes attempted"
+        raise FatalError(message=said)
+
+    loader.flash = flash  # type: ignore[method-assign]
+    with pytest.raises(FatalError, match="nothing after it was written"):
+        laser.write(loader, "misc", laser.misc_image("b"))
+    assert loader.actions == [("flash", "misc", laser.misc_image("b"))]
 
 
 def test_after_a_reset_a_dead_port_is_left_until_it_comes_back(
@@ -371,6 +668,15 @@ def test_an_echo_already_on_is_refused_for_a_fresh_window(windows: Windows) -> N
     assert windows.uploads == []
 
 
+def test_an_echo_nowhere_on_usb_is_asked_to_check_its_cable_not_soldered_wires(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aimed(monkeypatch, TARGETS[declaration.LASER]["fireos6"])
+    said = cannoli.unanswered(ids=frozenset(), last="")
+    assert "check the USB cable and try another USB port" in said
+    assert "soldered" not in said
+
+
 def test_an_echo_powered_on_too_early_is_refused(
     windows: Windows, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -381,38 +687,23 @@ def test_an_echo_powered_on_too_early_is_refused(
     assert windows.uploads == []
 
 
-@pytest.mark.parametrize("serial", [None, SERIAL])
-def test_an_install_waits_for_the_echo_and_checks_it(
-    tmp_path: pathlib.Path,
-    validated: dict[str, bytes],
-    monkeypatch: pytest.MonkeyPatch,
-    serial: str | None,
+def test_an_image_over_the_loader_s_download_limit_is_not_flashed(
+    rig: tuple[Echo, Loader],
 ) -> None:
-    waiting = laser.wait_adb
-    made = rig(monkeypatch)
-    monkeypatch.setattr(laser, "wait_adb", waiting)
-    asked: list[list[str]] = []
-
-    def done(arguments: list[str], **_options: object) -> subprocess.CompletedProcess:
-        asked.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0)
-
-    monkeypatch.setattr(laser.subprocess, "run", done)
-    monkeypatch.setattr(laser.time, "monotonic", iter([0, 1]).__next__)
-    laser.run(
-        bundle_dir=make_bundle(tmp_path, validated),
-        check=False,
-        force=True,
-        select_a=False,
-        serial=serial,
+    echo, loader = rig
+    (echo.made / "boot_b.img").write_bytes(bytes(laser.DOWNLOAD_LIMIT + 1))
+    carrying = laser.Carrying(
+        made=cannoli.Made(echo.made),
+        parts=cannoli.Parts(echo.parts),
+        recovery=echo,
+        restart=lambda: None,
+        stock=False,
+        transport=loader,
     )
-    assert asked == [["adb", "-s", SERIAL, "get-state"]]
-    assert [call[1] for call in made[-1][2:]] == [
-        "boot_b",
-        "uboot_b",
-        "system_b",
-        "misc",
-    ]
+    step = FastbootFlash(image="boot_b", label="write TWRP to slot B", target="boot_b")
+    with pytest.raises(FatalError, match="max-download-size"):
+        carrying.perform(step)
+    assert loader.actions == []
 
 
 def test_await_loader_polls_fastboot_devices(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -431,139 +722,125 @@ def test_await_loader_polls_fastboot_devices(monkeypatch: pytest.MonkeyPatch) ->
         transport.await_loader()
 
 
-@pytest.mark.parametrize("serial", [None, "BUILT-FOR-ANOTHER-ECHO"])
-def test_bundle_is_not_built_for_one_serial(
-    tmp_path: pathlib.Path,
-    validated: dict[str, bytes],
-    serial: str | None,
+def test_carrying_carries_out_each_kind_of_step_the_plan_holds(
+    capsys: pytest.CaptureFixture[str],
+    rig: tuple[Echo, Loader],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    directory = make_bundle(tmp_path, validated)
-    path = directory / "bundle.json"
-    report = json.loads(path.read_text())
-    if serial is not None:
-        report["serial"] = serial
-    path.write_text(json.dumps(report))
-    assert laser.load_bundle(directory).checksum == sha(path.read_bytes())
-
-
-@pytest.mark.parametrize(
-    "problem",
-    [
-        "wrong-product",
-        "other-build",
-        "old-bundle",
-        "unknown-image",
-        "missing",
-        "symlink",
-        "oversize",
-        "checksum",
-        "magic",
-        "malformed",
-        "manifest-link",
-        "boot-not-stock",
-        "loader-not-pinned",
-        "loader-edited",
-        "loader-environment",
-        "loader-signature",
-        "loader-not-fit",
-        "system-not-ext4",
-        "system-not-blocks",
-    ],
-)
-def test_bundle_rejected_before_usb(  # ruff: ignore[complex-structure, too-many-branches, too-many-statements]
-    tmp_path: pathlib.Path, problem: str, validated: dict[str, bytes]
-) -> None:
-    directory = make_bundle(tmp_path, validated)
-    path = directory / "bundle.json"
-    manifest = json.loads(path.read_text())
-    access = validated["access"]
-    said: str | None = None
-    if problem == "wrong-product":
-        manifest["product"] = "cannoli"
-    elif problem == "other-build":
-        manifest["build"] = "NS6575/8348"
-    elif problem == "old-bundle":
-        manifest.pop("adb")
-    elif problem == "unknown-image":
-        manifest["images"]["tee1"] = {}
-    elif problem == "missing":
-        (directory / "access.img").unlink()
-    elif problem == "symlink":
-        (directory / "access.img").unlink()
-        (directory / "access.img").symlink_to(directory / "system_a.img")
-    elif problem == "oversize":
-        manifest["images"]["access"]["size"] = 9999999
-    elif problem == "checksum":
-        manifest["images"]["access"]["sha256"] = "0" * 64
-    elif problem == "malformed":
-        path.write_text("{")
-    elif problem == "manifest-link":
-        path.rename(path.with_suffix(".saved"))
-        path.symlink_to(path.with_suffix(".saved"))
-    elif problem == "boot-not-stock":
-        rewrite(directory, "boot_b", b"\xd0\x0d\xfe\xed" + b"another boot" + bytes(20))
-        said = "stock 8349 boot image"
-    elif problem == "loader-not-pinned":
-        rewrite(directory, "access", fit_image(b"another payload" * 25, stock=STOCK))
-        said = "not the one validated"
-    elif problem == "loader-edited":
-        at = access.index(b"access payload")
-        rewrite(
-            directory, "access", access[:at] + b"ACCESS PAYLOAD" + access[at + 14 :]
-        )
-        said = "edited after sealing"
-    elif problem == "loader-environment":
-        at = access.index(b"u-boot\0", access.index(b"u-boot\0") + 1)
-        rewrite(directory, "access", access[:at] + b"U-Boot\0" + access[at + 7 :])
-        said = "differs from the stock loader"
-    elif problem == "loader-signature":
-        at = access.rindex(b"\xbc") - 20
-        rewrite(
-            directory,
-            "access",
-            access[:at] + bytes([access[at] ^ 0xFF]) + access[at + 1 :],
-        )
-        said = "does not verify"
-    elif problem == "loader-not-fit":
-        rewrite(directory, "access", b"\xd0\x0d\xfe\xed" + bytes(900))
-        said = "not a loader FIT"
-    elif problem == "system-not-ext4":
-        rewrite(directory, "system_a", bytes(len(SYSTEM)))
-        said = "Unexpected bundle image format"
-    elif problem == "system-not-blocks":
-        odd = bytearray(4097)
-        odd[0x438:0x43A] = b"\x53\xef"
-        rewrite(directory, "system_a", bytes(odd))
-        said = "multiple of the block size"
-    elif problem == "magic":
-        rewrite(directory, "access", b"garbage")
-        said = "Unexpected bundle image format"
-    if problem in {
-        "wrong-product",
-        "other-build",
-        "old-bundle",
-        "unknown-image",
-        "oversize",
-        "checksum",
-    }:
-        path.write_text(json.dumps(manifest))
-    with pytest.raises(FatalError) as stopped:
-        laser.load_bundle(directory)
-    assert said is None or said in stopped.value.message
-
-
-def test_check_mode_makes_no_writes(
-    tmp_path: pathlib.Path, validated: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    made = rig(monkeypatch)
-    laser.run(
-        bundle_dir=make_bundle(tmp_path, validated),
-        check=True,
-        force=True,
-        select_a=False,
-        serial=SERIAL,
+    echo, loader = rig
+    calls = repacking(monkeypatch)
+    carrying = laser.Carrying(
+        daemon=pathlib.Path("adbd"),
+        key=b"the key",
+        made=cannoli.Made(echo.made),
+        parts=cannoli.Parts(echo.parts),
+        recovery=echo,
+        restart=lambda: loader.actions.append("restarted"),
+        stock=False,
+        tools=pathlib.Path("tools"),
+        transport=loader,
     )
-    assert [call[0] for call in made[-1]] == ["load", "rehearse"]
+    carrying.perform(LoadRam(image="access", product="laser"))
+    assert loader.actions == [("load", ACCESS)]
+    assert laser.seals == [("access", sha(ACCESS))]
+    carrying.perform(FastbootFlash(image="boot_b", label="write TWRP", target="boot_b"))
+    carrying.perform(FastbootFlash(image="misc", label="select B", target="misc"))
+    assert loader.actions[1:] == [
+        ("flash", "boot_b", TWRP),
+        ("flash", "misc", laser.misc_image("b", recovery=True)),
+    ]
+    said = capsys.readouterr().out.splitlines()
+    assert [line for line in said if line.startswith("✅")] == [
+        "✅ TWRP is in slot B's boot image",
+        "✅ Slot B is selected, and its recovery asked for",
+    ]
+    carrying.perform(Reboot(label="restart"))
+    carrying.perform(Backup())
+    assert loader.actions[-1] == "restarted"
+    assert echo.actions == ["backed up"]
+    carrying.perform(Repack())
+    assert calls == [
+        {
+            "daemon": pathlib.Path("adbd"),
+            "key": b"the key",
+            "overlays": (),
+            "parts": cannoli.Parts(echo.parts),
+            "recovery": echo,
+            "tools": pathlib.Path("tools"),
+        }
+    ]
+    assert (echo.made / "system_a.img").read_bytes() == BUILT
+    assert carrying.checks == CHECKS
+    assert "build the rooted system image" in laser.PROGRESS.line
+    with pytest.raises(FatalError, match="repacks with no tools"):
+        dataclasses.replace(carrying, daemon=None, tools=None).perform(Repack())
+
+
+def test_carrying_takes_each_image_from_where_the_plan_says(
+    capsys: pytest.CaptureFixture[str],
+    rig: tuple[Echo, Loader],
+) -> None:
+    echo, _ = rig
+    built = echo.made / "system_a.img"
+    built.write_bytes(BUILT)
+    carrying = laser.Carrying(
+        checks=CHECKS,
+        image=built,
+        made=cannoli.Made(echo.made),
+        parts=cannoli.Parts(echo.parts),
+        recovery=echo,
+        restart=lambda: None,
+        stock=True,
+        transport=Loader(),
+    )
+    carrying.write(image="boot_a", label="write slot A's boot", target="boot_a")
+    carrying.write(image="system_b", label="write stock to slot B", target="system_b")
+    carrying.write(image="misc", label="select slot A", target="misc")
+    carrying.write(image="system_a", label="write the rooted system", target="system_a")
+    dataclasses.replace(carrying, stock=False).write(
+        image="uboot_a", label="write slot A's bootloader", target="uboot_a"
+    )
+    dataclasses.replace(carrying, image=None).write(
+        image="system_a", label="write a made system", target="system_a"
+    )
+    assert echo.written() == [
+        "boot_a",
+        "system_b",
+        "misc",
+        "system_a",
+        "uboot_a",
+        "system_a",
+    ]
+    writes = [action for action in echo.actions if action[:1] == ("write",)]
+    assert [action[2] for action in writes] == [
+        "boot.img",
+        "system.img",
+        writes[2][2],
+        "system_a.img",
+        "uboot_a.img",
+        "system.img",
+    ]
+    assert writes[2][2].startswith("firebreak-laser-")
+    assert echo.holds["misc"] == laser.misc_image("a")
+    assert [action[3] for action in writes] == [None, None, None, CHECKS, None, None]
+    assert laser.seals == [("uboot_a", sha(b"loader"))]
+    assert [
+        line for line in capsys.readouterr().out.splitlines() if line.startswith("✅")
+    ] == [
+        "✅ Write slot A's boot, read back and verified",
+        "✅ Write stock to slot B, read back and verified",
+        "✅ Select slot A, read back and verified",
+        "✅ Write the rooted system, read back and verified",
+        "✅ Write slot A's bootloader, read back and verified",
+        "✅ Write a made system, read back and verified",
+    ]
+
+
+def test_every_loader_echo_is_shipped_the_same_adb_daemon_and_policy_tool() -> None:
+    for device, unlock in LOADER_UNLOCKS.items():
+        first = "" if device is CANNOLI else device.name + "-"
+        assert unlock.files["adbd"].name == first + "adbd-8c38b2eb.zip"
+        assert unlock.files["tools"].name == device.name + "-tools-0ff82b74.zip"
 
 
 def test_fastboot_devices_failure_is_fatal(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -676,37 +953,21 @@ def test_fastboot_reports_what_went_wrong(monkeypatch: pytest.MonkeyPatch) -> No
             transport.fastboot("reboot")
 
 
-def test_flash_order_and_boot_checks(
-    tmp_path: pathlib.Path,
-    validated: dict[str, bytes],
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    made = rig(monkeypatch)
-    laser.run(
-        bundle_dir=make_bundle(tmp_path, validated),
-        check=False,
-        force=True,
-        select_a=False,
-        serial=SERIAL,
-    )
-    calls = made[-1]
-    assert calls[:2] == [
-        ("load", validated["access"]),
-        ("rehearse", validated["access"]),
-    ]
-    flashes = calls[2:]
-    assert [call[1] for call in flashes] == ["boot_b", "uboot_b", "system_b", "misc"]
-    assert flashes[0][2] == validated["boot_b"]
-    assert flashes[1][2] == validated["verity"]
-    assert sparse.replay([flashes[2][2]], len(SYSTEM)) == bytes(SYSTEM)
-    assert flashes[3][2] == laser.misc_image("b")
-    assert all(call[0] == "flash" for call in flashes)
-
-
 @pytest.mark.parametrize(
-    "partition", ["uboot_a", "boot_a", "system_a", "recovery", "lk", "tee1", "miscx"]
+    "partition",
+    [
+        "uboot_a",
+        "boot_a",
+        "system_a",
+        "system_b",
+        "uboot_b",
+        "recovery",
+        "lk",
+        "tee1",
+        "miscx",
+    ],
 )
-def test_flash_refuses_partitions_outside_slot_b(
+def test_flash_refuses_partitions_outside_what_the_route_may_write_over_fastboot(
     monkeypatch: pytest.MonkeyPatch, partition: str
 ) -> None:
     transport = laser.Transport(SERIAL)
@@ -719,29 +980,28 @@ def test_flash_refuses_partitions_outside_slot_b(
     assert asked == []
 
 
-def test_flash_without_an_okay_is_fatal(monkeypatch: pytest.MonkeyPatch) -> None:
-    transport = laser.Transport(SERIAL)
-    monkeypatch.setattr(transport, "fastboot", lambda *_a, **_k: "")
-    with pytest.raises(FatalError, match="did not confirm"):
-        transport.flash("misc", b"x")
-
-
 def test_flash_writes_through_a_file_that_is_gone_afterwards(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
     transport = laser.Transport(SERIAL)
-    asked: list[tuple[tuple[str, ...], dict[str, object]]] = []
+    asked: list[tuple[tuple[str, ...], dict[str, object], bool]] = []
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
 
     def fastboot(*arguments: str, **options: object) -> str:
-        asked.append((arguments, options))
+        asked.append((arguments, options, pathlib.Path(arguments[2]).exists()))
         return "Sending... OKAY"
 
     monkeypatch.setattr(transport, "fastboot", fastboot)
     transport.flash("misc", laser.misc_image("b"))
-    [(arguments, options)] = asked
+    [(arguments, options, there)] = asked
     assert arguments[:2] == ("flash", "misc")
     assert options == {"timeout": 1800}
+    assert there
     assert not pathlib.Path(arguments[2]).exists()
+    monkeypatch.setattr(transport, "fastboot", lambda *_a, **_k: "")
+    with pytest.raises(FatalError, match="did not confirm"):
+        transport.flash("misc", b"x")
 
 
 @pytest.mark.parametrize(
@@ -784,7 +1044,7 @@ def test_identify_teaches_the_serial_when_none_is_given(
     geometry = {
         "max-download-size": hex(laser.DOWNLOAD_LIMIT),
         "product": "laser",
-        "serialno": "G0922K016303070U",
+        "serialno": "TEST5678",
         **{
             "partition-size:" + name: hex(size)
             for name, size in laser.PARTITIONS.items()
@@ -792,14 +1052,14 @@ def test_identify_teaches_the_serial_when_none_is_given(
     }
     monkeypatch.setattr(transport, "variable", geometry.__getitem__, raising=False)
     transport.identify()
-    assert transport.serial == "G0922K016303070U"
+    assert transport.serial == "TEST5678"
     geometry["serialno"] = "not a serial!"
     with pytest.raises(FatalError, match="gave no USB serial"):
         transport.identify()
     geometry["serialno"] = "ANOTHER-ECHO"
     with pytest.raises(FatalError, match="Fastboot serial differs"):
         transport.identify()
-    assert transport.serial == "G0922K016303070U"
+    assert transport.serial == "TEST5678"
 
 
 def test_in_fastboot_before_the_loader_gave_a_serial(
@@ -845,109 +1105,52 @@ def test_in_fastboot_recognises_the_loader(monkeypatch: pytest.MonkeyPatch) -> N
     assert transport.in_fastboot() is True
 
 
-@pytest.mark.parametrize("serial", [None, SERIAL])
-def test_laser_cli_dispatches_without_emmc(
-    monkeypatch: pytest.MonkeyPatch, serial: str | None
-) -> None:
-    def no_emmc(**_kwargs: object) -> None:
-        pytest.fail("Laser entered an eMMC route")
+def test_laser_s_release_is_pinned_under_the_names_its_tree_gives() -> None:
+    unlock = LOADER_UNLOCKS[declaration.LASER]
+    for download in (unlock.source, *unlock.files.values()):
+        assert len(download.sha256) == 64
+        assert set(download.sha256) <= set("0123456789abcdef")
+        assert download.size > 0
+        assert download.url.endswith("/" + download.name)
+        assert download.directory == download.name.removesuffix(".zip")
+    assert unlock.source.name == "twrp-laser-3.7.0_9-0-2026-12-17.zip"
 
-    monkeypatch.setattr(__main__, "choose_target", no_emmc)
-    calls = argv(
-        monkeypatch,
-        "unlock",
-        "--device",
+
+def test_laser_s_tables_say_what_the_route_needs_of_it() -> None:
+    table = declaration.NAND
+    assert table.ext4
+    assert table.recipes == {"access": "access", "uboot_a": "verity"}
+    assert table.boot_limit == 0xC00000
+    assert table.mounts == (
+        b"/ ext4 ro wait,recoveryonly,verify",
+        b"/ ext4 ro wait,recoveryonly",
+    )
+    assert table.rules.endswith(b"permissive shell\n")
+    assert table.recovery_config == b"laser-mt8512-recovery\0"
+    assert table.stock == {
+        "boot_a": declaration.BOOT[declaration.BUILD],
+        "system_a": declaration.ROOTFS[declaration.BUILD],
+        "uboot_a": (753664, table.stock["uboot_a"][1]),
+    }
+    assert len(table.stock["uboot_a"][1]) == 64
+    assert table.limits == declaration.LIMITS
+    assert table.system_limit == table.limits["system_a"]
+    assert (table.fstab, table.ramdisk_rc, table.product) == (
+        "fstab.mt8512",
+        None,
         "laser",
-        "--bundle",
-        "bundle",
-        *(["--serial", serial] if serial else []),
-        "--check",
     )
-    __main__.cli()
-    assert calls == [
-        {
-            "bundle_dir": pathlib.Path("bundle"),
-            "check": True,
-            "force": False,
-            "insecure_adb": False,
-            "select_a": False,
-            "serial": serial,
-        }
-    ]
-
-
-def test_laser_cli_passes_select_a_through(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = argv(
-        monkeypatch,
-        "unlock",
-        "--device",
-        "laser",
-        "--bundle",
-        "bundle",
-        "--select-a",
-    )
-    __main__.cli()
-    assert calls[0]["select_a"] is True
-    assert calls[0]["check"] is False
-
-
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        ["unlock", "--device", "laser"],
-        ["unlock", "--bundle", "bundle", "--serial", SERIAL],
-        ["restore", "--device", "laser", "--bundle", "bundle", "--serial", SERIAL],
-        [
-            "unlock",
-            "--device",
-            "laser",
-            "--bundle",
-            "bundle",
-            "--serial",
-            SERIAL,
-            "--backup",
-            "backup",
-        ],
-        [
-            "unlock",
-            "--device",
-            "cannoli",
-            "--bundle",
-            "bundle",
-            "--serial",
-            SERIAL,
-            "--backup",
-            "backup",
-            "--select-a",
-        ],
-        ["unlock", "--bundle", "bundle", "--serial", SERIAL, "--select-a"],
-    ],
-)
-def test_laser_cli_refuses_incomplete_or_unrelated_options(
-    monkeypatch: pytest.MonkeyPatch, arguments: list[str]
-) -> None:
-    argv(monkeypatch, *arguments)
-    with pytest.raises(SystemExit):
-        __main__.cli()
-
-
-def test_laser_cli_takes_insecure_adb(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls = argv(
-        monkeypatch, "unlock", "--device", "laser", "--bundle", "b", "--insecure-adb"
-    )
-    __main__.cli()
-    assert [call["insecure_adb"] for call in calls] == [True]
-
-
-def test_load_bundle_verifies_and_cuts_the_system_image(
-    tmp_path: pathlib.Path, validated: dict[str, bytes]
-) -> None:
-    bundle = laser.load_bundle(make_bundle(tmp_path, validated))
-    assert bundle.image("verity").name == "verity.img"
-    assert len(bundle.system) == 1
-    assert sparse.replay(bundle.system, len(SYSTEM)) == bytes(SYSTEM)
-    with pytest.raises(FatalError, match="Unknown Laser image"):
-        bundle.image("../../secret")
+    assert table.ring
+    assert table.bootloader == table.order == ()
+    assert table.prerequisites == table.rollback == {}
+    assert table.load == b""
+    assert table.images == {
+        "boot_a": "boot.img",
+        "system_a": "system.img",
+        "uboot_a": "uboot.img",
+    }
+    assert table.boot == declaration.BOOT
+    assert len(declaration.BOOT) == 1
 
 
 def test_load_prompts_then_catches_a_fresh_window(
@@ -976,21 +1179,6 @@ def test_load_prompts_then_catches_a_fresh_window(
         "loader",
         "identify",
     ]
-
-
-def test_misc_image_selects_a_slot_with_both_successful() -> None:
-    image = laser.misc_image("b")
-    assert len(image) == 0x80000
-    assert image[:0x360] == bytes(0x360)
-    assert struct.unpack_from("<I", image, 0x360) == (0x42424100,)
-    assert image[0x364:0x367] == b"\x01\xbe\xbf"
-    assert laser.misc_image("a")[0x364:0x367] == b"\x01\xbf\xbe"
-
-
-@pytest.mark.usefixtures("windows")
-def test_no_window_at_all_is_fatal() -> None:
-    with pytest.raises(FatalError, match="No preloader window was caught in 2 s"):
-        laser.through_window(b"loader", fresh=False, seconds=2)
 
 
 def test_power_prompt_needs_a_terminal(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1035,6 +1223,195 @@ def test_reboot_ignores_a_hanging_fastboot(
     monkeypatch.setattr(laser.subprocess, "run", run)
     transport.reboot()
     assert asked == [["fastboot", "-s", SERIAL, "reboot"]]
+
+
+def test_recovery_names_each_partition_by_its_emmc_node(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    volumes = answered(monkeypatch).volumes()
+    assert volumes["boot_a"] == Volume(
+        "boot_a", "/dev/block/mmcblk0p1", 0x1000000, 0x1000000, 0
+    )
+    assert volumes["misc"] == Volume(
+        "misc", "/dev/block/mmcblk0p7", laser.MISC_SIZE, laser.MISC_SIZE, 0
+    )
+    assert set(volumes) == set(NAMES)
+
+
+def test_recovery_names_nothing_mounted_over_a_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    volume = Volume("system_a", "/dev/block/mmcblk0p3", 1, 1, 0)
+    for mounted in (
+        "/dev/block/mmcblk0p3 /mnt x ext4 ro 0 0\n",
+        "/dev/block/platform/11230000.mmc/by-name/system_a /mnt x ext4 ro 0 0\n",
+    ):
+        echo = answered(monkeypatch, mounted=mounted)
+        with pytest.raises(FatalError, match="A target partition is mounted: system_a"):
+            echo.unmounted({"system_a": volume})
+    other = answered(monkeypatch, mounted="/dev/block/mmcblk0p4 /mnt x ext4 ro 0 0\n")
+    other.unmounted({"system_a": volume})
+
+
+def test_recovery_reads_the_written_files_through_its_kernel(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    echo = laser.Recovery(SERIAL)
+    said: list[str] = []
+    monkeypatch.setattr(echo, "shell", lambda command, **_options: said.append(command))
+    files = {"init.firebreak.rc": b"service adbd /sbin/adbd\n", "sbin/adbd": b"adbd"}
+    monkeypatch.setattr(
+        echo,
+        "command",
+        lambda *arguments, **_options: files[
+            arguments[1].removeprefix("cat " + MOUNT + "/")
+        ],
+    )
+    volume = Volume("system_a", "/dev/block/mmcblk0p3", 1, 1, 0)
+    echo.readable(volume, files)
+    assert said == [
+        f"mkdir -p {MOUNT}; mount -o ro {volume.node} {MOUNT}",
+        f"umount {MOUNT} 2>/dev/null || true; sync",
+    ]
+    monkeypatch.setattr(echo, "command", lambda *_arguments, **_options: b"otherwise")
+    with pytest.raises(FatalError, match=r"kernel reads init\.firebreak\.rc otherwise"):
+        echo.readable(volume, {"init.firebreak.rc": b"service adbd /sbin/adbd\n"})
+    assert said[-1] == f"umount {MOUNT} 2>/dev/null || true; sync"
+
+
+def test_recovery_reboots_the_echo_and_tolerates_a_connection_that_drops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    echo = laser.Recovery(SERIAL)
+    asked: list[tuple[str, ...]] = []
+    monkeypatch.setattr(
+        echo, "command", lambda *arguments, **_options: asked.append(arguments)
+    )
+    echo.reboot()
+    assert asked == [("reboot",)]
+
+    def gone(*_arguments: object, **_options: object) -> bytes:
+        said = "dropped"
+        raise OSError(said)
+
+    monkeypatch.setattr(echo, "command", gone)
+    echo.reboot()
+
+
+@pytest.mark.parametrize(
+    ("listing", "sizes", "said"),
+    [
+        ("boot_a /dev/block/mmcblk0p1\nlk /dev/block/sda1\n", {}, "no eMMC partition"),
+        (
+            "boot_a /dev/block/mmcblk0p1\nboot_a /dev/block/mmcblk0p2\n",
+            {},
+            "two partitions",
+        ),
+        (PARTED, {"boot_a": None}, "gave no size for boot_a"),
+        ("boot_b /dev/block/mmcblk0p1\n", {}, "names no boot_a partition"),
+        (PARTED, {"boot_a": 0x1000}, "Unexpected Laser partition size: boot_a"),
+        (PARTED.replace("misc ", "miscx "), {}, "names no misc partition"),
+        (PARTED, {"misc": 0x368 - 512}, "names no misc partition"),
+        (PARTED, {"misc": laser.MISC_SIZE + 512}, "names no misc partition"),
+    ],
+)
+def test_recovery_refuses_a_partition_table_that_is_not_the_surveyed_one(
+    monkeypatch: pytest.MonkeyPatch,
+    listing: str,
+    sizes: dict[str, int | None],
+    said: str,
+) -> None:
+    echo = answered(monkeypatch, listing=listing, sizes=sizes)
+    with pytest.raises(FatalError, match=said):
+        echo.volumes()
+
+
+def test_recovery_stops_when_the_stream_or_the_readback_is_not_what_was_sent(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    image = tmp_path / "boot.img"
+    image.write_bytes(b"boot" * 100)
+    echo = answered(monkeypatch)
+    volume = echo.volumes()["boot_a"]
+    asked: list[object] = []
+    said = "FIREBREAK-DD:0\n"
+
+    def stream(**options: object) -> subprocess.CompletedProcess[str]:
+        asked.append(options)
+        return subprocess.CompletedProcess(options["arguments"], 0, stdout=said)
+
+    monkeypatch.setattr(laser, "stream", stream)
+    monkeypatch.setattr(echo, "remote_digest", lambda *_: laser.digest(image))
+    too_big = tmp_path / "big.img"
+    too_big.write_bytes(bytes(0x1000000 + 1))
+    with pytest.raises(FatalError, match="Image exceeds its partition: boot_a"):
+        echo.write(volume, too_big)
+    assert asked == []
+    said = "FIREBREAK-DD:1\n"
+    with pytest.raises(
+        FatalError, match="Writing boot_a failed; do not reboot"
+    ) as stopped:
+        echo.write(volume, image)
+    assert "FIREBREAK-DD:1" in stopped.value.message
+    said = "FIREBREAK-XX:0\n"
+    with pytest.raises(FatalError, match="Writing boot_a failed; do not reboot"):
+        echo.write(volume, image)
+    said = "FIREBREAK-DD:0\n"
+    monkeypatch.setattr(echo, "remote_digest", lambda *_: "0" * 64)
+    with pytest.raises(FatalError, match="Readback mismatch: boot_a"):
+        echo.write(volume, image)
+    monkeypatch.setattr(echo, "remote_digest", lambda *_: laser.digest(image))
+    mounted = answered(monkeypatch, mounted=f"{volume.node} /mnt x ext4 ro 0 0\n")
+    echo.shell = mounted.shell
+    with pytest.raises(FatalError, match="A target partition is mounted: boot_a"):
+        echo.write(volume, image)
+
+
+def test_recovery_streams_an_image_to_its_partition_and_reads_it_back(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    image = tmp_path / "system.img"
+    image.write_bytes(b"the rooted system image" * 1000)
+    echo = answered(monkeypatch)
+    volume = echo.volumes()["system_a"]
+    asked: list[object] = []
+
+    def stream(**options: object) -> subprocess.CompletedProcess[str]:
+        asked.append(options)
+        return subprocess.CompletedProcess(
+            options["arguments"], 0, stdout="ignored\nFIREBREAK-DD:0\n"
+        )
+
+    monkeypatch.setattr(laser, "stream", stream)
+    monkeypatch.setattr(
+        echo,
+        "remote_digest",
+        lambda volume_, size: (
+            asked.append(("digest", volume_.name, size)) or laser.digest(image)
+        ),
+    )
+    echo.write(volume, image)
+    assert asked == [
+        {
+            "arguments": [
+                "adb",
+                "-s",
+                SERIAL,
+                "shell",
+                (
+                    "dd of=/dev/block/mmcblk0p3 bs=1048576 2>/dev/null;"
+                    " echo FIREBREAK-DD:$?; sync"
+                ),
+            ],
+            "pieces": [image],
+            "timeout": laser.WRITE_SECONDS,
+        },
+        ("digest", "system_a", image.stat().st_size),
+    ]
+    reads: list[dict[str, bytes]] = []
+    monkeypatch.setattr(echo, "readable", lambda _volume, files: reads.append(files))
+    echo.write(volume, image, files=CHECKS)
+    assert reads == [CHECKS]
 
 
 def test_rehearse_catches_before_it_reboots(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1115,70 +1492,407 @@ def test_rehearse_stops_when_no_window_is_caught(
     assert reboots == [None]
 
 
-def test_select_a_in_check_mode_writes_nothing(
-    tmp_path: pathlib.Path, validated: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
+def test_rescue_in_check_mode_loads_the_loader_and_writes_nothing(
+    rig: tuple[Echo, Loader],
 ) -> None:
-    made = rig(monkeypatch)
-    laser.run(
-        bundle_dir=make_bundle(tmp_path, validated),
-        check=True,
-        force=True,
-        select_a=True,
-        serial=SERIAL,
-    )
-    assert [call[0] for call in made[-1]] == ["load"]
+    _, loader = rig
+    laser.rescue(check=True, force=False, select="a", serial=SERIAL)
+    assert loader.actions == [("load", ACCESS)]
+    assert laser.seals == [("access", sha(ACCESS))]
 
 
-def test_select_a_writes_only_the_slot_block(
-    tmp_path: pathlib.Path, validated: dict[str, bytes], monkeypatch: pytest.MonkeyPatch
+def test_rescue_without_a_selection_rehearses_the_rescue_move(
+    rig: tuple[Echo, Loader],
 ) -> None:
-    made = rig(monkeypatch)
-    laser.run(
-        bundle_dir=make_bundle(tmp_path, validated),
-        check=False,
-        force=True,
-        select_a=True,
-        serial=SERIAL,
-    )
-    assert made[-1] == [
-        ("load", validated["access"]),
-        ("flash", "misc", laser.misc_image("a")),
+    _, loader = rig
+    laser.rescue(check=False, force=False, select=None, serial=SERIAL)
+    assert loader.actions == [("load", ACCESS), ("rehearse", ACCESS)]
+
+
+@pytest.mark.parametrize("select", ["a", "b"])
+def test_rescue_writes_only_the_boot_control_block_that_selects_a_slot(
+    rig: tuple[Echo, Loader], select: str
+) -> None:
+    _, loader = rig
+    laser.rescue(check=False, force=True, select=select, serial=SERIAL)
+    assert loader.actions == [
+        ("load", ACCESS),
+        ("flash", "misc", laser.misc_image(select)),
     ]
 
 
-def test_shell_failure_is_fatal(monkeypatch: pytest.MonkeyPatch) -> None:
-    def boom(*_args: str, **_kwargs: object) -> subprocess.CompletedProcess:
-        raise subprocess.CalledProcessError(1, "adb")
+def test_sealed_passes_the_loaders_that_ran_on_a_laser(
+    loaders: dict[str, bytes],
+) -> None:
+    laser.sealed(loaders["access"], "access")
+    laser.sealed(loaders["uboot_a"], "uboot_a")
+    with pytest.raises(FatalError, match="is not the one validated on hardware"):
+        laser.sealed(loaders["access"], "uboot_a")
 
-    monkeypatch.setattr(laser.subprocess, "run", boom)
-    with pytest.raises(FatalError):
-        laser.shell(SERIAL, "id -u")
+
+@pytest.mark.parametrize(
+    ("problem", "said"),
+    [
+        ("loader-not-pinned", "not the one validated on hardware"),
+        ("loader-edited", "edited after sealing"),
+        ("loader-environment", "differs from the stock loader"),
+        ("loader-signature", "does not verify"),
+        ("loader-not-fit", "not a loader FIT"),
+    ],
+)
+def test_sealed_refuses_what_is_not_the_loader_that_ran_on_a_laser(
+    loaders: dict[str, bytes], problem: str, said: str
+) -> None:
+    access = loaders["access"]
+    if problem == "loader-not-pinned":
+        image = fit_image(b"another payload" * 25, stock=STOCK)
+    elif problem == "loader-not-fit":
+        image = b"\xd0\x0d\xfe\xed" + bytes(900)
+    else:
+        image = bytearray(access)
+        if problem == "loader-edited":
+            at = access.index(b"access payload")
+            image[at : at + 14] = b"ACCESS PAYLOAD"
+        elif problem == "loader-environment":
+            at = access.index(b"u-boot\0", access.index(b"u-boot\0") + 1)
+            image[at : at + 7] = b"U-Boot\0"
+        else:
+            at = access.rindex(b"\xbc") - 20
+            image[at] ^= 0xFF
+        image = bytes(image)
+    with pytest.raises(FatalError, match=said):
+        laser.sealed(image, "access")
 
 
-def test_shell_names_a_serial_only_when_one_is_given(
+def test_the_asset_names_are_laser_s() -> None:
+    usb = (declaration.NAND.assets / "usb.rc").read_bytes()
+    assert usb.count(b"${ro.serialno}") == 1
+    assert usb.count(b"Laser-TWRP") == 1
+    assert usb.count(b"laser-usb-bind") == 3  # started, named as a service, bound
+    bind = declaration.NAND.assets / "bind.sh"
+    text = bind.read_text()
+    assert text.startswith("#!/sbin/sh\n")
+    assert "laser-usb.log" in text
+    assert bind.stat().st_mode & 0o111
+    for asset in ("usb.rc", "bind.sh"):
+        said = (declaration.NAND.assets / asset).read_text().lower()
+        assert "brownie" not in said
+        assert "cheesecake" not in said
+
+
+def test_the_loader_is_recognised_by_the_name_it_lists_under(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    asked: list[list[str]] = []
+    transport = laser.Transport(None)
+    for listed, on_usb, loader in (
+        (f"{SERIAL}\t Android Fastboot\n", True, True),
+        (f"{SERIAL}\tfastboot\n", True, False),
+        ("", False, False),
+        (
+            "no permissions (missing udev rules? user is in the plugdev group?)\n",
+            False,
+            False,
+        ),
+    ):
+        answers = functools.partial(lambda text: text, listed)
+        monkeypatch.setattr(laser, "fastboot_devices", answers)
+        assert transport.in_fastboot() is on_usb
+        assert transport.listed_as_loader() is loader
 
-    def done(arguments: list[str], **_options: object) -> subprocess.CompletedProcess:
-        asked.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0, stdout=b"0\n")
 
-    monkeypatch.setattr(laser.subprocess, "run", done)
-    assert laser.shell(None, "id -u") == "0"
-    assert asked == [["adb", "shell", "id -u"]]
+def test_the_loader_stage_asks_nothing_more_after_an_upgrade_was_confirmed(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, loader = rig
+    monkeypatch.setattr(name="upgrade_confirmed", target=laser.SESSION, value=True)
+    pinned(monkeypatch)
+    laser.stage_loader()
+    assert laser.asked == []
+    assert loader.actions[0] == ("load", ACCESS)
 
 
-def test_shell_returns_what_the_echo_said(monkeypatch: pytest.MonkeyPatch) -> None:
-    asked: list[list[str]] = []
+def test_the_loader_stage_skips_the_ram_load_when_the_loader_is_already_there(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, loader = rig
+    loader.named = loader.resident = True
+    pinned(monkeypatch)
+    laser.stage_loader()
+    assert loader.actions == [
+        "identify",
+        ("flash", "boot_b", TWRP),
+        ("flash", "misc", laser.misc_image("b", recovery=True)),
+        "power-cycle",
+    ]
 
-    def done(arguments: list[str], **_options: object) -> subprocess.CompletedProcess:
-        asked.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0, stdout=b"0\n")
 
-    monkeypatch.setattr(laser.subprocess, "run", done)
-    assert laser.shell(SERIAL, "id -u") == "0"
-    assert asked == [["adb", "-s", SERIAL, "shell", "id -u"]]
+def test_the_loader_stage_uploads_the_loader_to_an_echo_in_fastboot_under_another_name(
+    capsys: pytest.CaptureFixture[str],
+    rig: tuple[Echo, Loader],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _, loader = rig
+    loader.resident = True
+    pinned(monkeypatch)
+    laser.stage_loader()
+    assert loader.actions == [
+        ("load", ACCESS),
+        ("flash", "boot_b", TWRP),
+        ("flash", "misc", laser.misc_image("b", recovery=True)),
+        "power-cycle",
+    ]
+    assert laser.NOT_THE_LOADER in " ".join(capsys.readouterr().out.split())
+
+
+def test_the_loader_stage_writes_twrp_to_slot_b_selects_it_and_waits_for_it(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    echo, loader = rig
+    pinned(monkeypatch)
+    laser.stage_loader()
+    assert laser.asked == [cannoli.first_write()]
+    assert loader.actions == [
+        ("load", ACCESS),
+        ("flash", "boot_b", TWRP),
+        ("flash", "misc", laser.misc_image("b", recovery=True)),
+        "power-cycle",
+    ]
+    assert echo.actions == ["waited"]
+    assert laser.seals == [("access", sha(ACCESS))]
+
+
+def test_the_plan_names_its_steps_in_the_order_the_route_runs_them() -> None:
+    plan = LOADER_UNLOCKS[declaration.LASER].plan
+    assert [type(step) for step in plan] == [
+        LoadRam,
+        FastbootFlash,
+        FastbootFlash,
+        Reboot,
+        Backup,
+        Repack,
+        Write,
+        Write,
+        Write,
+        Write,
+        Reboot,
+    ]
+    assert (plan[0].image, plan[0].product) == ("access", "laser")
+    assert [(step.image, step.target) for step in plan[1:3]] == [
+        ("boot_b", "boot_b"),
+        ("misc", "misc"),
+    ]
+    assert [(step.image, step.target) for step in plan[6:10]] == [
+        ("system_a", "system_a"),
+        ("boot_a", "boot_a"),
+        ("uboot_a", "uboot_a"),
+        ("misc", "misc"),
+    ]
+
+
+def test_the_probe_hands_a_laser_to_laser_s_own_state(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aimed(monkeypatch, TARGETS[declaration.LASER]["fireos6"])
+    asked: list[str] = []
+    monkeypatch.setattr(laser, "state", lambda: asked.append("laser") or State.NONE)
+    monkeypatch.setattr(
+        cannoli, "state", lambda: asked.append("cannoli") or State.STOCK_BOOTED
+    )
+    assert probe.probe() is State.NONE
+    assert asked == ["laser"]
+
+
+def test_the_recovery_image_carries_laser_s_usb_file_and_the_bind_script() -> None:
+    built = cannoli_build.recovery(boot_image(), ramdisk(), GRAPHICS, declaration.NAND)
+    assert len(built) % 4096 == 0
+    assert len(built) <= declaration.NAND.boot_limit
+    final = fit.Fit(built)
+    assert final.prop("/configurations", "default") == declaration.NAND.recovery_config
+    compressed = final.prop(cannoli_build.RAMDISK, "data")
+    assert (
+        final.prop(cannoli_build.RAMDISK + "/hash-1", "value")
+        == hashlib.sha256(compressed).digest()
+    )
+    entries = {
+        name: data
+        for name, _, data in cannoli_build.read_cpio(
+            lzma.decompress(compressed, format=lzma.FORMAT_ALONE)
+        )
+    }
+    assets = declaration.NAND.assets
+    # The tree's own init file stays as the tree built it: it starts the ring's script.
+    assert entries["init.recovery.mt8512.rc"] == b"on init\n"
+    assert entries["init.recovery.usb.rc"] == (assets / "usb.rc").read_bytes()
+    assert entries["sbin/laser-usb-bind.sh"] == (assets / "bind.sh").read_bytes()
+    assert entries["prop.default"] == (
+        b"ro.adb.secure=1\n\nro.adb.secure=0\nro.twrp.headless=1\n"
+    )
+
+
+def test_the_restore_stage_puts_stock_back_on_both_slots_and_selects_slot_a(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    echo, _ = rig
+    aimed(monkeypatch, TARGETS[declaration.LASER]["stock"])
+    laser.stage_restore()
+    assert laser.asked == [cannoli.stock_write(build="8349")]
+    assert echo.actions[0] == "check"
+    assert echo.written() == [
+        "system_a",
+        "boot_a",
+        "uboot_a",
+        "system_b",
+        "boot_b",
+        "uboot_b",
+        "misc",
+    ]
+    assert echo.holds["system_a"] == (echo.parts / "system.img").read_bytes()
+    assert echo.holds["boot_b"] == (echo.parts / "boot.img").read_bytes()
+    assert echo.holds["uboot_b"] == (echo.parts / "uboot.img").read_bytes()
+    assert echo.holds["misc"] == laser.misc_image("a")
+    assert echo.actions[-1] == "reboot"
+    assert laser.seals == []
+
+
+def test_the_root_stage_backs_up_repacks_and_writes_slot_a(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    echo, _ = rig
+    calls = repacking(monkeypatch)
+    pinned(monkeypatch)
+    laser.stage_root()
+    assert echo.actions[:2] == ["check", "backed up"]
+    assert calls[0]["key"] == b"the key"
+    assert calls[0]["overlays"] == ()
+    assert calls[0]["daemon"] is not calls[0]["tools"]
+    assert echo.written() == ["system_a", "boot_a", "uboot_a", "misc"]
+    assert echo.holds["system_a"] == BUILT
+    assert echo.holds["boot_a"] == (echo.parts / "boot.img").read_bytes()
+    assert echo.holds["uboot_a"] == b"loader"
+    assert echo.holds["misc"] == laser.misc_image("a")
+    assert laser.seals == [("uboot_a", sha(b"loader"))]
+    assert echo.actions[-1] == "reboot"
+
+
+def test_the_route_s_assets_are_in_place() -> None:
+    assets = pathlib.Path(declaration.__file__).parent.parent / "assets" / "laser"
+    assert sorted(path.name for path in assets.iterdir()) == [
+        "access.json",
+        "bind.sh",
+        "usb.rc",
+        "verity.json",
+    ]
+    assert (assets / "bind.sh").stat().st_mode & 0o111
+    tables = {
+        name: json.loads((assets / f"{name}.json").read_text())
+        for name in ("access", "verity")
+    }
+    assert tables["verity"]["stock_payload_sha256"] == declaration.PAYLOAD
+    assert tables["verity"]["image_size"] == declaration.NAND.stock["uboot_a"][0]
+    assert b"Laser-TWRP" in (assets / "usb.rc").read_bytes()
+
+
+def test_the_stage_tables_count_the_step_lines_a_run_draws(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aimed(monkeypatch, TARGETS[declaration.LASER]["fireos6"])
+    table = route.stages()
+    assert table[State.NONE].steps == 3
+    assert table[State.UNLOCKED_TWRP].steps == 7
+    aimed(monkeypatch, TARGETS[declaration.LASER]["stock"])
+    table = route.stages()
+    assert table[State.NONE].steps == 3
+    assert table[State.UNLOCKED_TWRP].steps == 8
+
+
+def test_the_state_names_twrp_once_it_answers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(laser, "Transport", lambda _serial=None: Loader())
+    monkeypatch.setattr(laser, "adb_state", lambda: "recovery")
+    monkeypatch.setattr(laser, "usb_serial", lambda: SERIAL)
+    asked: list[str | None] = []
+
+    class Deaf:
+        def __init__(self, serial: str | None) -> None:
+            asked.append(serial)
+
+        @staticmethod
+        def check() -> None:
+            raise FatalError(message="no answer")
+
+    monkeypatch.setattr(laser, "Recovery", Deaf)
+    assert laser.state() is State.STARTING
+    monkeypatch.setattr(Deaf, "check", staticmethod(lambda: None))
+    assert laser.state() is State.UNLOCKED_TWRP
+    assert asked == [SERIAL, SERIAL]
+
+
+@pytest.mark.parametrize(
+    ("fastboot", "connected", "answers", "state"),
+    [
+        (True, "none", {}, State.LOADER),
+        (False, "unauthorized", {}, State.STOCK_BOOTED),
+        (False, "offline", {}, State.NONE),
+        (
+            False,
+            "device",
+            {"getprop ro.product.device": "laser", "id -u": "0"},
+            State.UNLOCKED_BOOTED,
+        ),
+        (
+            False,
+            "device",
+            {
+                "getprop ro.product.device": "laser",
+                "getprop sys.boot_completed": "1",
+                "id -u": "2000",
+            },
+            State.STOCK_BOOTED,
+        ),
+        (
+            False,
+            "device",
+            {"getprop ro.product.device": "cannoli", "getprop sys.boot_completed": ""},
+            State.BOOTED,
+        ),
+    ],
+)
+def test_the_state_names_where_the_echo_is(
+    monkeypatch: pytest.MonkeyPatch,
+    fastboot: bool,
+    connected: str,
+    answers: dict[str, str],
+    state: State,
+) -> None:
+    loader = Loader()
+    loader.resident = fastboot
+    monkeypatch.setattr(laser, "Transport", lambda _serial=None: loader)
+    monkeypatch.setattr(laser, "adb_state", lambda: connected)
+    monkeypatch.setattr(laser, "adb_shell", lambda *, command: answers[command])
+    assert laser.state() is state
+
+
+def test_the_stock_stage_writes_slot_b_the_same_and_asks_about_stock_by_its_build(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, loader = rig
+    pinned(monkeypatch, "stock")
+    laser.stage_loader()
+    assert laser.asked == [cannoli.stock_write(build="8349")]
+    assert loader.actions == [
+        ("load", ACCESS),
+        ("flash", "boot_b", TWRP),
+        ("flash", "misc", laser.misc_image("b", recovery=True)),
+        "power-cycle",
+    ]
+
+
+def test_the_wait_for_twrp_says_its_ring_fills(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aimed(monkeypatch, TARGETS[declaration.LASER]["fireos6"])
+    assert cannoli.ring() == (
+        "TWRP has no screen, and fills its ring in orange once its adb is ready."
+    )
 
 
 @pytest.mark.usefixtures("windows")
@@ -1208,46 +1922,3 @@ def test_two_preloader_ports_are_refused(windows: Windows) -> None:
     windows.always = [PORT, "/dev/ttyACM9"]
     with pytest.raises(FatalError, match="Multiple preloader ports"):
         laser.through_window(b"loader", fresh=False, seconds=2)
-
-
-def test_wait_adb_names_a_serial_only_when_one_is_given(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    asked: list[list[str]] = []
-
-    def run(arguments: list[str], **_options: object) -> subprocess.CompletedProcess:
-        asked.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0)
-
-    monkeypatch.setattr(laser.subprocess, "run", run)
-    monkeypatch.setattr(laser.time, "monotonic", iter([0, 1]).__next__)
-    monkeypatch.setattr(laser, "shell", lambda *_a, **_k: "laser")
-    laser.wait_adb(None, seconds=240)
-    assert asked == [["adb", "get-state"]]
-
-
-def test_wait_adb_waits_for_the_echo_and_names_the_way_back(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    asked: list[list[str]] = []
-
-    def run(arguments: list[str], **_options: object) -> subprocess.CompletedProcess:
-        asked.append(arguments)
-        return subprocess.CompletedProcess(arguments, 0)
-
-    monkeypatch.setattr(laser.subprocess, "run", run)
-    monkeypatch.setattr(laser.time, "monotonic", iter([0, 1]).__next__)
-    monkeypatch.setattr(laser, "shell", lambda *_a, **_k: "cannoli")
-    with pytest.raises(FatalError, match="not Laser"):
-        laser.wait_adb(SERIAL, seconds=240)
-    assert asked == [["adb", "-s", SERIAL, "get-state"]]
-
-    def none(*_arguments: object, **_options: object) -> subprocess.CompletedProcess:
-        said = "no adb"
-        raise OSError(said)
-
-    monkeypatch.setattr(laser.subprocess, "run", none)
-    monkeypatch.setattr(laser.time, "monotonic", iter([0, 301]).__next__)
-    monkeypatch.setattr(laser.time, "sleep", lambda _seconds: None)
-    with pytest.raises(FatalError, match="--select-a"):
-        laser.wait_adb(SERIAL, seconds=300)

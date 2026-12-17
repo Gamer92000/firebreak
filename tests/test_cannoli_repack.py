@@ -279,7 +279,7 @@ def test_an_image_over_its_volume_stops_before_it_leaves(
     inputs: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(repack, "SYSTEM_LIMIT", 1000)
-    with pytest.raises(FatalError, match="exceeds its UBI volume"):
+    with pytest.raises(FatalError, match="exceeds its partition"):
         build(inputs, Echo())
 
 

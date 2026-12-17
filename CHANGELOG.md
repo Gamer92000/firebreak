@@ -43,9 +43,10 @@ This project adheres to [Semantic Versioning](https://semver.org).
   `ro.adb.secure` to be 0. A first boot whose adb refuses this computer's
   key stops the run with `--insecure-adb` named, since a plain run would
   lock the Dot to the same key again. Run on a computer and on no Echo.
-- `unlock --device laser` takes `--insecure-adb`. The bundle's root adb is
-  open to any computer on USB, since the OS builder makes no keyed image:
-  without the flag the run says so before its first write and goes on.
+- `unlock --device laser` locks adb to this computer's key the same way,
+  and takes `--insecure-adb` to leave it open. A Laser rooted by the OS
+  builder's bundle has open adb, since the builder makes no keyed image:
+  `unlock` roots it again with the key, as the bullet above says.
 
 - Brownie's `stock` takes all six builds ftvdb lists, 6562, 8149, 8338,
   8344, 8349 and 8888 (Fire OS 6575.1), declared as Cannoli's are, and
@@ -194,17 +195,56 @@ This project adheres to [Semantic Versioning](https://semver.org).
   one did stops the command before the Echo is touched. Echo Dot Assist
   ships one beside its update bundle. Without a layer the image is plain
   rooted stock.
-- `unlock --device laser` roots an Echo (4th Generation) on NS6575/8349: it
-  RAM-loads a sealed loader through the preloader's USB window, rehearses
-  the rescue move with nothing written, then writes the rooted system,
-  the stock boot image and the verity-gated loader to slot B as sparse
-  pieces and selects the slot last. Slot A stays stock. Each loader image
-  is checked for a fresh seal, the stock signature and the bytes that ran
-  on hardware before USB is touched. `--select-a` selects stock slot A
-  again, the undo and the rescue. No builder takes a USB serial: one bundle
-  serves every unit, and the installer reads the Echo's serial from its
-  RAM loader and finds the Echo over adb by it afterwards. The guide is
-  `docs/laser.md`.
+- `unlock --device laser` declares the same route for an Echo (4th
+  Generation) on NS6575/8349, `preloader-laser-v1.0.0`, with nothing to
+  build: the OS builder's bundle is no longer taken, and `--bundle` is
+  gone. It RAM-loads a sealed loader through the preloader's USB window,
+  writes TWRP to slot B's boot image through its fastboot, and writes
+  `misc` with slot B selected and the `boot-recovery` trigger that the
+  stock U-Boot starts a recovery from, which was read in its disassembly;
+  power-cycles the Echo into TWRP; and from there backs up, makes the
+  rooted system image on the computer and writes slot A, as for a Cannoli.
+  The loaders and the TWRP image are made from the pinned OTA and the
+  release of Laser's own recovery tree, each loader checked for a fresh
+  seal, the stock signature and the bytes that ran on hardware before USB
+  is touched. Laser's system is ext4 where a Cannoli's is SquashFS:
+  `firebreak/ext4.py`, which began as Jonas Wolf's PR #9, reads the stock
+  image into the same tree and writes the rooted one back in place, and
+  `cannoli_repack.repack` takes the fstab, the mount lines and the policy
+  rules from the device's table. A layer goes on with `--overlay`, naming
+  8349: Echo Dot Assist ships `hassmic-laser-overlay.zip` beside its Laser
+  bundle, which ran on one Laser on 2026-12-17, in an unlock begun in rooted
+  Fire OS, after which the rooted system was restarted and came back.
+  `stock --device laser` puts 8349 back on both slots from TWRP.
+  `--check` practises the rescue move with nothing written, and
+  `--select-a` and `--select-b` write the block that selects a slot alone.
+  Its TWRP says on the light ring that it is up, as Brownie's does: the
+  recovery's tree builds the script into its ramdisk, and the recovery's
+  own init file starts it once adbd is ready, which fills the ring's
+  twenty-four LEDs in TWRP's orange, and takes Brownie's looks by hand.
+  firebreak packs no script for the ring, and leaves that init file as the
+  tree built it. It came in on 2026-12-17, after the first run, and lit
+  the ring on the same Laser in a second run that day. The unlock ran from
+  end to end on one Laser on 2026-12-17, on 8349, with the tree's recovery
+  archive of the day before, on
+  an Echo the bundle route had rooted, with no build marked verified since
+  `stock` has run on none: the guide says what the runs showed and what has
+  run nowhere. Laser's TWRP release, `recovery-2026-12-17`, is published and
+  pinned: the runs above took its three files from a computer's cache,
+  before it was, and the release's files hash to their pins. The bundle
+  route it replaces rooted three, on 8349.
+  The guide is `docs/laser.md`.
+- `firebreak/ext4.py` reads an ext4 filesystem into a `squashfs.Node` tree
+  and writes a tree's changes back into the image, in place, so that
+  `cannoli_repack.repack`, `overlay.apply()` and `squashfs.same()` serve
+  an eMMC Echo as they do a NAND one. It takes blocks and inodes only from
+  groups whose bitmaps stock initialised, keeps every count, bitmap,
+  backup and its padding accounted for, refuses an image with a feature it
+  does not keep, and does not relabel a node whose attributes lie in a
+  block of their own. Its tests compare it with `mke2fs` and `e2fsck`
+  against two committed reference images. On the computer, the rooted
+  Laser image reads back as the OS builder's own tree in every entry but
+  the adb daemon, and `e2fsck` is as clean on it as on stock.
 - `unlock --device brownie` declares Cannoli's route for an Echo Dot (4th
   Generation) on NS6575/8349, `bl2-brownie-v1.0.0`. What the route needs of
   one NAND Echo is a table now, `Nand`,
@@ -311,6 +351,52 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- A rerun of `unlock` on a computer that holds an earlier run's backup of
+  the Echo no longer stops at the backup with `Resume requires the same
+  image bundle` when the recovery release has changed since (2026-12-17,
+  one Laser: its first unlock ran the recovery of the day before, and the
+  rerun the next build). A backup is labelled with the unlock it was made
+  for and the recovery it was made under, and was matched on both; it is
+  of the Echo's own volumes whichever recovery read them, so it is gone on
+  from under any release of the same unlock. A backup made for another
+  unlock is still refused, and the message says to move its directory
+  aside.
+- A line printed while a step's spinner turns no longer lands on the
+  spinner's own line, where it read `1sBacking up system_a to the host` on
+  every loader Echo's backup; and the power prompt of a Laser run,
+  `Disconnect the Echo's power…`, was overwritten up to `ect the Echo's
+  power` before it could be read (2026-12-17, one Laser). The spinner now
+  stops for the line, which gets one of its own, and turns again below it.
+  Every question stands after a blank line and starts with a capital
+  letter; the image-building step has a step line of its own, so the count
+  reaches its total where it ended one short; Laser's first stage no longer
+  counts the upload, which draws no line, so a run reads `n/10` throughout
+  where it read `1/11` and then `4/10`; and Laser's lines say `slot A` and
+  `TWRP is in slot B's boot image` where they said `slot a` and `boot_b
+  written over fastboot`.
+- The question before a rooted build is written no longer says it has not
+  run on the Echo where it has. The mark it goes by is set only once `stock`
+  has run on the Echo too, so it said so of 8349 on a Cheesecake since
+  2026-12-16 and on a Laser since 2026-12-17. It says the build is not yet
+  verified on hardware, as `firebreak builds` does.
+- `unlock --device laser` no longer writes through whatever is in fastboot
+  when it begins. An Echo there was taken for the access loader left in the
+  RAM, as `--check` leaves it, and flashed without `identify`; the stock
+  fastboot's refusal of every write was all that kept the guide's word that
+  the route never writes through it. A device is taken for the loader only
+  under its own name, `Android Fastboot`, and is `identify`'d first; under
+  any other name it is left alone and the loader is uploaded through the
+  preloader's window.
+- A Laser install from Windows no longer stops at the first flash with
+  `cannot load '…firebreak-laser-….img': Permission denied`. The route
+  staged each image to a `NamedTemporaryFile` and called fastboot while it
+  was still open, which Windows does not allow a second process to reopen.
+  firebreak closes the staged file before fastboot reads it and removes it
+  after. From Jonas Wolf's PR #8, with the Windows notes it carries into
+  `docs/troubleshooting.md`: the loader's fastboot needs Google's "Android
+  Bootloader Interface" driver, which Device Manager files under TP-LINK.
+  Confirmed by hand on a second unit on 8349, built in WSL2 and flashed
+  from native Windows 11, 2026-12-15.
 - `stock --device cannoli` with a build before 8149, 4936, 6562 or 7577, no
   longer stops with "The stock Cannoli loader is not the one its patches
   were made for". It made the loaders it starts in the Echo's RAM out of

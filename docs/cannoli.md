@@ -252,13 +252,14 @@ so: `unlock` roots it again the same way, with this computer's key, and
 
 Otherwise the run says the Dot is rooted and writes nothing. The way back
 in is a first unlock's: the power cut, slot B's TWRP written again, and the
-same checks. The backup is the one the first unlock made on this computer;
-one made by a release whose TWRP was another is refused, with
-`Resume requires the same image bundle`. On a computer that holds none, the
-run backs up the Dot as it finds it, rooted. A run that stops after it was
-asked about 8349, before slot A is written, roots the build slot A holds
-when run again from TWRP, and says so: run the command again from rooted
-Fire OS to be asked again. None of this has run on an Echo.
+same checks. The backup is the one the first unlock made on this computer,
+whichever recovery release it was made under: a later release's TWRP does
+not make it refused. One made for another unlock is refused, with
+`Resume requires a backup made for this unlock`. On a computer that holds
+none, the run backs up the Dot as it finds it, rooted. A run that stops
+after it was asked about 8349, before slot A is written, roots the build
+slot A holds when run again from TWRP, and says so: run the command again
+from rooted Fire OS to be asked again. None of this has run on an Echo.
 
 ## The eFuse
 

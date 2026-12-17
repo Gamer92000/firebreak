@@ -15,6 +15,20 @@ if TYPE_CHECKING:
     from firebreak.plan import Action
 
 BOOT0 = "boot0"
+ROOT_MOUNT = b"/ squashfs ro wait,slotselect"
+ROOT_RULES = (
+    b"permissive su\n"
+    b"allow su * * *\n"
+    b"allow init su process { transition siginh rlimitinh noatsecure }\n"
+    b"allow su shell_exec file { read getattr map execute entrypoint open }\n"
+    b"allow su system_file file { read getattr map execute entrypoint open }\n"
+    b"allow adbd adbd process setcurrent\n"
+    b"allow adbd su process { transition dyntransition }\n"
+    b"allow su su process setcurrent\n"
+    b"allow domain su fd use\n"
+    b"allow wpa su unix_dgram_socket sendto\n"
+)
+STOCK_MOUNT = b"/ squashfs ro wait,verify,slotselect"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -162,7 +176,10 @@ class Nand:
     parts: pathlib.Path
     prerequisites: dict[str, tuple[int, str]]
     product: str
-    ramdisk_rc: str
+    # The ramdisk's device init file, which the packer empties where the tree keeps
+    # stock's writes in it. None where that file is the recovery's own, as Laser's is,
+    # and stays as its tree built it.
+    ramdisk_rc: str | None
     recovery_config: bytes
     stock: dict[str, tuple[int, str]]
     system_limit: int
@@ -181,6 +198,18 @@ class Nand:
     # of the Echo's images declares is read, and an image of a kind is refused whose is
     # lower. Empty where none was read: nothing is then compared.
     rollback: dict[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
+    # The stock system image is SquashFS on a NAND Echo and ext4 on eMMC on Laser: the
+    # rooted ext4 image is the stock one with its changes written back in place.
+    ext4: bool = False
+    # Whether the recovery's own ramdisk lights the light ring once its adb is ready,
+    # as Laser's does, by a script its tree builds into it. firebreak packs no script
+    # of its own for that Echo, and only says what the Echo will show.
+    ring: bool = False
+    # How the stock fstab mounts the root filesystem, and how the rooted system mounts
+    # it: what the rooted image's fstab has in place of the stock line.
+    mounts: tuple[bytes, bytes] = (STOCK_MOUNT, ROOT_MOUNT)
+    # The SELinux statements magiskpolicy applies to the stock policy before a layer's.
+    rules: bytes = ROOT_RULES
 
 
 @dataclasses.dataclass(frozen=True)

@@ -3,13 +3,14 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from firebreak import cannoli
+from firebreak import cannoli, laser
 from firebreak.devices import (
     BY_NAME,
     FIREOS5_CHAINS,
     LITTLE_KERNEL_DESCRIPTION,
     LOADER_UNLOCKS,
 )
+from firebreak.devices.laser import LASER
 from firebreak.emos import emos
 from firebreak.host import adb_shell, adb_state, command, getvar, in_fastboot
 from firebreak.identify import downloading
@@ -38,7 +39,7 @@ def chains() -> tuple[FireOs5Chain, ...]:
 def probe() -> State:  # ruff: ignore[complex-structure, too-many-return-statements, too-many-branches]
     device = ARGUMENTS.target.device if ARGUMENTS.target else SESSION.device
     if device in LOADER_UNLOCKS:
-        return cannoli.state()
+        return laser.state() if device is LASER else cannoli.state()
     if in_fastboot():
         unlock = getvar(name="unlock_status").lower()
         if unlock == "false":

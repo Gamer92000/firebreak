@@ -52,11 +52,11 @@ CHECKS = {"init.rc": b"on early-init\n\nimport /init.firebreak.rc\n"}
 # The control device tree at the end of the payload, where the hook's bus is pinned
 DTB = 0xEE4B8
 FASTBOOT_OKAY = 0x3F0E8
-# What a run asks before it roots a build no Cheesecake has been restored to and
-# unlocked from.
+# What a run asks before it roots a build not marked verified, which waits until a
+# Cheesecake has been restored to stock and unlocked from.
 FIRST = (
-    "rooted Fire OS 6 {} has not run on an Echo Dot with Clock (5th Generation),"
-    " so this run would be its first"
+    "rooted Fire OS 6 {} is not yet verified on hardware for the Echo Dot with"
+    " Clock (5th Generation), so firebreak asks before it writes one"
 )
 FIT = b"\xd0\x0d\xfe\xed"
 GET_BOOTMODE = 0x1BDC  # stock's own, which the recovery loader answers 8
@@ -1295,7 +1295,10 @@ def test_the_loaders_are_cannoli_s_five_and_the_recovery_one_names_the_image(
         ),
         (
             ["unlock", "--overlay", "anywhere.zip"],
-            "--overlay goes with --device brownie or cannoli or cheesecake, and unlock",
+            (
+                "--overlay goes with --device brownie or cannoli or cheesecake"
+                " or laser, and unlock"
+            ),
         ),
     ],
 )
@@ -1522,7 +1525,7 @@ def test_the_repack_image_may_not_exceed_cheesecake_s_stock_system(
     daemon = tmp_path / "adbd"
     daemon.write_bytes(b"our adbd")
     small = dataclasses.replace(declaration.NAND, system_limit=1024)
-    with pytest.raises(FatalError, match="exceeds its UBI volume"):
+    with pytest.raises(FatalError, match="exceeds its partition"):
         repack.repack(
             daemon=daemon, nand=small, recovery=Policy(), stock=stock, tools=tools
         )

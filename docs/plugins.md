@@ -278,8 +278,9 @@ connected. Its unlock is declared like any other, in
 fourteen steps, a `stock` target and a `fireos6` target. `DeviceConfig`
 names it `loader_unlock`, and `LOADER_UNLOCKS` gather those; a device with
 one has its own stage table (`route.loader_stages`) and its own probe
-(`cannoli.state`), and the loop runs a stage for a state it otherwise only
-waits in, such as nothing on USB, when the device's table has one.
+(`cannoli.state`, or `laser.state` on laser), and the loop runs a stage for a
+state it otherwise only waits in, such as nothing on USB, when the device's
+table has one.
 
 brownie, the Echo Dot (4th Generation), declares the same route,
 `bl2-brownie-v1.0.0`, in `firebreak/devices/brownie.py`: twelve steps, as
@@ -288,7 +289,12 @@ up to, and with its recovery loader started in the RAM rather than written
 to `uboot_b`. cheesecake, the Echo Dot with Clock (5th Generation), declares
 it as `bl2-cheesecake-v1.0.0`, in `firebreak/devices/cheesecake.py`:
 Cannoli's thirteen steps with no `Upgrade`, for the same reason, and its
-recovery loader written to `uboot_b` as Cannoli's is. What the route needs
+recovery loader written to `uboot_b` as Cannoli's is. laser, the Echo (4th
+Generation), declares it as `preloader-laser-v1.0.0`, in
+`firebreak/devices/laser.py`: eleven steps, started through its
+**preloader's** USB window rather than its bootloader's, with TWRP written
+to slot B's boot image by `FastbootFlash` and started by `misc`'s trigger,
+so it has no recovery loader and writes no `uboot_b`. What the route needs
 of one such Echo is a frozen `Nand` table
 (`firebreak/plugin.py`), and `cannoli.nand()` returns the one of the device a
 run is aimed at. Cannoli's own tables stay where they were, in
@@ -312,35 +318,40 @@ in TWRP, the version each of the Echo's images declares, and refuse a build
 whose image of a kind declares less. A table names what its route writes: Cannoli's
 names four kinds and its bootloader, and Brownie's and Cheesecake's, which
 write no TEE and no bootloader, their two U-Boot volumes alone. Where both
-are empty, nothing is
-read and no build is refused. A table that is not finished stops a run
-before the Echo is touched: a patch table that is not there is a `FatalError`
-naming the device's guide, and a volume size of `0` matches nothing a loader
-reports.
+are empty, nothing is read and no build is refused. Where the stock system is
+ext4, as Laser's is, a table sets `ext4`, which has `firebreak/ext4.py` read the
+stock image and write the rooted one in place of `squashfs.py`, and names
+`mounts`, the stock fstab's root line and the rooted one, and `rules`, the
+SELinux statements the policy is patched with before a layer's. A table that is
+not finished stops a run before the Echo is touched: a patch table that is not
+there is a `FatalError` naming the device's guide, and a volume size of `0`
+matches nothing a loader reports.
 
 A step only one unlock has lives in that device's module, as the `DeviceStep`
 protocol says. Cannoli's are:
 
 | step | does |
 | --- | --- |
-| `LoadRam` | asks for the Echo's power to be cut, listens for the bootloader, and starts an image in its RAM, where it answers as a fastboot with the unlock's `product` |
-| `Backup` | backs up slot A, slot B and `misc` to this computer, under the data directory |
+| `LoadRam` | asks for the Echo's power to be cut, listens for the bootloader (for the preloader, on laser), and starts an image in its RAM, where it answers as a fastboot with the unlock's `product` |
+| `Backup` | backs up slot A, slot B and `misc` to this computer, under the data directory; on laser, `system_a`, `boot_a`, `uboot_a` and `misc` |
 | `Upgrade` | brings a unit on firmware before 8349 up to it, after one question about the anti-rollback eFuse, and writes the bootloader only where it differs; brownie's and cheesecake's plans have none |
 | `Repack` | builds the rooted system image on this computer, from the stock one, what firebreak downloaded and the layers it was given |
 
-The standard steps say the rest: `FastbootFlash` for slot B, through the
-loader in RAM; `Write` for slot A, through `ubi.Recovery`, which reads every
-volume back; `Reboot` twice. Every file a plan writes still comes from a
-download pinned by SHA-256: the OTA for the stock images, and the unlock's
-`source` and `files` for the recovery, the adb daemon, the UBI helper and
-the policy tool. What firebreak makes itself, the loaders and the recovery
-image, is made from those; so is the rooted system image, which a `Write`
-then hands to recovery with the files to read back through a loop device
-first. A port goes on as a layer (`firebreak/overlay.py`, `--overlay`), the
-one thing a run takes that is not pinned: its manifest is checked as it is
-read, and names the one Fire OS build the layer is made for, which
-`unlock` puts on the Echo; its mirror scripts run on the computer, so it
-is the user's to trust.
+The standard steps say the rest: `FastbootFlash` for slot B, through the loader
+in RAM, which on laser writes TWRP's image to `boot_b` and the block that
+selects slot B with the recovery's trigger; `Write` for slot A, through
+`ubi.Recovery`, which reads every volume back, or on laser through
+`laser.Recovery`, which streams the image to `dd` over adb and reads the rooted
+system back through the Echo's own kernel; `Reboot` twice. Every file a plan
+writes still comes from a download pinned by SHA-256: the OTA for the stock
+images, and the unlock's `source` and `files` for the recovery, the adb daemon,
+the UBI helper and the policy tool. What firebreak makes itself, the loaders and
+the recovery image, is made from those; so is the rooted system image, which a
+`Write` then hands to recovery with the files to read back through a loop device
+first. A port goes on as a layer (`firebreak/overlay.py`, `--overlay`), the one
+thing a run takes that is not pinned: its manifest is checked as it is read, and
+names the one Fire OS build the layer is made for, which `unlock` puts on the
+Echo; its mirror scripts run on the computer, so it is the user's to trust.
 
 The table asks the questions the route needs: before the first write, about
 the eFuse, and about the bootloader. The state `stale-twrp`, a TWRP on a

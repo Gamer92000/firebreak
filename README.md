@@ -32,9 +32,11 @@ Dot (4th Generation), Brownie, and for an Echo Dot with Clock (5th
 Generation), Cheesecake; see the
 [Brownie guide](docs/brownie.md) and the
 [Cheesecake guide](docs/cheesecake.md). All four are community supported:
-kept by their author, not tested by firebreak's maintainer, and reached over
-USB wires soldered to test pads. Of Cheesecake's route, `unlock` has run on
-one Cheesecake, on 8349.
+kept by their author, not tested by firebreak's maintainer. The three Dots
+are reached over USB wires soldered to test pads, and Laser through the
+preloader's USB window, over the USB it already has. Of Cheesecake's route,
+`unlock` has run on one Cheesecake, on 8349; of Laser's, on one Laser, on
+2026-12-17. The bundle route Laser's replaces rooted three.
 
 > [!NOTE]
 > The biscuit, radar, and donut unlocks build on Rortiz2's work.
@@ -274,6 +276,22 @@ commands for the Echo Dot (3rd Generation):
         Fire OS 6 if need be, which keeps the Echo's setup; with
         --factory-reset, Fire OS 6 8888, with the Echo erased.
 
+commands for the Amazon Echo (4th Generation):
+  stock [BUILD]
+      Amazon's Fire OS BUILD, 8349 when left out, put back on both slots,
+      TWRP gone, keeping userdata, as Cannoli's route does; it starts in
+      the Echo's preloader, so power-cycle the Echo when asked.
+  unlock [TARGET], where TARGET is one of:
+    fireos6, the default
+        root adb on the Fire OS 6 an Echo holds, in place where firebreak
+        lists it, keeping its setup; firebreak makes the rooted system image
+        itself, with TWRP in slot B, as it does for Cannoli.
+  community supported
+      kept by its author, not by firebreak's maintainer, who has not
+      tested it. Its loader route, with TWRP, has run on one Laser, on
+      8349: the bundle it took before rooted three. Its TWRP takes adb
+      from any computer, with no key. See docs/laser.md.
+
 commands for the Echo (2nd Generation):
   stock [BUILD]
       Amazon's Fire OS BUILD, 8888 when left out, which erases the whole
@@ -293,12 +311,6 @@ commands for the Echo Spot (1st Generation):
         root adb on Fire OS 5.5.6.9-9181 (690918120), installed over an
         older Fire OS 5 if need be, which keeps the Echo's setup; with
         --factory-reset, the Echo erased.
-
-commands for the Amazon Echo (4th Generation), Laser 8349:
-  unlock --device laser --bundle DIRECTORY
-      Root slot B through a RAM-booted access loader; slot A stays
-      stock, and root adb takes any computer, with no key. See
-      docs/laser.md to build the required local image bundle.
 
 Run it again with another of these to move the Echo there.
 
@@ -402,8 +414,8 @@ wires that reach its bootloader, and roots it again with that computer's
 key. The Echo Dot (4th Generation), Brownie, works the same way, and so does
 the Echo Dot with Clock (5th
 Generation), Cheesecake. The Amazon
-Echo (4th Generation), Laser, takes adb from any computer on USB whatever
-the run is given: its bundle holds no key.
+Echo (4th Generation), Laser, works the same way, and goes back in through
+its preloader's USB window.
 
 ## Documentation
 
@@ -454,14 +466,15 @@ firebreak automates work that other people did first.
   [Ko-fi](https://ko-fi.com/r0rt1z2) and
   [GitHub Sponsors](https://github.com/sponsors/R0rt1z2).
 - AntiEngineer helped find the pins and bring up UART on a Dot.
-- Gamer92000's recovery trees build the recoveries of Cannoli, the Echo Dot
-  (5th Generation), of Brownie, the Echo Dot (4th Generation), and of
-  Cheesecake, the Echo Dot with Clock (5th Generation), and Cannoli's adb
-  daemon, the UBI helper and the tool that patches its SELinux policy, from
-  AOSP, TWRP and Magisk:
+- Gamer92000's recovery trees build the recoveries of Cannoli, of Brownie,
+  the Echo Dot (4th Generation), of Cheesecake, the Echo Dot with Clock
+  (5th Generation), and of Laser, the Echo (4th Generation), and Cannoli's
+  adb daemon, the UBI helper and the tool that patches its SELinux policy,
+  from AOSP, TWRP and Magisk:
   [Cannoli's](https://github.com/Gamer92000/twrp_device_amazon_cannoli),
-  [Brownie's](https://github.com/Gamer92000/twrp_device_amazon_brownie) and
-  [Cheesecake's](https://github.com/Gamer92000/twrp_device_amazon_cheesecake).
+  [Brownie's](https://github.com/Gamer92000/twrp_device_amazon_brownie),
+  [Cheesecake's](https://github.com/Gamer92000/twrp_device_amazon_cheesecake)
+  and [Laser's](https://github.com/Gamer92000/twrp_device_amazon_laser).
 - [topjohnwu](https://github.com/topjohnwu/Magisk) wrote Magisk, which roots
   Fire OS 5.
 - [Andy Goetz](https://andygoetz.org/blog/2022/05/echo-dot-v2-dumping-emmc/)

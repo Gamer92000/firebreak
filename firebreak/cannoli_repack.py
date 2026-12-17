@@ -13,7 +13,8 @@ import re
 import tempfile
 from typing import TYPE_CHECKING
 
-from firebreak import overlay, squashfs
+from firebreak import ext4, overlay, squashfs
+from firebreak.plugin import ROOT_MOUNT, ROOT_RULES, STOCK_MOUNT
 from firebreak.ubi import Recovery, require
 from firebreak.ui import passed, say
 
@@ -49,20 +50,6 @@ ROOTED_RC = (
     b"    setprop persist.sys.usb.config adb\n"
     b"    setprop sys.usb.config adb\n"
 )
-ROOT_MOUNT = b"/ squashfs ro wait,slotselect"
-ROOT_RULES = (
-    b"permissive su\n"
-    b"allow su * * *\n"
-    b"allow init su process { transition siginh rlimitinh noatsecure }\n"
-    b"allow su shell_exec file { read getattr map execute entrypoint open }\n"
-    b"allow su system_file file { read getattr map execute entrypoint open }\n"
-    b"allow adbd adbd process setcurrent\n"
-    b"allow adbd su process { transition dyntransition }\n"
-    b"allow su su process setcurrent\n"
-    b"allow domain su fd use\n"
-    b"allow wpa su unix_dgram_socket sendto\n"
-)
-STOCK_MOUNT = b"/ squashfs ro wait,verify,slotselect"
 SYSTEM_LIMIT = 131088384
 UPDATER = re.compile(rb"^(service (?:otad|update_engine) .*)$", re.MULTILINE)
 UPDATE_HOSTS = (
@@ -91,11 +78,16 @@ def disable_updates(text: bytes) -> bytes:
 # Rewrites one stock file as the rooted system has it. `secure` locks adb to the keys
 # in /adb_keys; without it, adb takes any computer.
 def edited(
-    name: str, text: bytes, fstab: str = FSTAB, *, secure: bool = False
+    name: str,
+    text: bytes,
+    fstab: str = FSTAB,
+    *,
+    mounts: tuple[bytes, bytes] = (STOCK_MOUNT, ROOT_MOUNT),
+    secure: bool = False,
 ) -> bytes:
     by_name: dict[str, Callable[[bytes], bytes]] = {
         "default.prop": functools.partial(root_properties, secure=secure),
-        fstab: unverified,
+        fstab: functools.partial(unverified, mounts=mounts),
         "init.fosflags.sh": enable_adb,
         "init.mt851x_amazon.rc": disable_updates,
         "init.rc": imports_firebreak,
@@ -186,13 +178,16 @@ def repack(  # ruff: ignore[too-many-arguments]
     tools: pathlib.Path,
 ) -> tuple[bytes, dict[str, bytes]]:
     require((tools / "magiskpolicy").is_file(), "Tool archive lacks magiskpolicy")
-    fstab, limit = (
-        (FSTAB, SYSTEM_LIMIT) if nand is None else (nand.fstab, nand.system_limit)
+    files = squashfs if nand is None or not nand.ext4 else ext4
+    fstab, limit, mounts, rules = (
+        (FSTAB, SYSTEM_LIMIT, (STOCK_MOUNT, ROOT_MOUNT), ROOT_RULES)
+        if nand is None
+        else (nand.fstab, nand.system_limit, nand.mounts, nand.rules)
     )
     edited_files = tuple(fstab if name == FSTAB else name for name in EDITED)
-    tree = squashfs.read(stock.read_bytes())
+    tree = files.read(stock.read_bytes())
     chain = (
-        ("rules", ROOT_RULES),
+        ("rules", rules),
         *(step for layer in overlays for step in layer.policy),
     )
     patched = policy(
@@ -204,7 +199,13 @@ def repack(  # ruff: ignore[too-many-arguments]
     for name in edited_files:
         tree.put(
             name,
-            edited(name, tree.at(name).content, fstab, secure=key is not None),
+            edited(
+                name,
+                tree.at(name).content,
+                fstab,
+                mounts=mounts,
+                secure=key is not None,
+            ),
             like=name,
         )
     if key is not None:
@@ -212,9 +213,9 @@ def repack(  # ruff: ignore[too-many-arguments]
     for layer in overlays:
         layer.apply(tree)
     say(text="Building the rooted system image on this computer; this takes a moment")
-    image = squashfs.write(tree)
-    squashfs.same(tree, squashfs.read(image))
-    require(len(image) <= limit, "Repacked system image exceeds its UBI volume")
+    image = files.write(tree)
+    files.same(tree, files.read(image))
+    require(len(image) <= limit, "Repacked system image exceeds its partition")
     passed(message=f"Rooted system image built here: {len(image)} bytes")
     written = (
         *edited_files,
@@ -248,6 +249,9 @@ def run(arguments: str) -> str:
     return f"cd {POLICY} && {ENV} ./magiskpolicy --load sepolicy {arguments}"
 
 
-def unverified(text: bytes) -> bytes:
-    require(text.count(STOCK_MOUNT) == 1, "Unexpected stock fstab")
-    return text.replace(STOCK_MOUNT, ROOT_MOUNT)
+def unverified(
+    text: bytes, mounts: tuple[bytes, bytes] = (STOCK_MOUNT, ROOT_MOUNT)
+) -> bytes:
+    stock, rooted = mounts
+    require(text.count(stock) == 1, "Unexpected stock fstab")
+    return text.replace(stock, rooted)

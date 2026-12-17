@@ -25,6 +25,23 @@ def test_a_fatal_error_is_said_whole_until_it_is_stopped() -> None:
     assert ui.SESSION.shown is None
 
 
+def test_a_line_said_under_a_spinning_step_gets_a_line_of_its_own(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tty(monkeypatch=monkeypatch)
+    ui.PROGRESS.begin(label="spin")
+    ui.show(text="backing up")
+    assert ui.PROGRESS.ticker is not None
+    ui.passed(message="backed up")
+    ui.PROGRESS.end()
+    output = capsys.readouterr().out
+    assert output.startswith("[ 1/ ?] spin")
+    assert "\nbacking up\n" in output
+    assert "\n\n✅ backed up\n" in output
+    assert output.endswith(" 0s total\n")
+    assert ui.PROGRESS.ticker is None
+
+
 def test_a_write_is_asked_about_below_the_step_it_interrupts(
     *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -35,7 +52,7 @@ def test_a_write_is_asked_about_below_the_step_it_interrupts(
     ui.confirm(force=False, what="this writes")
     assert ui.PROGRESS.open is False
     said = capsys.readouterr().out
-    assert said.index("restarting into fastboot") < said.index("this writes.")
+    assert said.index("restarting into fastboot") < said.index("This writes.")
 
 
 def test_a_write_is_asked_about_once(
@@ -45,10 +62,27 @@ def test_a_write_is_asked_about_once(
     monkeypatch.setattr(name="isatty", target=sys.stdout, value=lambda: True)
     monkeypatch.setattr(name="input", target=builtins, value=lambda _: " YES \n")
     ui.confirm(force=False, what="this writes")
-    assert "this writes." in capsys.readouterr().out
+    assert "This writes." in capsys.readouterr().out
     monkeypatch.setattr(name="input", target=builtins, value=lambda _: "no")
     with pytest.raises(ui.FatalError, match="Nothing was written"):
         ui.confirm(force=False, what="this writes")
+
+
+def test_a_write_is_asked_about_under_a_warning_of_its_own_kind(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(name="isatty", target=sys.stdin, value=lambda: True)
+    monkeypatch.setattr(name="isatty", target=sys.stdout, value=lambda: True)
+    monkeypatch.setattr(name="input", target=builtins, value=lambda _: "yes")
+    monkeypatch.setenv(name="NO_COLOR", value="1")
+    ui.warn(text="keep it plugged in")
+    ui.confirm(force=False, what="this writes")
+    assert capsys.readouterr().out.splitlines() == [
+        "keep it plugged in",
+        "",
+        "This writes.",
+        "",
+    ]
 
 
 def test_a_write_is_asked_about_with_the_ticker_stopped(
@@ -61,7 +95,7 @@ def test_a_write_is_asked_about_with_the_ticker_stopped(
     assert ui.PROGRESS.ticker is not None
     ui.confirm(force=False, what="this writes")
     assert ui.PROGRESS.ticker is None
-    assert "this writes." in capsys.readouterr().out
+    assert "This writes." in capsys.readouterr().out
 
 
 def test_a_write_with_no_terminal_to_ask_at_names_force(
