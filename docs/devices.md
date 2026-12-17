@@ -1227,6 +1227,18 @@ was read on 2026-12-13 from their code, which is the same in all four,
   [echo-dot-assist #213](https://github.com/Gamer92000/echo-dot-assist/issues/213)).
   No `brhgptlk` here names either variable, so the one that answered was the
   launch firmware's own.
+- What its images are is read from no OTA, and from one Dot: sent in with
+  [PR #1](https://github.com/Gamer92000/gamer-firebreak/pull/1) on 2026-11-22,
+  as a factory unit carried them, `mcupm_a` is 122880 bytes with SHA-256
+  `34a6616b9c8c80ec8351d64214b9910dae78865c39cd379515a415ea9ae3ee60`,
+  `scp_a` 1028096 with
+  `79332b506f031418d0db06f31ad809be21a022d97833047ca2a05f4c588b5fa5`, and
+  `tee1` and `tee2` 647168 each with
+  `05d4f64defb7bc528bc69945acab41f4974ee0fb6d4fc8e54b8e561584ce2296`. Its
+  `mcupm` is not the one image all 8 builds share, so the firmware is older
+  than every surveyed build. `cannoli.LAUNCH` holds the three, and the
+  unlock's upgrade names the firmware where all four of a Dot's volumes
+  match, as read on one unit.
 - `stock` and the unlock's firmware upgrade read the versions the Echo's own
   images declare, in TWRP, and refuse a build whose declare less, as
   [cannoli.md](cannoli.md#the-efuse) says.

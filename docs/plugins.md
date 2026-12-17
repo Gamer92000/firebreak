@@ -318,14 +318,18 @@ in TWRP, the version each of the Echo's images declares, and refuse a build
 whose image of a kind declares less. A table names what its route writes: Cannoli's
 names four kinds and its bootloader, and Brownie's and Cheesecake's, which
 write no TEE and no bootloader, their two U-Boot volumes alone. Where both
-are empty, nothing is read and no build is refused. Where the stock system is
-ext4, as Laser's is, a table sets `ext4`, which has `firebreak/ext4.py` read the
-stock image and write the rooted one in place of `squashfs.py`, and names
-`mounts`, the stock fstab's root line and the rooted one, and `rules`, the
-SELinux statements the policy is patched with before a layer's. A table that is
-not finished stops a run before the Echo is touched: a patch table that is not
-there is a `FatalError` naming the device's guide, and a volume size of `0`
-matches nothing a loader reports.
+are empty, nothing is read and no build is refused. A table may name `launch`,
+a firmware that is in no OTA firebreak can read, by the size and hash of each
+volume a unit is stale by, as one unit carried them: where a stale Echo's
+carry all of them, `Upgrade` says which firmware it takes the Echo to be on,
+and brings it up as before. Where it is empty, nothing is said. Where the
+stock system is ext4, as Laser's is, a table sets `ext4`, which has
+`firebreak/ext4.py` read the stock image and write the rooted one in place of
+`squashfs.py`, and names `mounts`, the stock fstab's root line and the rooted
+one, and `rules`, the SELinux statements the policy is patched with before a
+layer's. A table that is not finished stops a run before the Echo is touched:
+a patch table that is not there is a `FatalError` naming the device's guide,
+and a volume size of `0` matches nothing a loader reports.
 
 A step only one unlock has lives in that device's module, as the `DeviceStep`
 protocol says. Cannoli's are:

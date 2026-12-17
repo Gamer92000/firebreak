@@ -240,6 +240,28 @@ INCOMPLETE = (
     " leaves it, so the build it held cannot be read: firebreak writes Fire OS 6"
     " {build} over it"
 )
+# A firmware older than every surveyed build, taken to be the 2022 launch firmware: the
+# size and the SHA-256 of each volume a unit is stale by, as one factory unit carried
+# them. It is in no OTA firebreak can read.
+LAUNCH = {
+    "mcupm_a": (
+        122880,
+        "34a6616b9c8c80ec8351d64214b9910dae78865c39cd379515a415ea9ae3ee60",
+    ),
+    "scp_a": (
+        1028096,
+        "79332b506f031418d0db06f31ad809be21a022d97833047ca2a05f4c588b5fa5",
+    ),
+    "tee1": (
+        647168,
+        "05d4f64defb7bc528bc69945acab41f4974ee0fb6d4fc8e54b8e561584ce2296",
+    ),
+    "tee2": (
+        647168,
+        "05d4f64defb7bc528bc69945acab41f4974ee0fb6d4fc8e54b8e561584ce2296",
+    ),
+}
+LAUNCH_HELD = "This Echo carries the 2022 launch firmware, as read on one unit"
 LIMITS = {
     "access": 0x200000,
     "boot_a": 0xD0B000,
@@ -863,6 +885,16 @@ def installed_build(
     return None
 
 
+# Tell whether the Echo's protected volumes carry the launch firmware as the one unit
+# read that firebreak has of it.
+def launch_firmware(recovery: Recovery) -> bool:
+    volumes = recovery.volumes()
+    return bool(nand().launch) and all(
+        carries(pinned=pinned, recovery=recovery, volume=volumes[name])
+        for name, pinned in nand().launch.items()
+    )
+
+
 # The Fire OS build the layers are made for, which `unlock` puts on the Echo: each layer
 # names one build, all of them the same, and one `unlock` roots where it stands.
 def layer_build(*, device: Device, given: tuple[overlay.Overlay, ...]) -> str:
@@ -956,6 +988,7 @@ def nand(*, build: str | None = None, device: Device | None = None) -> Nand:
         fstab=cannoli_repack.FSTAB,
         images=UPGRADE_PARTS,
         key=cannoli_build.KEY,
+        launch=LAUNCH,
         limits=LIMITS,
         load=cannoli_build.LOAD,
         made=MADE,
@@ -1323,6 +1356,8 @@ def stage_upgrade() -> None:
     admitted(
         build=DEFAULT_BUILDS[ARGUMENTS.target.device], parts=parts, recovery=recovery
     )
+    if launch_firmware(recovery):
+        say(text=LAUNCH_HELD)
     confirm(force=SESSION.no_wait, what=nand().efuse_ask)
     loader = LOADER_UNLOCKS[ARGUMENTS.target.device]
     recovery.stage_helper(fetch(download=loader.files["ubivol"]))

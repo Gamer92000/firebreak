@@ -25,6 +25,8 @@ from firebreak.devices import (
     LOADER_UNLOCKS,
     TARGETS,
     brownie,
+    cheesecake,
+    laser,
 )
 from firebreak.devices import cannoli as declaration
 from firebreak.plugin import Write
@@ -150,10 +152,15 @@ class Echo:
 
     def remote_digest(self, volume: ubi.Volume, size: int | None = None) -> str:
         if volume.name in cannoli.FIRMWARE_VOLUMES:
-            # 8349's firmware while the Echo is on 8349, and nothing firebreak has read
-            # before that: this is what the prerequisites and the pins compare
-            pinned = cannoli.PREREQUISITES[volume.name.replace("_b", "_a")][1]
-            return pinned if self.firmware == "8349" else "0" * 64
+            # 8349's firmware while the Echo is on 8349, the launch firmware's one
+            # reading while it is on that, and nothing firebreak has read on any other:
+            # this is what the prerequisites and the pins compare
+            if self.firmware == "8349":
+                name = volume.name.replace("_b", "_a")
+                return cannoli.PREREQUISITES[name][1]
+            if self.firmware == "2022":
+                return cannoli.LAUNCH.get(volume.name, (0, "0" * 64))[1]
+            return "0" * 64
         data = self.holds.get(volume.name, volume.name.encode())
         return hashlib.sha256(data[:size] if size is not None else data).hexdigest()
 
@@ -2132,6 +2139,51 @@ def test_the_first_write_question_names_the_build_a_layer_is_made_for(
     ]
 
 
+def test_the_launch_firmware_is_cannoli_s_reading_alone(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # One factory unit's four volumes, as PR #1 sent them, and no other Echo's table
+    # has a reading
+    assert (
+        cannoli.nand().launch
+        == cannoli.LAUNCH
+        == {
+            "mcupm_a": (
+                122880,
+                "34a6616b9c8c80ec8351d64214b9910dae78865c39cd379515a415ea9ae3ee60",
+            ),
+            "scp_a": (
+                1028096,
+                "79332b506f031418d0db06f31ad809be21a022d97833047ca2a05f4c588b5fa5",
+            ),
+            "tee1": (
+                647168,
+                "05d4f64defb7bc528bc69945acab41f4974ee0fb6d4fc8e54b8e561584ce2296",
+            ),
+            "tee2": (
+                647168,
+                "05d4f64defb7bc528bc69945acab41f4974ee0fb6d4fc8e54b8e561584ce2296",
+            ),
+        }
+    )
+    assert brownie.nand(build=DEFAULT_BUILDS[brownie.BROWNIE]).launch == {}
+    assert cheesecake.nand(build=DEFAULT_BUILDS[cheesecake.CHEESECAKE]).launch == {}
+    assert laser.NAND.launch == {}
+    echo, _ = rig
+    echo.firmware = "2022"
+    assert cannoli.launch_firmware(echo)
+    echo.firmware = "7577"
+    assert not cannoli.launch_firmware(echo)
+    # The same volumes on an Echo whose table has no reading name no firmware
+    echo.firmware = "2022"
+    monkeypatch.setattr(
+        name="target",
+        target=cannoli.ARGUMENTS,
+        value=TARGETS[brownie.BROWNIE]["fireos6"],
+    )
+    assert not cannoli.launch_firmware(echo)
+
+
 @pytest.mark.usefixtures("rig", "parts")
 def test_the_layers_given_are_baked_into_the_image_in_the_order_given(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
@@ -2525,6 +2577,63 @@ def test_the_upgrade_brings_a_stale_unit_to_8349_however_stock_was_aimed(
     # The firmware it brings the unit to is 8349's, down to its boot image and system
     assert echo.holds["boot_a"] == (parts / "boot.img").read_bytes()
     assert echo.holds["system_a"] == (parts / "system.img").read_bytes()
+
+
+@pytest.mark.usefixtures("rig", "parts")
+@pytest.mark.parametrize(
+    "other", [(name,) for name in cannoli.LAUNCH] + [tuple(cannoli.LAUNCH)]
+)
+def test_the_upgrade_names_no_firmware_where_not_all_four_volumes_match(
+    monkeypatch: pytest.MonkeyPatch, other: tuple[str, ...]
+) -> None:
+    echo = cannoli.Recovery()
+    echo.firmware = "2022"
+    read = echo.remote_digest
+
+    def declining(**_: object) -> None:
+        raise FatalError(message="declined")
+
+    def remote_digest(volume: ubi.Volume, size: int | None = None) -> str:
+        return "0" * 64 if volume.name in other else read(volume, size)
+
+    said: list[str] = []
+    monkeypatch.setattr(echo, "remote_digest", remote_digest)
+    monkeypatch.setattr(cannoli, "confirm", declining)
+    monkeypatch.setattr(cannoli, "say", lambda *, text: said.append(text))
+    with pytest.raises(FatalError, match="declined"):
+        cannoli.stage_upgrade()
+    assert cannoli.LAUNCH_HELD not in said
+    assert not echo.written()
+
+
+@pytest.mark.usefixtures("rig", "parts")
+def test_the_upgrade_names_the_launch_firmware_before_it_asks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    echo = cannoli.Recovery()
+    echo.firmware = "2022"
+    original = echo.write
+
+    def write(
+        volume: ubi.Volume,
+        image: pathlib.Path,
+        squashfs: dict[str, bytes] | None = None,
+    ) -> None:
+        original(volume, image, squashfs)
+        if volume.name in cannoli.PREREQUISITES:
+            echo.firmware = "8349"
+
+    seen: list[str] = []
+    monkeypatch.setattr(echo, "write", write)
+    monkeypatch.setattr(cannoli, "say", lambda *, text: seen.append(text))
+    monkeypatch.setattr(cannoli, "confirm", lambda *, what, **_: seen.append(what))
+    monkeypatch.setattr(cannoli, "adb_state", lambda: "recovery")
+    # Known by its four volumes, and stale as every unit before 8349 is
+    assert cannoli.launch_firmware(echo)
+    assert cannoli.state() == State.STALE_TWRP
+    cannoli.stage_upgrade()
+    assert seen[1:3] == [cannoli.LAUNCH_HELD, cannoli.EFUSE]
+    assert echo.written() == list(cannoli.UPGRADE_ORDER)
 
 
 @pytest.mark.usefixtures("rig", "parts")

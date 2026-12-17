@@ -4659,6 +4659,20 @@ on its own, after one question about the eFuse, and the install goes on from
 recoverable as long as it can: slot A first, since the install rewrites
 those anyway, then the co-processor volumes, and the TEE pair last.
 
+The upgrade says when the Echo carries that firmware. It is in no OTA firebreak
+can read, so there is no image of it to compare; what there is, is one reading
+of it, the size and the SHA-256 of `mcupm_a`, `scp_a`, `tee1` and `tee2` on a
+factory unit, sent in with
+[PR #1](https://github.com/Gamer92000/gamer-firebreak/pull/1), which asked to
+root such a Dot where it stands. That is not done: the route reads the build in
+slot A before it writes there, and on that firmware the build is none the
+survey has read, so rooted 8349 goes on only after the upgrade has put stock
+there. Where all four volumes match the reading (`cannoli.launch_firmware`,
+over `cannoli.LAUNCH`), one line before the question names the firmware, as
+read on one unit; where one differs, nothing is said and the question comes as
+before. Another Echo's table names no reading (`Nand.launch` is empty), so
+nothing is said on one.
+
 Before that question, the eFuse check below runs, and stops the run where the
 Echo's own firmware declares more than 8349's does.
 

@@ -306,6 +306,13 @@ slot B is installed, and asks one question before it writes:
 > upgrade nine Cannoli volumes to stock 8349, which is one-way: the first
 > 8349 TEE boot burns the anti-rollback eFuse
 
+Where the Dot's `mcupm_a`, `scp_a`, `tee1` and `tee2` match the one reading
+firebreak has of that firmware, taken on a factory unit and sent in
+with [PR #1](https://github.com/Gamer92000/gamer-firebreak/pull/1), one line
+before the question says the Dot carries the launch firmware, as read on one
+unit. The Dot is brought to 8349 all the same: a build no survey has read is
+not rooted in place.
+
 That upgrade may be one-way. The 2022 firmware is in no OTA firebreak can
 read, so what its images declare is not known, and a unit that has run
 8349's firmware may find the 2022 firmware refused afterwards. An Amazon OTA

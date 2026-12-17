@@ -329,6 +329,19 @@ This project adheres to [Semantic Versioning](https://semver.org).
   stock preloader last. The wipe before it, which `--factory-reset` also runs,
   now uses `toybox dd` where TWRP has it, because the Show's own `dd` cannot
   reach the end of its userdata.
+- The upgrade that brings a factory unit to 8349 names the firmware where the
+  Dot's `mcupm_a`, `scp_a`, `tee1` and `tee2` match the one reading firebreak
+  has of the 2022 launch firmware, which it takes the firmware to be since
+  its `mcupm` is not the one image all eight builds share: one line before
+  the question about the eFuse says the Dot carries it, as read on one unit.
+  Nothing else changes. The Dot is still brought to 8349, since the route
+  reads the build in slot A before it writes there and roots no build in
+  place that no survey has read. `Nand.launch` holds the reading, and is
+  empty on every Echo but Cannoli. Run on a computer and on no Echo. The
+  reading is [Ian Duffy](https://github.com/imduffy15)'s, from a factory unit
+  never connected, sent in with
+  [PR #1](https://github.com/Gamer92000/gamer-firebreak/pull/1) as a way to
+  root such a Dot where it stands.
 
 ### Changed
 

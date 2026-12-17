@@ -198,6 +198,11 @@ class Nand:
     # of the Echo's images declares is read, and an image of a kind is refused whose is
     # lower. Empty where none was read: nothing is then compared.
     rollback: dict[str, tuple[str, ...]] = dataclasses.field(default_factory=dict)
+    # A firmware that is in no OTA firebreak can read, as one unit carried it: the size
+    # and the SHA-256 of each volume a unit is stale by. Where a stale Echo's carry all
+    # of them, the upgrade says which firmware it takes the Echo to be on, and brings it
+    # up as before. Empty where none was read: nothing is said.
+    launch: dict[str, tuple[int, str]] = dataclasses.field(default_factory=dict)
     # The stock system image is SquashFS on a NAND Echo and ext4 on eMMC on Laser: the
     # rooted ext4 image is the stock one with its changes written back in place.
     ext4: bool = False

@@ -28,6 +28,10 @@ These people reported, tested or changed firebreak. The README's
 - [gordon333](https://github.com/gordon333) reported a Dot whose bootloader no
   fastbrick image unlocks
   ([#73](https://github.com/bboe/firebreak/issues/73)).
+- [Ian Duffy](https://github.com/imduffy15) sent the sizes and hashes of a
+  factory Cannoli's firmware, older than every surveyed build and taken to be
+  the 2022 launch firmware
+  ([#1](https://github.com/Gamer92000/gamer-firebreak/pull/1)).
 - IanC reported that an unlisted older Fire OS 6 build stopped `unlock`
   ([#250](https://github.com/bboe/firebreak/pull/250)).
 - [Jonas Wolf](https://github.com/jwtue) rooted a Laser with the OS
