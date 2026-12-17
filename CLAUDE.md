@@ -10,8 +10,8 @@ Generation) (cheesecake), whose unlock has run on one Cheesecake, on 8349:
 docs/cheesecake.md
 is its guide, lists what it assumes from cannoli and says what has run.
 The Echo (4th Generation) (laser), on eMMC, declares the same route, started
-through its preloader's USB window; its `unlock` has run on one Laser, on
-8349, and its `stock` on none:
+through its preloader's USB window; its `unlock` has run on two Lasers, on
+8349, and its `stock` on one of them, by its tester's account:
 docs/laser.md
 is its guide, and opens with what bricks a Laser.
 README.md has how to

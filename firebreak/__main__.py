@@ -147,9 +147,9 @@ UNTESTED = {
     ),
     "laser": (
         "kept by its author, not by firebreak's maintainer, who has not tested it."
-        " Its loader route, with TWRP, has run on one Laser, on 8349: the bundle"
-        " it took before rooted three. Its TWRP takes adb from any computer, with"
-        " no key. See docs/laser.md."
+        " Its loader route, with TWRP, has run on two Lasers, on 8349, the second"
+        " by its tester's account: the bundle it took before rooted three. Its TWRP"
+        " takes adb from any computer, with no key. See docs/laser.md."
     ),
 }
 WRITE_TEST = "write-test"

@@ -13,8 +13,8 @@ yet. brownie, the Echo Dot (4th Generation), declares the same route,
 `unlock --device brownie`; the [brownie guide](brownie.md) covers it.
 laser, the Echo (4th Generation), declares it too over eMMC,
 `unlock --device laser`, which the
-[laser guide](laser.md) covers; `unlock` has run on one Laser, on 8349, and
-`stock` on none. The other
+[laser guide](laser.md) covers; `unlock` has run on two Lasers, on 8349, and
+`stock` on one of them, by its tester's account. The other
 thirty-two devices here declare
 nothing at all, and are here because their OTAs are read the same way:
 crumpet, doebrite, pascal,
@@ -950,9 +950,9 @@ and `ro.product.model` `AEOLS`, with kernel 4.9.77. Read on 2026-11-23, and on
 2026-11-26 for 8888, from all 6 OTAs ftvdb lists: Fire OS 6 6562, 8149, 8338,
 8344, 8349 and 8888. ftvdb has no other laser OTA, and none is Fire OS 5. No kit
 here unlocks it; `unlock --device laser` roots it on 8349, which has run on
-one Laser, on 2026-12-17, and `stock --device laser` puts 8349 back, which
-has run on none. Its OTAs name themselves `laser_mt8512`, so the SoC is an
-MT8512.
+two Lasers, on 2026-12-17, the second by its tester's account, and `stock
+--device laser` puts 8349 back, which has run on one of them. Its OTAs name
+themselves `laser_mt8512`, so the SoC is an MT8512.
 
 Its firmware is an ext4 system-as-root image on eMMC, with A/B slots of `boot`,
 `system` and `uboot`, a `misc` that holds the boot-control block, and a

@@ -4981,8 +4981,9 @@ the computer, write slot A from TWRP, and select it. `stock --device laser`
 puts the build back on both slots the same way. [The Laser guide](laser.md)
 has the commands and opens with what bricks an Echo and the rules that keep a
 run clear of it. In `firebreak/laser.py` each of those rules is a check
-rather than a promise. **The route has run on one Laser**, on 2026-12-17,
-`unlock` from end to end: what has run, on how many, and by what, is [the
+rather than a promise. **The route has run on two Lasers**, on 2026-12-17,
+`unlock` from end to end, and `stock` on one of them by its tester's
+account: what has run, on how many, and by what, is [the
 guide's last section](laser.md#what-has-run-on-a-laser).
 
 **One route, a table for each Echo**, as [Brownie's](#brownie) and

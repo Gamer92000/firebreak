@@ -9,10 +9,13 @@ Cannoli. Run it from a checkout of this repository, as `uv run firebreak`: the
 firebreak on PyPI has no Laser.
 
 > [!IMPORTANT]
-> **This route has run on one Laser**, on 2026-12-17: `unlock` from end to
-> end, on 8349, on the Echo the bundle route had rooted before; then once
-> more with a layer; and the rooted system was restarted and came back.
-> `stock` has run on none, nor has it on a Laser that was never rooted.
+> **This route has run on two Lasers**, each on 2026-12-17: `unlock` from
+> end to end, on 8349, on the Echo the bundle route had rooted before, then
+> once more with a layer, and the rooted system was restarted and came back;
+> and on another Echo, by its tester's account, an `unlock` that firebreak
+> refused, a `stock` that put 8349 back on both slots, and an `unlock` with
+> a layer. Whether that other Echo had been rooted before is not yet known,
+> so no run is yet known to be on a Laser that was never rooted.
 > What each run showed of the pieces the route assumed, and what has run
 > nowhere, is listed under [What has run on a
 > Laser](#what-has-run-on-a-laser). Its TWRP release is published, as
@@ -350,8 +353,9 @@ how it is checked. For a Laser two things differ:
   Echo Dot Assist's layer takes 3,534 of them, about 14 MiB. firebreak
   stops before TWRP writes anything where a layer needs more.
 
-A layer has run on one Laser, on 2026-12-17: [the fourth run
-below](#what-has-run-on-a-laser) says what it showed.
+A layer has run on two Lasers, on 2026-12-17: [the fourth run
+below](#what-has-run-on-a-laser) says what it showed on the first, and the
+fourth Laser took one by its tester's account.
 
 [eda]: https://github.com/Gamer92000/echo-dot-assist
 
@@ -363,15 +367,17 @@ tells which build slot A holds by hashing its boot image against 8349's.
 Then:
 
 - **8349**: rooted on 8349, from an image made of its own OTA, and its own
-  stock boot image goes back on. That has run on one Laser, on 2026-12-17,
-  and is asked about until `stock` has run on one too; `--force` answers
-  for it.
+  stock boot image goes back on. That has run on two Lasers, on 2026-12-17,
+  the second by its tester's account, and `stock` on that one. No build is
+  marked verified, so it is still asked about, and `--force` answers for it.
 - **Any other boot image**: firebreak stops, and nothing is written to
   slot A. That includes one a stopped run left half-written in `boot_a`,
   which an eMMC partition cannot tell from another build's. TWRP is in slot
   B; [Restore stock](#restore-stock) puts 8349 on both slots, and another
-  unlock roots it. No other build is rooted where it stands. The message
-  names `boot_a` and the SHA-256 it read over each length.
+  unlock roots it. No other build is rooted where it stands. That has run
+  on one Laser, on 2026-12-17, by its tester's account: [the fourth
+  Laser](#what-has-run-on-a-laser). The message names `boot_a` and the
+  SHA-256 it read over each length.
 
 One Laser on its factory build, `4195032452`, with `U-Boot
 2019.04-g0150e6c9da`, refused the 8349 `access.img` in the preloader window
@@ -469,9 +475,11 @@ TWRP; from rooted Fire OS, and from an Echo that shows nothing on USB, it
 goes through the preloader's loader and TWRP first. TWRP goes with it, since
 slot B's boot image is stock again: afterwards the Echo is Amazon's own on
 both slots, and the only way back in is the preloader's USB window. `stock`
-has run on no Laser. Userdata is not touched, so a port that went on as a
-layer loses its files in the system image and keeps its data under `/data`.
-The backup is not needed for it.
+has run on one Laser, on 2026-12-17, by its tester's account and with a
+missing default added by hand: [What has run on a
+Laser](#what-has-run-on-a-laser) says what it showed. Userdata is not
+touched, so a port that went on as a layer loses its files in the system
+image and keeps its data under `/data`. The backup is not needed for it.
 
 Nothing in this repository writes the preloader, `lk`, `tee1`, `tee2`,
 `recovery`, `persist` or `idme`. The LK that burns anti-rollback eFuses on
@@ -497,9 +505,9 @@ block sits in the first 0x368 bytes either way.
 
 ## What has run on a Laser
 
-**This route, on one Laser, on 2026-12-17**: `unlock --device laser` from
-end to end, on 8349, with the tree's recovery archive of 2026-12-16 and
-the daemon and the tool. It was the Echo the bundle route had rooted on
+**This route, on the first Laser, on 2026-12-17**: `unlock --device laser`
+from end to end, on 8349, with the tree's recovery archive of 2026-12-16
+and the daemon and the tool. It was the Echo the bundle route had rooted on
 2026-11-26, so slot B held that route's rooted bootloader, rooted system and
 stock boot image, and slot A was stock. What the run showed:
 
@@ -511,8 +519,8 @@ stock boot image, and slot A was stock. What the run showed:
 - TWRP came up from slot B's boot image, by `misc`'s trigger, and answered
   adb inside the three-minute wait. On this Echo it was the **bundle's
   rooted bootloader** in `uboot_b` that started it, which is stock's with
-  one gate off: the stock U-Boot's own recovery path has started a TWRP on
-  no Echo yet.
+  one gate off: the stock U-Boot's own recovery path started no TWRP on
+  this Echo.
 - Slot A's `system_a`, `boot_a` and `uboot_a`, and `misc`, were backed up to
   the computer, the 1 GB system image in about two minutes, each read back
   against its hash.
@@ -581,13 +589,50 @@ it roots the Echo again with the layer given, and:
   answered adb again 65 s later: the first restart of a rooted system on
   a Laser.
 
-**Not yet**: `stock`, on any Laser; `--check`; `--select-a` and
-`--select-b`; any build but 8349; and all of it on a
-Laser that was never rooted, whose stock U-Boot would start the TWRP.
+**Not yet**: `--check`; `--select-a` and `--select-b`; any build but 8349;
+and any of it on a Laser that is known to have been never rooted. `stock`
+has run on one Laser, the fourth below, by its tester's account.
 
 That Echo is left with rooted Fire OS in slot A and TWRP in slot B's boot
 image. Its `uboot_b` and `system_b` still hold what the bundle route wrote
 there; [Restore stock](#restore-stock) puts stock back on both.
+
+**On a fourth Laser, on 2026-12-17**, reported by Toadvlr, from `b1bbf09` on
+Linux with the `check` default added by hand: without it `stock --device
+laser` stopped before any partition was written, which is fixed. The Alexa
+app said the Echo was on 8349. Three runs, as they were reported:
+
+- The first `unlock` wrote TWRP to slot B and stopped there: `boot_a` holds
+  a build no survey has read, so nothing was written to slot A. The
+  tester's own read-only checks agreed with the refusal. The partition
+  labels and sizes were valid, the recovery's hashes of the checked boot
+  range matched the host's, and neither that boot image nor `system_a`
+  matched any fingerprint they surveyed, while `system_b` matched the 8349
+  manifest exactly. What slot A held is not yet known. `boot_b` had been
+  replaced by TWRP by then, so which slot had been active could not be
+  told.
+- `stock --device laser`, from that TWRP, after the tester had backed up
+  `system`, `boot` and U-Boot on both slots and `misc`: all eight stages in
+  about 3 minutes 2 seconds, every partition written and the slot selection
+  read back. Its last line said the Echo waited in fastboot. It did not: a
+  cold boot brought up stock, the animation ended and the mute button
+  answered. That line is fixed.
+- `unlock --device laser` again, with Echo Dot Assist's layer,
+  `2026.12.17.022729`: all ten stages in about 5 minutes 44 seconds, the
+  writes verified, and rooted Fire OS came up with root adb. The tester
+  read the port running and its self-test passed, its ESPHome and web
+  interfaces up, Amazon's updater services stopped and Bluetooth
+  provisioning begun. Wi-Fi adoption, voice requests and everyday use were
+  not tried. No check was bypassed, by the tester's account.
+
+By the sequence reported, it was the **stock U-Boot** that started the TWRP
+of the third run: `stock` had written stock's U-Boot to both slots and read
+it back, the Echo cold-booted into stock, and the next run's TWRP came up.
+The tester does not say which bootloader started it, so that is recorded as
+following from the report. Whether the Echo had been rooted before, which
+would make the first run's TWRP the stock U-Boot's as well, is asked and
+not yet answered, as is what `boot_a` held; so is a TWRP fstab mapping
+issue the tester mentions.
 
 **Before it, on one unit on build 8349, on 2026-11-26**, by the route this
 one replaces, which wrote slot B from a bundle laser-os-builder made:
@@ -621,13 +666,17 @@ this route has built in. The unit took the 8349 loader and the whole slot B
 install, and came up with keyless root adb, SELinux enforcing, and slot A
 untouched. `--select-a` was not tried on it.
 
-So each piece of the route has now run on one Laser, and none on more. What
-that one run cannot vouch for:
+So each piece of the route has now run on one Laser at least: `unlock` and
+a layer on two, `stock` on one. What the runs on the first Laser cannot
+vouch for:
 
-- TWRP started by the **stock** U-Boot's recovery path. On the Laser that
-  ran, the rooted bootloader of the bundle route did the starting, from the
-  same code with one gate off. The path was read in the stock U-Boot's
-  disassembly on 2026-12-16, and has started a TWRP on no Echo.
+- TWRP started by the **stock** U-Boot's recovery path. On that Laser the
+  rooted bootloader of the bundle route did the starting, from the same
+  code with one gate off. The path was read in the stock U-Boot's
+  disassembly on 2026-12-16. On the fourth Laser, by the sequence its
+  tester reported, the stock U-Boot started the TWRP of the run after
+  `stock`; whether it started the first run's depends on what `uboot_b`
+  held, which is not yet known.
 
 Read on a computer, on 2026-12-16 and on 2026-12-17, with firebreak's own
 readers:

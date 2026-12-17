@@ -227,9 +227,12 @@ This project adheres to [Semantic Versioning](https://semver.org).
   the ring on the same Laser in a second run that day. The unlock ran from
   end to end on one Laser on 2026-12-17, on 8349, with the tree's recovery
   archive of the day before, on
-  an Echo the bundle route had rooted, with no build marked verified since
-  `stock` has run on none: the guide says what the runs showed and what has
-  run nowhere. Laser's TWRP release, `recovery-2026-12-17`, is published and
+  an Echo the bundle route had rooted. On a fourth Laser that day, by its
+  tester's account, an unlock stopped at a `boot_a` no survey has read,
+  `stock` put 8349 back on both slots with every write read back, and an
+  unlock with a layer rooted it: the first `stock` on a Laser. No build is
+  marked verified: the guide says what each run showed, on how many, and by
+  what. Laser's TWRP release, `recovery-2026-12-17`, is published and
   pinned: the runs above took its three files from a computer's cache,
   before it was, and the release's files hash to their pins. The bundle
   route it replaces rooted three, on 8349.
