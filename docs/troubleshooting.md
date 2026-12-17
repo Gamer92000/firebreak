@@ -96,6 +96,14 @@ has run on a Laser. What they rest on:
   answer](cannoli.md#if-twrp-does-not-answer) says; that has not yet been
   done on a Dot. No failing run has said what Windows listed, and firebreak's
   wait now does.
+- Where Windows lists nothing from the Echo after the loader wrote slot B,
+  the recovery may hold the checkout's line endings. Git for Windows checks
+  text files out as CRLF, and a checkout made before `.gitattributes` kept
+  the packed scripts LF keeps its CRLF copies after a pull, so
+  `git ls-files --eol firebreak/assets` then says `w/crlf` for a `bind.sh`
+  or a `usb.rc`. Delete `firebreak/assets` and check it out again with
+  `git checkout -- firebreak/assets`. The recovery is built anew on each
+  run, so nothing else has to be cleared.
 - Nothing is written while the Echo waits, and only slot B is written before
   it, so stock Fire OS is still in slot A.
 

@@ -41,7 +41,7 @@ These people reported, tested or changed firebreak. The README's
   the first pure-Python ext4 writer, on which `firebreak/ext4.py` is built
   ([#9](https://github.com/Gamer92000/gamer-firebreak/pull/9)). Found CRLF
   scripts in a Cannoli recovery built on Windows
-  ([#4](https://github.com/Gamer92000/gamer-firebreak/pull/4)).
+  ([#14](https://github.com/Gamer92000/gamer-firebreak/pull/14)).
 - [Julian Imhof](https://github.com/Gamer92000) asked for root adb that any
   computer can use, over USB and Wi-Fi
   ([#282](https://github.com/bboe/firebreak/pull/282)).

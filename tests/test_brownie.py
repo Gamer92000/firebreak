@@ -1138,8 +1138,9 @@ def test_the_asset_names_are_brownie_s() -> None:
         ("bind.sh", "brownie-usb.log"),
         ("leds.sh", "brownie-leds.log"),
     ):
-        text = (declaration.NAND.assets / script).read_text()
-        assert text.startswith("#!/sbin/sh\n")
+        held = declaration.NAND.assets / script
+        assert held.read_bytes().startswith(b"#!/sbin/sh\n")
+        text = held.read_text()
         assert log in text
         assert "cannoli" not in text.lower()
 
