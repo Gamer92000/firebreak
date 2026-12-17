@@ -1067,8 +1067,9 @@ def test_the_asset_names_are_cheesecake_s() -> None:
     assert usb.count(b"cheesecake-usb-bind") == 3  # started, named as a service, bound
     assert b"cannoli" not in usb.lower()
     assert b"brownie" not in usb.lower()
-    text = (declaration.NAND.assets / "bind.sh").read_text()
-    assert text.startswith("#!/sbin/sh\n")
+    bind = declaration.NAND.assets / "bind.sh"
+    assert bind.read_bytes().startswith(b"#!/sbin/sh\n")
+    text = bind.read_text()
     assert "cheesecake-usb.log" in text
     assert "cannoli" not in text.lower()
 

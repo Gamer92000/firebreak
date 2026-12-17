@@ -15,6 +15,9 @@ These people reported, tested or changed firebreak. The README's
   ([#245](https://github.com/bboe/firebreak/pull/245)).
 - [Bluecube](https://github.com/PurpFrame) reported a run with no cache
   directory ([#61](https://github.com/bboe/firebreak/issues/61)).
+- [BuroShi](https://github.com/BuroShi) reported a Cannoli whose TWRP did not
+  show on USB from a Windows checkout with CRLF scripts
+  ([#4](https://github.com/Gamer92000/gamer-firebreak/pull/4)).
 - Ddraiga reported a `report` on an Echo Dot (2nd Generation) in TWRP that
   could not tell which Echo it was
   ([#285](https://github.com/bboe/firebreak/pull/285)), and a stop with no
@@ -40,7 +43,9 @@ These people reported, tested or changed firebreak. The README's
   the Windows flash stop and wrote its fix with the Windows driver notes
   ([#8](https://github.com/Gamer92000/gamer-firebreak/pull/8)), and wrote
   the first pure-Python ext4 writer, on which `firebreak/ext4.py` is built
-  ([#9](https://github.com/Gamer92000/gamer-firebreak/pull/9)).
+  ([#9](https://github.com/Gamer92000/gamer-firebreak/pull/9)). Found CRLF
+  scripts in a Cannoli recovery built on Windows
+  ([#14](https://github.com/Gamer92000/gamer-firebreak/pull/14)).
 - [Julian Imhof](https://github.com/Gamer92000) asked for root adb that any
   computer can use, over USB and Wi-Fi
   ([#282](https://github.com/bboe/firebreak/pull/282)).

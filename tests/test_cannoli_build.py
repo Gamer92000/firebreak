@@ -368,8 +368,29 @@ def test_the_packaged_recipes_and_assets_are_complete() -> None:
     usb = (cannoli_build.ASSETS / "usb.rc").read_bytes()
     assert usb.count(b"${ro.serialno}") == 1
     assert b"@SERIAL@" not in usb
-    # as text: a Windows checkout ends its lines with CRLF
-    assert (cannoli_build.ASSETS / "bind.sh").read_text().startswith("#!/sbin/sh\n")
+    assert (cannoli_build.ASSETS / "bind.sh").read_bytes().startswith(b"#!/sbin/sh\n")
+
+
+def test_the_packed_scripts_hold_no_carriage_return() -> None:
+    # Git for Windows checks text files out as CRLF where .gitattributes does not keep
+    # them LF, and a recovery that packed them starts its script `#!/sbin/sh\r`
+    assets = cannoli_build.ASSETS.parent
+    scripts = sorted(
+        path for path in assets.glob("*/*") if path.suffix in {".sh", ".rc"}
+    )
+    assert [path.relative_to(assets).as_posix() for path in scripts] == [
+        "brownie/bind.sh",
+        "brownie/leds.sh",
+        "brownie/usb.rc",
+        "cannoli/bind.sh",
+        "cannoli/usb.rc",
+        "cheesecake/bind.sh",
+        "cheesecake/usb.rc",
+        "laser/bind.sh",
+        "laser/usb.rc",
+    ]
+    for path in scripts:
+        assert b"\r" not in path.read_bytes(), path
 
 
 def test_write_cpio_keeps_every_header_and_round_trips() -> None:

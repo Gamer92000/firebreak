@@ -367,6 +367,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- The scripts and `usb.rc` files that firebreak packs into a recovery stay LF
+  in a Windows checkout with `core.autocrlf=true`, which wrote them as CRLF.
+  A Cannoli recovery built from such a checkout never showed on USB.
+  [BuroShi](https://github.com/BuroShi) reported it
+  ([#4](https://github.com/Gamer92000/gamer-firebreak/pull/4)), and
+  [Jonas Wolf](https://github.com/jwtue) found the CRLF lines in a built
+  image.
 - The last line of `stock` on a loader Echo, a Cannoli, Brownie, Cheesecake
   or Laser, no longer says the Echo waits in fastboot. Its restore ends by
   restarting the Echo into stock Fire OS, and the line went by the flag

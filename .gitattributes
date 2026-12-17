@@ -1,0 +1,2 @@
+firebreak/assets/**/*.rc text eol=lf
+firebreak/assets/**/*.sh text eol=lf

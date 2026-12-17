@@ -1574,8 +1574,8 @@ def test_the_asset_names_are_laser_s() -> None:
     assert usb.count(b"Laser-TWRP") == 1
     assert usb.count(b"laser-usb-bind") == 3  # started, named as a service, bound
     bind = declaration.NAND.assets / "bind.sh"
+    assert bind.read_bytes().startswith(b"#!/sbin/sh\n")
     text = bind.read_text()
-    assert text.startswith("#!/sbin/sh\n")
     assert "laser-usb.log" in text
     for asset in ("usb.rc", "bind.sh"):
         said = (declaration.NAND.assets / asset).read_text().lower()
