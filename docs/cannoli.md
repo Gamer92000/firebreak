@@ -217,8 +217,9 @@ A manifest names four things:
   `magiskpolicy` prints them and writes statements to apply.
 
 > [!WARNING]
-> A mirror script runs on this computer, as firebreak does. Take a layer
-  from somewhere you trust, as you take the port itself.
+> A layer's files go into the Echo's system, and its mirror script runs in
+  the Echo's recovery, on no computer. Take a layer from somewhere you
+  trust, as you take the port itself.
 
 What a layer puts in is checked like the rest: the files it added are among
 those the Echo's kernel reads back before anything is written. The format is

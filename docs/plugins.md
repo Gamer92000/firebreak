@@ -355,7 +355,8 @@ the recovery image, is made from those; so is the rooted system image, which a
 first. A port goes on as a layer (`firebreak/overlay.py`, `--overlay`), the one
 thing a run takes that is not pinned: its manifest is checked as it is read, and
 names the one Fire OS build the layer is made for, which `unlock` puts on the
-Echo; its mirror scripts run on the computer, so it is the user's to trust.
+Echo; its mirror scripts run in the Echo's recovery, on no computer, and a
+layer is the user's to trust for what it puts into the Echo.
 
 The table asks the questions the route needs: before the first write, about
 the eFuse, and about the bootloader. The state `stale-twrp`, a TWRP on a

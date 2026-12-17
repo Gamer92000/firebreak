@@ -187,14 +187,14 @@ This project adheres to [Semantic Versioning](https://semver.org).
   made for (`build`, as `firebreak builds` names it), files to add, each
   taking the owner and SELinux label of a node the image holds, init files
   to import, and policy steps after firebreak's root rules, statements for
-  `magiskpolicy` or a mirror script that runs on the computer. A layer must
-  name its build, and may name only one `unlock` roots where it stands, the
-  same in every layer: `unlock` puts that build on the Echo before it bakes
-  the layer in, whatever the Echo held, and says so where the Echo ran
-  another. A layer that names none, another build, or not what an earlier
-  one did stops the command before the Echo is touched. Echo Dot Assist
-  ships one beside its update bundle. Without a layer the image is plain
-  rooted stock.
+  `magiskpolicy` or a mirror script that runs in the Echo's recovery. A
+  layer must name its build, and may name only one `unlock` roots where it
+  stands, the same in every layer: `unlock` puts that build on the Echo
+  before it bakes the layer in, whatever the Echo held, and says so where
+  the Echo ran another. A layer that names none, another build, or not what
+  an earlier one did stops the command before the Echo is touched. Echo Dot
+  Assist ships one beside its update bundle. Without a layer the image is
+  plain rooted stock.
 - `unlock --device laser` declares the same route for an Echo (4th
   Generation) on NS6575/8349, `preloader-laser-v1.0.0`, with nothing to
   build: the OS builder's bundle is no longer taken, and `--bundle` is
@@ -345,6 +345,19 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- A layer's mirror script runs in the Echo's recovery, where `magiskpolicy`
+  runs, and on no computer. It was run on the computer with `sh`, which a
+  Windows desktop has none of on its PATH, so an `unlock` given a layer whose
+  policy named one stopped while patching the policy in TWRP, with nothing
+  written to slot A, at `a mirror script of the layer did not run`.
+  Recovery's shell is mksh with toybox 0.7.6's `sed` and `tr` and a `grep`
+  of its own: what Echo Dot Assist's script needs. In recovery it has run on
+  no Echo. A mirror script with a carriage return is refused as its layer is
+  read. Reported by [Jonas Wolf](https://github.com/jwtue), who put Git's
+  `usr\bin` on PATH
+  ([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)), and by
+  [Reddol](https://github.com/Arjenlodder), who ran the script through WSL
+  ([#4](https://github.com/Gamer92000/gamer-firebreak/pull/4)).
 - A run that starts a stage from the state it ends in, as a rooted Echo
   rooted again or a Dot taken back in through its loader does, counts the
   stages after it and fetches what they need up front, where its step
@@ -367,19 +380,6 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
-- A layer's mirror script runs on Windows. It is run with `sh`, which a
-  Windows desktop has none of on its PATH, so an `unlock` given a layer
-  whose policy named one stopped while patching the policy in TWRP, with
-  nothing written to slot A, at `a mirror script of the layer did not run`.
-  `overlay.shell` takes the `sh` on PATH, and on Windows the `sh.exe` of a
-  Git for Windows where none is, by the `git` on PATH or in the folders it
-  is installed in; where it finds none, the run stops and names the fix.
-  Run on a computer and on no Echo, and the lookup has run on no Windows
-  machine. Reported by [Jonas Wolf](https://github.com/jwtue), who put Git's
-  `usr\bin` on PATH
-  ([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)), and by
-  [Reddol](https://github.com/Arjenlodder), who ran the script through WSL
-  ([#4](https://github.com/Gamer92000/gamer-firebreak/pull/4)).
 - The scripts and `usb.rc` files that firebreak packs into a recovery stay LF
   in a Windows checkout with `core.autocrlf=true`, which wrote them as CRLF.
   A Cannoli recovery built from such a checkout never showed on USB.

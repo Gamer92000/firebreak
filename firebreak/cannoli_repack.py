@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 from firebreak import ext4, overlay, squashfs
 from firebreak.plugin import ROOT_MOUNT, ROOT_RULES, STOCK_MOUNT
 from firebreak.ubi import Recovery, require
-from firebreak.ui import passed, say
+from firebreak.ui import FatalError, passed, say
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -42,6 +42,7 @@ LINKER = (
     "if [ ! -x /system/bin/linker ]; then mkdir -p /system/bin;"
     " ln -sf /sbin/linker /system/bin/linker; fi"
 )
+MIRROR_SECONDS = 120  # given to a layer's mirror script
 POLICY = "/tmp/firebreak-policy"  # ruff: ignore[hardcoded-temp-file]
 PROPERTIES = ((b"ro.secure", b"0"), (b"ro.debuggable", b"1"), (b"ro.adb.secure", b"0"))
 ROOTED_RC = (
@@ -114,12 +115,46 @@ def imports_firebreak(text: bytes) -> bytes:
     return text + b"\nimport /init.firebreak.rc\n"
 
 
+def mirrored(
+    recovery: Recovery, held: pathlib.Path, index: int, script: bytes
+) -> bytes:
+    """Run a layer's mirror script in recovery, on the rules magiskpolicy prints there.
+
+    Args:
+        recovery: The Echo's recovery.
+        held: A directory of the computer, for what goes to recovery.
+        index: The policy step, which names the script's files in recovery.
+        script: The mirror script.
+
+    Returns:
+        The statements the script writes.
+
+    Raises:
+        FatalError: When the script fails, is cut off, or writes nothing.
+
+    """
+    at = POLICY + f"/{index}"
+    push(recovery, held, f"{index}.sh", script)
+    recovery.shell(f"{run('--print-rules')} > {POLICY}/printed")
+    try:
+        recovery.shell(
+            f"sh {at}.sh {POLICY}/printed > {at}.rules", timeout=MIRROR_SECONDS
+        )
+    except FatalError as error:
+        raise FatalError(
+            message="a mirror script of the layer did not run: " + error.message
+        ) from error
+    statements = recovery.command("exec-out", "cat " + at + ".rules")
+    require(statements.strip() != b"", "a mirror script of the layer wrote no rules")
+    return statements
+
+
 # Patches the stock policy with magiskpolicy in recovery, by the chain in order.
 #
 # magiskpolicy is Android's, so recovery runs it, on files in its memory: the stock
 # policy, then each step's statements, as the OS builder ran it under emulation. A
-# mirror step's script runs here, on the rules magiskpolicy prints. Returns the
-# patched policy's bytes.
+# mirror step's script runs in recovery too, on the rules magiskpolicy prints. Returns
+# the patched policy's bytes.
 def policy(
     recovery: Recovery,
     stock: bytes,
@@ -137,8 +172,7 @@ def policy(
         for index, (kind, data) in enumerate(chain):
             statements = data
             if kind == overlay.MIRROR:
-                printed = recovery.command("exec-out", run("--print-rules"))
-                statements = overlay.mirrored(data, printed)
+                statements = mirrored(recovery, held, index, data)
             push(recovery, held, f"{index}.rules", statements)
             step = run(f"--apply {index}.rules --save sepolicy.new")
             output = recovery.shell(step + " 2>&1")

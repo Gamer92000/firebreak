@@ -2,17 +2,17 @@ from __future__ import annotations
 
 import io
 import json
+import pathlib
+import shutil
+import subprocess
+import tempfile
 import zipfile
-from typing import TYPE_CHECKING
 
 import pytest
 
 from firebreak import cannoli_repack as repack
-from firebreak import overlay, squashfs
+from firebreak import overlay, squashfs, ubi
 from firebreak.ui import FatalError
-
-if TYPE_CHECKING:
-    import pathlib
 
 AT = repack.POLICY + "/"
 ENGINE = b"service update_engine /system/bin/update_engine\n"
@@ -38,6 +38,7 @@ FSTAB = (
 LABEL = (b"security.selinux", b"u:object_r:system_file:s0")
 OTAD = b"service otad /system/bin/otad\n    class late_start\n"
 PROPS = b"ro.secure=1\nro.debuggable=0\nro.adb.secure=1\nro.build.id=NS6575\n"
+SH = shutil.which("sh")
 STOCK = {
     "default.prop": PROPS,
     "fstab.mt8519": FSTAB,
@@ -50,6 +51,9 @@ STOCK = {
     "system/etc/init/on_demand_update_engine.rc": ENGINE,
 }
 HEADER = STOCK["sepolicy"][:8]
+WITH_SH = pytest.mark.skipif(
+    SH is None, reason="the stand-in runs a mirror script with sh"
+)
 
 
 class Echo:
@@ -57,7 +61,8 @@ class Echo:
 
     magiskpolicy is stood in for: the statements of a step are appended to the
     policy, behind `header` where it begins; and `--print-rules` prints the policy as
-    it stands.
+    it stands. A layer's mirror script runs for real, with this computer's `sh`, on
+    the files recovery holds.
     """
 
     def __init__(self) -> None:
@@ -66,25 +71,64 @@ class Echo:
         self.said = ""  # what magiskpolicy says of a step
         self.header = HEADER
         self.steps = 0
+        self.work = tempfile.TemporaryDirectory()  # where the mirror script runs
 
     def command(self, *arguments: str, _timeout: int = 180) -> bytes:
         self.actions.append(("command", *arguments))
-        if "--print-rules" in arguments[-1]:
-            return self.held[AT + "sepolicy"]
         return self.held[arguments[-1].partition("cat ")[2]]
+
+    def mirror(self, command: str, seconds: int) -> None:
+        """Run the layer's script as recovery is asked to, and hold what it wrote.
+
+        Raises:
+            FatalError: When the script fails, or does not finish in `seconds`.
+
+        """
+        _, script, printed, _redirect, output = command.split()
+        work = pathlib.Path(self.work.name)
+        for remote in (script, printed):
+            (work / remote.rsplit("/", 1)[1]).write_bytes(self.held[remote])
+        try:
+            done = subprocess.run(
+                [
+                    "sh",
+                    *(
+                        str(work / remote.rsplit("/", 1)[1])
+                        for remote in (script, printed)
+                    ),
+                ],
+                capture_output=True,
+                check=False,
+                timeout=seconds,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise FatalError(message="TWRP " + ubi.FAILED) from error
+        said = done.stderr.decode().strip().splitlines()
+        if done.returncode:
+            raise FatalError(
+                message="Recovery command failed or its response was truncated: "
+                + (said[-1] if said else "")
+            )
+        self.held[output] = done.stdout
 
     def push(self, path: pathlib.Path, remote: str) -> None:
         self.actions.append(("push", path.name, remote))
         self.held[remote] = path.read_bytes()
 
-    def shell(self, command: str, _timeout: int = 180) -> str:
+    def shell(self, command: str, timeout: int = 180) -> str:
         self.actions.append(("shell", command))
         if "./magiskpolicy" in command and "--apply" in command:
             rules = self.held[AT + command.split("--apply ", 1)[1].split(" ", 1)[0]]
-            body = self.held[AT + "sepolicy"][len(HEADER) :] if self.steps else b""
+            body = self.held[AT + "sepolicy"][len(self.header) :] if self.steps else b""
             self.held[AT + "sepolicy.new"] = self.header + body + rules
             self.steps += 1
             return self.said
+        if command.startswith(f"cd {repack.POLICY} ") and "--print-rules" in command:
+            self.held[AT + "printed"] = self.held[AT + "sepolicy"]
+            return ""
+        if command.startswith("sh "):
+            self.mirror(command, timeout)
+            return ""
         if command.startswith("mv "):
             _, source, target = command.split()
             self.held[target] = self.held.pop(source)
@@ -120,7 +164,10 @@ def file(content: bytes) -> squashfs.Node:
 
 
 def layer(
-    tmp_path: pathlib.Path, *steps: dict, path: str = "system/demo/tool"
+    tmp_path: pathlib.Path,
+    *steps: dict,
+    path: str = "system/demo/tool",
+    script: bytes = b'#!/bin/sh\ncat "$1"\n',
 ) -> overlay.Overlay:
     """Give a layer: a file at `path` looking like adbd's node, an init file it imports.
 
@@ -151,7 +198,7 @@ def layer(
         zipped.writestr("tool", b"#!/system/bin/sh\n")
         zipped.writestr("demo.rc", b"service demo /system/bin/tool\n")
         zipped.writestr("demo.rules", b"allow demo demo process *\n")
-        zipped.writestr("mirror.sh", b'#!/bin/sh\ncat "$1"\n')
+        zipped.writestr("mirror.sh", script)
     source = tmp_path / "demo.zip"
     source.write_bytes(held.getvalue())
     return overlay.load(source)
@@ -202,6 +249,46 @@ def test_a_layer_s_file_that_is_already_in_the_image_is_refused(
     assert ("push", "0.rules", AT + "0.rules") in echo.actions
 
 
+@WITH_SH
+def test_a_layer_s_mirror_script_is_cut_off_after_its_seconds(
+    tmp_path: pathlib.Path, inputs: dict, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(repack, "MIRROR_SECONDS", 1)
+    slow = layer(tmp_path, {"mirror": "mirror.sh"}, script=b"#!/bin/sh\nsleep 20\n")
+    with pytest.raises(FatalError, match=r"did not run: .*ADB operation failed"):
+        build(inputs, Echo(), (slow,))
+
+
+@WITH_SH
+def test_a_layer_s_mirror_script_that_fails_stops_the_repack(
+    tmp_path: pathlib.Path, inputs: dict
+) -> None:
+    failing = layer(
+        tmp_path,
+        {"mirror": "mirror.sh"},
+        script=b"#!/bin/sh\necho failed here >&2; exit 1\n",
+    )
+    echo = Echo()
+    with pytest.raises(FatalError, match=r"did not run: .*failed here"):
+        build(inputs, echo, (failing,))
+    # Firebreak's own rules are the first step; the layer's script is the second.
+    assert ("push", "1.sh", AT + "1.sh") in echo.actions
+    assert ("push", "1.rules", AT + "1.rules") not in echo.actions
+
+
+@WITH_SH
+def test_a_layer_s_mirror_script_that_writes_nothing_stops_the_repack(
+    tmp_path: pathlib.Path, inputs: dict
+) -> None:
+    for script in (b"#!/bin/sh\n", b"#!/bin/sh\nprintf '  \\n'\n"):
+        silent = layer(tmp_path, {"mirror": "mirror.sh"}, script=script)
+        with pytest.raises(
+            FatalError, match=r"mirror script of the layer wrote no rules$"
+        ):
+            build(inputs, Echo(), (silent,))
+
+
+@WITH_SH
 def test_a_layer_s_policy_chain_files_and_imports_are_baked_in(
     tmp_path: pathlib.Path, inputs: dict
 ) -> None:
@@ -214,9 +301,12 @@ def test_a_layer_s_policy_chain_files_and_imports_are_baked_in(
     first = repack.ROOT_RULES + b"allow demo demo process *\n"
     printed = HEADER + first
     assert tree.at("sepolicy").content == HEADER + first + printed
-    assert ("command", "exec-out", repack.run("--print-rules")) in echo.actions
-    mirrored = repack.run("--apply 2.rules --save sepolicy.new") + " 2>&1"
-    assert ("shell", mirrored) in echo.actions
+    assert ("shell", f"{repack.run('--print-rules')} > {AT}printed") in echo.actions
+    assert ("push", "2.sh", AT + "2.sh") in echo.actions
+    assert ("shell", f"sh {AT}2.sh {AT}printed > {AT}2.rules") in echo.actions
+    assert ("command", "exec-out", "cat " + AT + "2.rules") in echo.actions
+    applied = repack.run("--apply 2.rules --save sepolicy.new") + " 2>&1"
+    assert ("shell", applied) in echo.actions
     tool = tree.at("system/demo/tool")
     assert (tool.content, tool.mode, tool.xattrs) == (
         b"#!/system/bin/sh\n",

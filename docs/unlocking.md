@@ -4625,19 +4625,24 @@ each with its place and mode and a node of the image to take its owner and
 SELinux label from; init files to import after firebreak's own; and policy
 steps after the root rules, either statements for `magiskpolicy` or a
 mirror script, which is handed the policy's rules as the tool prints them
-and writes statements to apply. A mirror script runs on the computer
-firebreak runs on, as the PC builder ran Echo Dot Assist's, under the `sh`
-on PATH (`overlay.shell`); on Windows, where a desktop has none, under the
-`sh.exe` of a Git for Windows, by the `git` on PATH or in the folders it is
-installed in. Where none is found, the run stops and names the fix: it said
-`a mirror script of the layer did not run`, which told nothing of what was
-missing, and two runs on Windows stopped there on 2026-12-17, one putting
-Git's `usr\bin` on PATH, the other running it through WSL. The manifest is
-checked as it is read: paths relative and inside the image, modes, members
-present, at most so many of each, a build `unlock` roots where it stands
-and the same in every layer, and the layers are read when the command is
-parsed, so one that cannot be read stops the run before the Echo is
-touched. A layer must name its build, since a port is built against one
+and writes statements to apply. A mirror script runs in the Echo's recovery,
+where `magiskpolicy` runs: recovery prints the policy into a file there, the
+script runs on it, and firebreak applies what it wrote. It ran on the
+computer, as the PC builder ran Echo Dot Assist's, under `sh`, which a
+Windows desktop has none of on its PATH, and two runs on Windows stopped
+there on 2026-12-17 at `a mirror script of the layer did not run`, one
+putting Git's `usr\bin` on PATH, the other running it through WSL. The Echo
+is where such a script was written to run: Echo Dot Assist runs its own on
+the Echo under Fire OS's toybox, and TWRP's shell is mksh with toybox 0.7.6's
+`sed` and `tr` and a `grep` of its own, in each of the four recoveries. In
+recovery it has run on no Echo.
+The manifest is checked as it is read: paths relative and inside the image,
+modes, members present, at most so many of each, no carriage return in a
+mirror script, such as a Windows checkout gives its text files and a shell
+reads as part of a word, a build `unlock` roots where it stands and the same
+in every layer, and the layers are read when the command is parsed, so one
+that cannot be read stops the run before the Echo is touched. A layer must
+name its build, since a port is built against one
 system's programs, and a layer that names none is refused: where that is
 not the build the Echo runs, `unlock` puts it on the Echo before it bakes
 the layer in, and says so, in the question before its first write. A layer
