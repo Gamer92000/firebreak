@@ -13,6 +13,7 @@ from firebreak import cache, cannoli, fireos, identify, route, stock, twrp, unlo
 from firebreak.devices import BISCUIT, DONUT, RADAR, TARGETS, biscuit, radar
 from firebreak.devices import cannoli as declaration
 from firebreak.devices.biscuit import BUILDS
+from firebreak.devices.laser import LASER
 from firebreak.devices.rook import ROOK
 from firebreak.plugin import Author, ClearBoot0Header, Device
 
@@ -872,6 +873,26 @@ def test_a_restore_left_for_fastboot_that_never_arrives_still_fails(
     run.tick = route.WAIT / 2
     with pytest.raises(route.FatalError, match="stock 8149 has not started 10 minutes"):
         route.root()
+
+
+def test_a_restore_on_a_laser_never_says_the_echo_waits_in_fastboot(
+    *, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, run: Run
+) -> None:
+    run.target(build="8349", device=LASER, name="stock")
+    monkeypatch.setattr(name="fastboot", target=route.SESSION, value=True)
+    twrp = route.State.UNLOCKED_TWRP
+    table = {
+        twrp: route.Stage(run=lambda: None, steps=8, then=route.State.STOCK_BOOTED)
+    }
+    monkeypatch.setattr(name="stages", target=route, value=lambda: table)
+    run.states = [twrp, route.State.NONE]
+    route.root()
+    out = " ".join(capsys.readouterr().out.split())
+    assert (
+        "Stock 8349 is written, and the Amazon Echo (4th Generation) is rebooting into"
+        " it." in out
+    )
+    assert "waits in fastboot" not in out
 
 
 def test_a_restore_whose_echo_stays_off_usb_ends_once_it_is_written(

@@ -14,7 +14,13 @@ from firebreak.android.gpt import SECTOR_SIZE, gpt_intact, stock_gpt
 from firebreak.android.ota import extract
 from firebreak.bootrom_step import stock_preloader
 from firebreak.cache import CACHE, digest
-from firebreak.devices import ADB_OFF_BUILDS, BUILDS, FIREOS5_BUILDS, biscuit
+from firebreak.devices import (
+    ADB_OFF_BUILDS,
+    BUILDS,
+    FIREOS5_BUILDS,
+    LOADER_UNLOCKS,
+    biscuit,
+)
 from firebreak.host import (
     DOT_TEMPORARY_DIRECTORY,
     adb_shell,
@@ -292,7 +298,11 @@ def counted(*, left: int, touched: threading.Event) -> bool:
 
 
 def ends_in_fastboot() -> bool:
-    return SESSION.fastboot and not ARGUMENTS.target.device.fastboot_command
+    return (
+        SESSION.fastboot
+        and not ARGUMENTS.target.device.fastboot_command
+        and ARGUMENTS.target.device not in LOADER_UNLOCKS
+    )
 
 
 def known_twrp(*, version: str) -> None:

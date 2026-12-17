@@ -2372,6 +2372,13 @@ locked fastboot gets the fastbrick, and in any TWRP the restore runs.
 
 - A restore ends with `adb reboot bootloader`, so the next run needs no button
   held. `--end-in-fireos` starts the Fire OS instead. Only `stock` takes it.
+- The restore of a loader Echo, a Cannoli, Brownie, Cheesecake or Laser,
+  ends with its own restart into stock Fire OS, the last step of its plan,
+  whichever way it was asked: it never waits in fastboot, and
+  `--end-in-fireos` changes nothing on it. The run's last line still went by
+  the flag, so a plain `stock` on any of them said the Echo waited in
+  fastboot as it started Fire OS. It was reported on 2026-12-17, on one
+  Laser, and the line now says the Echo is rebooting into stock.
 - A device that names a `fastboot_command` ends in the firmware whichever way
   it was asked, because that command is its unlock's bootloader and a restore
   has just written Amazon's over it. donut is the one: `bootonce-bootloader`

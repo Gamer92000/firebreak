@@ -351,6 +351,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- The last line of `stock` on a loader Echo, a Cannoli, Brownie, Cheesecake
+  or Laser, no longer says the Echo waits in fastboot. Its restore ends by
+  restarting the Echo into stock Fire OS, and the line went by the flag
+  alone: on 2026-12-17 one Laser ran `stock` without `--end-in-fireos`, said
+  it waited in fastboot, and cold-booted into Fire OS (issue 11). The line
+  now says the Echo is rebooting into stock, with the note that its stock
+  build starts with adb off.
 - `stock --device laser` no longer stops before any partition is written
   with `AttributeError: 'Namespace' object has no attribute 'check'`. The
   run read Laser's `--check` off every command line named for a Laser,

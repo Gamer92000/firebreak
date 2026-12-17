@@ -12,12 +12,14 @@ import pytest
 
 from firebreak import stock
 from firebreak.android.gpt import Partition
-from firebreak.devices import BISCUIT, DONUT, RADAR, TARGETS
+from firebreak.devices import BISCUIT, DONUT, LOADER_UNLOCKS, RADAR, TARGETS
 from firebreak.survey import PROPERTIES
 from firebreak.ui import FatalError
 
 if TYPE_CHECKING:
     from conftest import FakeAdb
+
+    from firebreak.plugin import Device
 
 BOOT0_SECTORS = 8
 PARTITIONS = {
@@ -173,6 +175,17 @@ def test_a_fire_os_5_restore_reboots_without_waiting(
     )
     assert "restarting into stock 5.5.5.4" in stock.PROGRESS.line
     assert restored.asked[-1][-1] == "reboot"
+
+
+@pytest.mark.parametrize("device", list(LOADER_UNLOCKS), ids=lambda each: each.name)
+def test_a_loader_echo_s_restore_ends_in_fire_os_whatever_was_asked(
+    *, device: Device, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(name="fastboot", target=stock.SESSION, value=True)
+    monkeypatch.setattr(
+        name="target", target=stock.ARGUMENTS, value=TARGETS[device]["stock"]
+    )
+    assert stock.ends_in_fastboot() is False
 
 
 def test_a_restore_can_leave_the_dot_in_fastboot(
