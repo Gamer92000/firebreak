@@ -740,6 +740,7 @@ def parsed() -> argparse.Namespace:
     options = parser.parse_args()
     for option, default in (
         ("build", ""),
+        ("check", False),
         ("device", None),
         ("directory", ""),
         ("end_in_fireos", False),

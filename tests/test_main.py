@@ -200,6 +200,59 @@ def test_a_flag_is_refused_on_a_command_that_does_not_take_it(
     assert message in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    argnames=("arguments", "own"),
+    argvalues=[
+        (["stock"], (False, False, False)),
+        (["unlock"], (False, False, False)),
+        (["unlock", "--check"], (True, False, False)),
+        (["unlock", "--select-b"], (False, False, True)),
+    ],
+    ids=["stock", "unlock", "check", "select-b"],
+)
+def test_a_laser_s_options_are_parsed_on_stock_as_on_unlock(
+    *,
+    arguments: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    own: tuple[bool, bool, bool],
+) -> None:
+    monkeypatch.setattr(
+        name="argv", target=sys, value=["firebreak", *arguments, "--device", "laser"]
+    )
+    options = main.parsed()
+    assert (options.check, options.select_a, options.select_b) == own
+
+
+@pytest.mark.parametrize(
+    argnames=("build", "wanted"),
+    argvalues=[([], ""), (["8349"], "8349")],
+    ids=["no-build", "8349"],
+)
+def test_a_laser_s_stock_run_is_dispatched_to_its_restore_and_never_to_the_rescue(
+    *, build: list[str], monkeypatch: pytest.MonkeyPatch, wanted: str
+) -> None:
+    laser = main.DEVICES["laser"]
+    ran(device=laser, monkeypatch=monkeypatch)
+    restored: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        name="stock_build",
+        target=main,
+        value=lambda **options: restored.append(options),
+    )
+    monkeypatch.setattr(
+        name="rescue", target=main.laser, value=lambda **_: pytest.fail("rescued")
+    )
+    monkeypatch.setattr(
+        name="argv",
+        target=sys,
+        value=["firebreak", "stock", *build, "--device", "laser"],
+    )
+    with pytest.raises(SystemExit):
+        main.cli()
+    assert restored == [{"device": laser, "force": False, "wanted": wanted}]
+    assert main.ARGUMENTS.target.device is laser
+
+
 def test_a_loader_route_named_with_device_waits_for_no_echo_on_usb(
     *, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -420,6 +473,42 @@ def test_insecure_adb_reaches_an_unlock(
     with pytest.raises(SystemExit):
         main.cli()
     assert main.ARGUMENTS.insecure_adb is True
+
+
+@pytest.mark.parametrize(
+    argnames=("arguments", "rescued"),
+    argvalues=[
+        (["--check"], {"check": True, "force": False, "select": "a", "serial": None}),
+        (
+            ["--select-a"],
+            {"check": False, "force": False, "select": "a", "serial": None},
+        ),
+        (
+            ["--force", "--serial", "TEST1234", "--select-b"],
+            {"check": False, "force": True, "select": "b", "serial": "TEST1234"},
+        ),
+    ],
+    ids=["check", "select-a", "select-b"],
+)
+def test_laser_s_check_and_selection_reach_the_rescue(
+    *,
+    arguments: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    rescued: dict[str, object],
+) -> None:
+    ran(device=main.DEVICES["laser"], monkeypatch=monkeypatch)
+    asked: list[dict[str, object]] = []
+    monkeypatch.setattr(
+        name="rescue", target=main.laser, value=lambda **options: asked.append(options)
+    )
+    monkeypatch.setattr(name="root", target=main, value=lambda: pytest.fail("rooted"))
+    monkeypatch.setattr(
+        name="argv",
+        target=sys,
+        value=["firebreak", "unlock", "--device", "laser", *arguments],
+    )
+    main.cli()
+    assert asked == [rescued]
 
 
 def test_no_newer_release_says_nothing(

@@ -351,6 +351,14 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- `stock --device laser` no longer stops before any partition is written
+  with `AttributeError: 'Namespace' object has no attribute 'check'`. The
+  run read Laser's `--check` off every command line named for a Laser,
+  where only `unlock` takes it, and the parser leaves it out on `stock`.
+  That was reported on 2026-12-17 as issue 10, from a Laser in TWRP, and
+  the restoration ran to its end on it with the default added locally.
+  The tests now parse Laser's options and dispatch both commands through
+  the command line, on no Echo.
 - A rerun of `unlock` on a computer that holds an earlier run's backup of
   the Echo no longer stops at the backup with `Resume requires the same
   image bundle` when the recovery release has changed since (2026-12-17,
