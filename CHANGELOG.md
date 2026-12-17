@@ -367,6 +367,19 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Fixed
 
+- A layer's mirror script runs on Windows. It is run with `sh`, which a
+  Windows desktop has none of on its PATH, so an `unlock` given a layer
+  whose policy named one stopped while patching the policy in TWRP, with
+  nothing written to slot A, at `a mirror script of the layer did not run`.
+  `overlay.shell` takes the `sh` on PATH, and on Windows the `sh.exe` of a
+  Git for Windows where none is, by the `git` on PATH or in the folders it
+  is installed in; where it finds none, the run stops and names the fix.
+  Run on a computer and on no Echo, and the lookup has run on no Windows
+  machine. Reported by [Jonas Wolf](https://github.com/jwtue), who put Git's
+  `usr\bin` on PATH
+  ([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)), and by
+  [Reddol](https://github.com/Arjenlodder), who ran the script through WSL
+  ([#4](https://github.com/Gamer92000/gamer-firebreak/pull/4)).
 - The scripts and `usb.rc` files that firebreak packs into a recovery stay LF
   in a Windows checkout with `core.autocrlf=true`, which wrote them as CRLF.
   A Cannoli recovery built from such a checkout never showed on USB.

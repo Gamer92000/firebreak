@@ -4626,7 +4626,13 @@ SELinux label from; init files to import after firebreak's own; and policy
 steps after the root rules, either statements for `magiskpolicy` or a
 mirror script, which is handed the policy's rules as the tool prints them
 and writes statements to apply. A mirror script runs on the computer
-firebreak runs on, as the PC builder ran Echo Dot Assist's. The manifest is
+firebreak runs on, as the PC builder ran Echo Dot Assist's, under the `sh`
+on PATH (`overlay.shell`); on Windows, where a desktop has none, under the
+`sh.exe` of a Git for Windows, by the `git` on PATH or in the folders it is
+installed in. Where none is found, the run stops and names the fix: it said
+`a mirror script of the layer did not run`, which told nothing of what was
+missing, and two runs on Windows stopped there on 2026-12-17, one putting
+Git's `usr\bin` on PATH, the other running it through WSL. The manifest is
 checked as it is read: paths relative and inside the image, modes, members
 present, at most so many of each, a build `unlock` roots where it stands
 and the same in every layer, and the layers are read when the command is

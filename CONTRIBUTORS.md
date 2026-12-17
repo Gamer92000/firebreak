@@ -45,7 +45,9 @@ These people reported, tested or changed firebreak. The README's
   the first pure-Python ext4 writer, on which `firebreak/ext4.py` is built
   ([#9](https://github.com/Gamer92000/gamer-firebreak/pull/9)). Found CRLF
   scripts in a Cannoli recovery built on Windows
-  ([#14](https://github.com/Gamer92000/gamer-firebreak/pull/14)).
+  ([#14](https://github.com/Gamer92000/gamer-firebreak/pull/14)), and
+  reported that a layer's mirror script found no `sh` on Windows
+  ([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)).
 - [Julian Imhof](https://github.com/Gamer92000) asked for root adb that any
   computer can use, over USB and Wi-Fi
   ([#282](https://github.com/bboe/firebreak/pull/282)).
@@ -56,6 +58,10 @@ These people reported, tested or changed firebreak. The README's
   button held.
 - [Peter Petrov](https://github.com/dilirity) proposed the Homebrew uv formula
   ([#187](https://github.com/bboe/firebreak/pull/187)).
+- [Reddol](https://github.com/Arjenlodder) tested `main` on Windows after
+  #14 and had TWRP answer without #4's changes, and reported that a layer's
+  mirror script found no `sh` there
+  ([#4](https://github.com/Gamer92000/gamer-firebreak/pull/4)).
 - [Th0masMa](https://github.com/Th0masMa) reported an Echo Dot (2nd
   Generation) that `twrp` left on amonet v2's bootloader over amonet v1.1.0's
   partition table

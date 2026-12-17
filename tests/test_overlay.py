@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import subprocess
 import zipfile
 from typing import TYPE_CHECKING
 
@@ -182,6 +183,23 @@ def test_a_mirror_script_is_given_the_printed_rules_in_a_file() -> None:
     assert overlay.mirrored(script, b"printed rules\n") == b"1\nprinted rules\n"
 
 
+def test_a_mirror_script_runs_under_the_sh_that_is_found(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seen: list[list[str]] = []
+
+    def recording(
+        arguments: list[str], **_options: object
+    ) -> subprocess.CompletedProcess:
+        seen.append(arguments)
+        return subprocess.CompletedProcess(arguments, 0, stdout=b"rules\n")
+
+    monkeypatch.setattr(overlay.subprocess, "run", recording)
+    monkeypatch.setattr(overlay, "shell", lambda: "/Git/usr/bin/sh.exe")
+    overlay.mirrored(b'#!/bin/sh\ncat "$1"\n', b"rules\n")
+    assert [arguments[0] for arguments in seen] == ["/Git/usr/bin/sh.exe"]
+
+
 def test_a_mirror_script_that_fails_or_writes_nothing_is_refused(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -192,6 +210,15 @@ def test_a_mirror_script_that_fails_or_writes_nothing_is_refused(
     monkeypatch.setattr(overlay, "SECONDS", 1)
     with pytest.raises(FatalError, match="did not run"):
         overlay.mirrored(b"#!/bin/sh\nsleep 20\n", b"rules\n")
+
+
+def test_a_mirror_script_with_no_sh_to_run_it_names_what_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(overlay, "shell", lambda: None)
+    monkeypatch.setattr(overlay.sys, "platform", "win32")
+    with pytest.raises(FatalError, match=r"run with sh.*usr.bin.*troubleshooting"):
+        overlay.mirrored(b"#!/bin/sh\n", b"rules\n")
 
 
 @pytest.mark.parametrize(
@@ -271,6 +298,38 @@ def test_imports_are_appended_to_init_rc_and_the_imported_file_looks_like_init()
     assert held.at("init.rc").content == b"on init\n\nimport /init.demo.rc\n"
     assert held.at("init.demo.rc").xattrs == ROOTED
     assert held.at("init.demo.rc").mode == 0o644
+
+
+def test_the_sh_a_mirror_script_needs_is_on_path_or_is_git_for_windows_s(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.setattr(
+        overlay.shutil, "which", lambda name: "/usr/bin/sh" if name == "sh" else None
+    )
+    assert overlay.shell() == "sh"
+    for variable, _ in overlay.GITS:
+        monkeypatch.delenv(variable, raising=False)
+    monkeypatch.setattr(overlay.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(overlay.sys, "platform", "linux")
+    assert overlay.shell() is None
+    monkeypatch.setattr(overlay.sys, "platform", "win32")
+    assert overlay.shell() is None
+    held = tmp_path / "Programs" / "Git" / "usr" / "bin" / "sh.exe"
+    held.parent.mkdir(parents=True)
+    held.write_bytes(b"")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert overlay.shell() == str(held)
+    monkeypatch.delenv("LOCALAPPDATA")
+    git = tmp_path / "Elsewhere" / "Git" / "cmd" / "git.exe"
+    git.parent.mkdir(parents=True)
+    git.write_bytes(b"")
+    other = git.parent.parent / "bin" / "sh.exe"
+    other.parent.mkdir(parents=True)
+    other.write_bytes(b"")
+    monkeypatch.setattr(
+        overlay.shutil, "which", lambda name: str(git) if name == "git" else None
+    )
+    assert overlay.shell() == str(other)
 
 
 @pytest.mark.parametrize("data", [b"", b"not a zip", b"PK\x03\x04" + b"\0" * 30])

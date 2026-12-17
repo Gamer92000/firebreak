@@ -31,9 +31,12 @@ from __future__ import annotations
 import dataclasses
 import io
 import json
+import os
 import pathlib
 import re
+import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from typing import TYPE_CHECKING
@@ -48,6 +51,13 @@ BUILD = 16  # at most this many characters in a build
 DAMAGED = "the layer is not one firebreak can read: "
 FILES = 4096  # at most this many files, imports and policy steps named
 FORMAT = 1
+# The folders Git for Windows is installed in, by the variable that names the one
+# above each.
+GITS = (
+    ("PROGRAMFILES", "Git"),
+    ("PROGRAMFILES(X86)", "Git"),
+    ("LOCALAPPDATA", "Programs/Git"),
+)
 LENGTH = 1024  # at most this many characters in a path
 MANIFEST = "overlay.json"
 MIRROR = "mirror"
@@ -55,6 +65,11 @@ MIRROR_EMPTY = "a mirror script of the layer wrote no rules: "
 MIRROR_FAILED = "a mirror script of the layer did not run"
 MODES = 0o7777
 NAME = re.compile(r"[a-z0-9][a-z0-9._-]{0,63}")
+NO_SHELL = "a layer's mirror script is run with sh, and this computer has none"
+NO_SHELL_WINDOWS = (
+    " on its PATH or where Git for Windows is installed: install it, or put its"
+    " usr\\bin on PATH where it is elsewhere, as docs/troubleshooting.md says"
+)
 PATH = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._+@-]*(?:/[A-Za-z0-9_][A-Za-z0-9._+@-]*)*")
 RULES = "rules"
 SECONDS = 120  # given to a mirror script
@@ -264,16 +279,22 @@ def mirrored(script: bytes, printed: bytes) -> bytes:
         The statements the script writes.
 
     Raises:
-        FatalError: When the script fails or writes nothing.
+        FatalError: When no sh is found to run it with, or the script fails or writes
+            nothing.
 
     """
     with tempfile.TemporaryDirectory() as work:
         source, rules = pathlib.Path(work) / "mirror.sh", pathlib.Path(work) / "rules"
         source.write_bytes(script)
         rules.write_bytes(printed)
+        found = shell()
+        if found is None:
+            raise FatalError(
+                message=NO_SHELL + (NO_SHELL_WINDOWS if sys.platform == "win32" else "")
+            )
         try:
             done = subprocess.run(
-                ["sh", str(source), str(rules)],
+                [found, str(source), str(rules)],
                 capture_output=True,
                 check=False,
                 timeout=SECONDS,
@@ -357,6 +378,35 @@ def read(data: bytes) -> Overlay:
         policy_of(manifest, held),
         held,
     )
+
+
+def shell() -> str | None:
+    """Name the sh a layer's mirror script runs under.
+
+    Returns:
+        `sh` where one is on PATH; on Windows where none is, the `sh.exe` of a Git
+        for Windows, by the `git` on PATH or in `GITS`; else None.
+
+    """
+    if shutil.which("sh"):
+        return "sh"
+    if sys.platform != "win32":
+        return None
+    roots = []
+    git = shutil.which("git")
+    if git:
+        held = pathlib.Path(git).parent
+        roots += [held.parent, held]
+    roots += [
+        pathlib.Path(os.environ[variable], folders)
+        for variable, folders in GITS
+        if os.environ.get(variable)
+    ]
+    for root in roots:
+        for place in ("usr/bin/sh.exe", "bin/sh.exe"):
+            if (root / place).is_file():
+                return str(root / place)
+    return None
 
 
 def step_of(entry: object, held: Mapping[str, bytes]) -> Step:

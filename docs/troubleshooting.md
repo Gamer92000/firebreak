@@ -55,6 +55,13 @@
   Generation) then stops because it finds no libusb. Unpack
   `VS2022\MS64\dll\libusb-1.0.dll` from `%TEMP%\libusb.7z` into
   `%LOCALAPPDATA%\Programs\libusb` with 7-Zip, and keep its folders.
+- A layer with a mirror script needs `sh` on this computer, and a Windows
+  desktop has none on its PATH. firebreak takes the `sh.exe` of a Git for
+  Windows where it finds one: by the `git` on PATH, or in
+  `C:\Program Files\Git` or `%LOCALAPPDATA%\Programs\Git`. Where it finds
+  none, the run stops while it patches the policy in TWRP, with nothing
+  written to slot A, and says so. Install Git for Windows, or put its
+  `usr\bin` on PATH where it is elsewhere.
 
 ## An Echo Dot (5th or 4th Generation) whose TWRP does not answer
 
