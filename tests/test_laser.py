@@ -1573,7 +1573,6 @@ def test_the_asset_names_are_laser_s() -> None:
     text = bind.read_text()
     assert text.startswith("#!/sbin/sh\n")
     assert "laser-usb.log" in text
-    assert bind.stat().st_mode & 0o111
     for asset in ("usb.rc", "bind.sh"):
         said = (declaration.NAND.assets / asset).read_text().lower()
         assert "brownie" not in said
@@ -1713,17 +1712,20 @@ def test_the_recovery_image_carries_laser_s_usb_file_and_the_bind_script() -> No
         final.prop(cannoli_build.RAMDISK + "/hash-1", "value")
         == hashlib.sha256(compressed).digest()
     )
-    entries = {
-        name: data
-        for name, _, data in cannoli_build.read_cpio(
-            lzma.decompress(compressed, format=lzma.FORMAT_ALONE)
-        )
-    }
+    entries, headers = {}, {}
+    for name, header, data in cannoli_build.read_cpio(
+        lzma.decompress(compressed, format=lzma.FORMAT_ALONE)
+    ):
+        entries[name], headers[name] = data, header
     assets = declaration.NAND.assets
     # The tree's own init file stays as the tree built it: it starts the ring's script.
     assert entries["init.recovery.mt8512.rc"] == b"on init\n"
     assert entries["init.recovery.usb.rc"] == (assets / "usb.rc").read_bytes()
     assert entries["sbin/laser-usb-bind.sh"] == (assets / "bind.sh").read_bytes()
+    # The bind script takes the mode and owner of the ramdisk's own script.
+    assert (
+        headers["sbin/laser-usb-bind.sh"][14:30] == headers["sbin/permissive.sh"][14:30]
+    )
     assert entries["prop.default"] == (
         b"ro.adb.secure=1\n\nro.adb.secure=0\nro.twrp.headless=1\n"
     )
@@ -1782,7 +1784,6 @@ def test_the_route_s_assets_are_in_place() -> None:
         "usb.rc",
         "verity.json",
     ]
-    assert (assets / "bind.sh").stat().st_mode & 0o111
     tables = {
         name: json.loads((assets / f"{name}.json").read_text())
         for name in ("access", "verity")
