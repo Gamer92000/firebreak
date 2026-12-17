@@ -1217,6 +1217,14 @@ unlock's, not the stock bytes.
   Linux and Windows alike, so the floor costs a user one download at most.
   3.9 and 3.10 are past their end of life, and 3.12 has security fixes until
   October 2028. The floor was Apple's `/usr/bin/python3`, 3.9.6, before.
+- `.gitattributes` keeps the `*.sh` and `*.rc` files under `firebreak/assets`
+  at LF line endings. The recovery builds pack them byte for byte, and Git for
+  Windows, with `core.autocrlf=true`, checks text files out as CRLF: a script
+  then starts `#!/sbin/sh\r`. A Cannoli recovery built from such a checkout
+  on Windows 11 on 2026-12-13 held CRLF in every line of
+  `cannoli-usb-bind.sh` and `init.recovery.usb.rc`, and its TWRP never showed
+  on USB. A checkout made before the file was added keeps its CRLF copies
+  until they are checked out again.
 - The standard library and three pinned dependencies, so one uvx command
   runs it on macOS, Linux and Windows. adb and fastboot are the only external
   tools.
