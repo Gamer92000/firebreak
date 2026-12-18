@@ -4899,10 +4899,15 @@ the guide.
 **One route, a table for each Echo**, as [Brownie's](#brownie) is:
 `cannoli.nand()` returns the table of the device a run is aimed at, and
 Cheesecake's is in `firebreak/devices/cheesecake.py`. Its plan is Cannoli's
-thirteen steps with no `Upgrade`, since every build ships one firmware, and
-so the route has no `stale-twrp` state: the six steps to the restart into
-TWRP, then the backup, the repack, the three writes to slot A, slot A
-selected and the restart into rooted Fire OS. `Nand.recipes` names the five
+thirteen steps and one more, `Upgrade`: the six steps to the restart into
+TWRP, the upgrade, then the backup, the repack, the three writes to slot A,
+slot A selected and the restart into rooted Fire OS. The six builds ship one
+firmware, so a unit on any of them is never `stale-twrp` and is rooted where
+it stands. Where one of `mcupm_a`, `scp_a`, `tee1` or `tee2` is not 8888's,
+as on a unit that left the factory on the 2022 launch firmware, TWRP on the
+Echo is that state, and the upgrade runs nine volumes, and no bootloader,
+before the route goes on: [the guide](cheesecake.md#a-unit-on-older-firmware)
+says what it asks and writes. `Nand.recipes` names the five
 images Cannoli's does, `access`, `select-a`, `select-b`, `uboot_a` and
 `uboot_b`, each by a table of Cheesecake's own under
 `firebreak/assets/cheesecake`.
@@ -4942,9 +4947,15 @@ U-Boot, the SCP, the MCUPM and its own version; its code is not read, and the
 route treats it as it treats Cannoli's. Every one of the six builds declares
 TEE 2, U-Boot 2, SCP 0 and MCUPM 0, and 1 for the bootloader, read from each
 OTA's images with firebreak's own readers on 2026-12-14, and the five
-patched U-Boots declare what stock's does. The route writes no TEE, no SCP,
-no MCU firmware and no bootloader, so `Nand.rollback` names the two U-Boot
-volumes alone and `Nand.bootloader` stays empty.
+patched U-Boots declare what stock's does. The route writes no bootloader,
+so `Nand.bootloader` stays empty. It writes the TEE, SCP and MCU firmware
+only where the Echo's differs from the build's, and brings a unit on the
+2022 launch firmware, which no listed build ships, up to 8888's before it
+roots, as Cannoli's route does a Dot on earlier firmware, since the LED
+manager is in the SCP the six builds ship and a unit on the 2022 launch
+firmware keeps its own without it. So `Nand.rollback` names the
+volumes of all four kinds, as Cannoli's does, and `cannoli.admitted`
+compares each.
 
 **The recovery is Cannoli's tree over Cheesecake's stock boot image.**
 [twrp_device_amazon_cheesecake][twrp-cheesecake] is Cannoli's tree carried

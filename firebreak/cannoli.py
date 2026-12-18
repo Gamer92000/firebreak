@@ -775,7 +775,8 @@ def carries(*, pinned: tuple[int, str], recovery: Recovery, volume: Volume) -> b
     )
 
 
-def carries_8349(recovery: Recovery, volume: Volume) -> bool:
+# Tell whether a volume holds the default build's firmware image.
+def carries_default(recovery: Recovery, volume: Volume) -> bool:
     return carries(
         pinned=nand().prerequisites[volume.name], recovery=recovery, volume=volume
     )
@@ -1301,7 +1302,8 @@ def stage_root() -> None:
     recovery.check()
     require(
         not stale(recovery),
-        "This unit's firmware needs the 8349 upgrade first; firebreak does that"
+        "This unit's firmware needs the"
+        f" {ARGUMENTS.target.installs.build} upgrade first; firebreak does that"
         " before it roots",
     )
     build = rooted_build(recovery, given)
@@ -1338,24 +1340,23 @@ def stage_root() -> None:
 
 
 def stage_upgrade() -> None:
-    """Bring a unit on firmware before 8349 up to it, asking about the eFuse first."""
+    """Bring a unit on older firmware up to the default build's, asking first."""
+    build = DEFAULT_BUILDS[ARGUMENTS.target.device]
     recovery = Recovery(usb_serial(), product=nand().product)
     recovery.check()
     volumes = recovery.volumes()
     images = nand().images
     require(
         set(images) <= set(volumes),
-        "8349 upgrade volumes are missing on this unit",
+        f"{build} upgrade volumes are missing on this unit",
     )
     if not stale(recovery):
-        return  # already on 8349: nothing here is one-way, and nothing is asked
+        return  # already on the build's firmware: nothing here is one-way or asked
     say(text="Reading the Echo's protected volumes")
     parts = extracted()
     fits(parts, volumes)
     recovery.unmounted({name: volumes[name] for name in images})
-    admitted(
-        build=DEFAULT_BUILDS[ARGUMENTS.target.device], parts=parts, recovery=recovery
-    )
+    raising = admitted(build=build, parts=parts, recovery=recovery)
     if launch_firmware(recovery):
         say(text=LAUNCH_HELD)
     confirm(force=SESSION.no_wait, what=nand().efuse_ask)
@@ -1363,10 +1364,14 @@ def stage_upgrade() -> None:
     recovery.stage_helper(fetch(download=loader.files["ubivol"]))
     upgrade(parts=parts, recovery=recovery)
     STALE.pop(recovery.serial or usb_serial(), None)
-    passed(message="Firmware upgraded to 8349; the eFuse burns on the first boot")
+    passed(
+        message=f"Firmware upgraded to {build}"
+        + ("; the eFuse burns on the first boot" if raising else "")
+    )
 
 
-# Tell whether the protected volumes are still those of firmware before 8349.
+# Tell whether the protected volumes are still those of firmware before the default
+# build's.
 def stale(recovery: Recovery) -> bool:
     if not nand().prerequisites:
         return False
@@ -1375,7 +1380,7 @@ def stale(recovery: Recovery) -> bool:
         volumes = recovery.volumes()
         needed = nand().prerequisites
         STALE[serial] = not set(needed) <= set(volumes) or any(
-            not carries_8349(recovery, volumes[name]) for name in needed
+            not carries_default(recovery, volumes[name]) for name in needed
         )
     return STALE[serial]
 
@@ -1487,26 +1492,22 @@ def unknown_build(*, read: tuple[tuple[int, str], ...], used: int) -> str:
 
 
 def upgrade(*, parts: Parts, recovery: Recovery) -> None:
-    """Write the nine 8349 volumes a 2022 unit needs, then the bootloader."""
+    """Write the build's images to the volumes of `order`, then the bootloader."""
+    build = DEFAULT_BUILDS[ARGUMENTS.target.device]
     volumes = recovery.volumes()
     needed = nand().prerequisites
     for name in nand().order:
-        PROGRESS.begin(estimate=120, label=f"write stock 8349 {name}")
+        PROGRESS.begin(estimate=120, label=f"write stock {build} {name}")
         recovery.write(volumes[name], parts.image(name))
         PROGRESS.end()
     say(text="Re-reading the protected volumes")
     current = recovery.volumes()
     for name in needed:
         require(
-            carries_8349(recovery, current[name]),
+            carries_default(recovery, current[name]),
             "Prerequisite volume still differs: " + name,
         )
-    bootloader(
-        ask=False,
-        build=DEFAULT_BUILDS[ARGUMENTS.target.device],
-        parts=parts,
-        recovery=recovery,
-    )
+    bootloader(ask=False, build=build, parts=parts, recovery=recovery)
 
 
 def usb_id(ids: tuple[int, int]) -> str:

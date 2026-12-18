@@ -6,6 +6,24 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Added
 
+- A Cheesecake on firmware no listed build ships is brought up to 8888's
+  before `unlock` roots it, and `stock` writes the build's TEE, SCP and
+  MCUPM where the Echo's differ, as Cannoli's route does a Dot. A unit on
+  any of the six builds is rooted or restored where it stands, as before:
+  all six ship one firmware. The LED manager is in the SCP the six builds
+  ship, and a unit on the 2022 launch firmware kept its own without it
+  through both commands, so its light ring stayed dark. In TWRP, where one
+  of `mcupm_a`, `scp_a`, `tee1` or `tee2` is not 8888's, the state is
+  `stale-twrp`: after one question, stock 8888's system, boot image and
+  U-Boot go to slot A and the six firmware volumes follow, each read back.
+  No bootloader is written. Before the question firebreak reads the
+  version each of the Echo's volumes declares and stops where 8888's image
+  of a kind declares less, as it did for the U-Boot alone. The four images
+  are read out of the 8888 OTA and pinned to the survey. The launch
+  firmware's own volumes have been read by no run of firebreak, and none of
+  this has run on a Cheesecake.
+  Reported by [Jonas Wolf](https://github.com/jwtue)
+  ([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)).
 - `unlock --device cheesecake` and its `stock` declare cannoli's route for
   the Echo Dot with Clock (5th Generation), over its own images: the six
   builds ftvdb lists, 8888 the default, each rooted where it stands since

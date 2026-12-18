@@ -422,10 +422,11 @@ def loader_stages() -> dict[State, Stage]:
         State.STOCK_BOOTED: to_twrp,
     }
     if cannoli.nand().prerequisites:
+        tables = cannoli.nand()
         table[State.STALE_TWRP] = Stage(
             needs=(ota_build, *ubivol),
             run=cannoli.stage_upgrade,
-            steps=13,
+            steps=len(tables.order) + len(tables.bootloader),
             then=State.UNLOCKED_TWRP,
         )
     if ARGUMENTS.target.unlock is None:

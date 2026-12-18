@@ -315,9 +315,9 @@ bootloader checks against its eFuse: `rollback`, the volumes of each kind of
 firmware image, and `bootloader`, the raw partitions that hold the bootloader
 itself. Before firmware is written, `stock`, `Upgrade` and the unlock read,
 in TWRP, the version each of the Echo's images declares, and refuse a build
-whose image of a kind declares less. A table names what its route writes: Cannoli's
-names four kinds and its bootloader, and Brownie's and Cheesecake's, which
-write no TEE and no bootloader, their two U-Boot volumes alone. Where both
+whose image of a kind declares less. A table names what its route writes:
+Cannoli's names four kinds and its bootloader, Cheesecake's the four kinds
+and no bootloader, and Brownie's its two U-Boot volumes alone. Where both
 are empty, nothing is read and no build is refused. A table may name `launch`,
 a firmware that is in no OTA firebreak can read, by the size and hash of each
 volume a unit is stale by, as one unit carried them: where a stale Echo's
@@ -338,7 +338,7 @@ protocol says. Cannoli's are:
 | --- | --- |
 | `LoadRam` | asks for the Echo's power to be cut, listens for the bootloader (for the preloader, on laser), and starts an image in its RAM, where it answers as a fastboot with the unlock's `product` |
 | `Backup` | backs up slot A, slot B and `misc` to this computer, under the data directory; on laser, `system_a`, `boot_a`, `uboot_a` and `misc` |
-| `Upgrade` | brings a unit on firmware before 8349 up to it, after one question about the anti-rollback eFuse, and writes the bootloader only where it differs; brownie's and cheesecake's plans have none |
+| `Upgrade` | brings a unit on older firmware up to the unlock's build, after one question about the anti-rollback eFuse, and writes the bootloader only where it differs; brownie's plan has none, and cheesecake's writes no bootloader |
 | `Repack` | builds the rooted system image on this computer, from the stock one, what firebreak downloaded and the layers it was given |
 
 The standard steps say the rest: `FastbootFlash` for slot B, through the loader
@@ -360,12 +360,13 @@ layer is the user's to trust for what it puts into the Echo.
 
 The table asks the questions the route needs: before the first write, about
 the eFuse, and about the bootloader. The state `stale-twrp`, a TWRP on a
-unit whose protected volumes are not 8349's, runs `Upgrade`; after it the
-Echo is an ordinary `unlocked-twrp`. Both are Cannoli's alone: its table
-lists the volumes an upgrade writes, and brownie's and cheesecake's list
-none, so neither of those Echos is ever `stale-twrp` or asked either
-question. A rooted Echo on its way
-back to stock is started in its loader again, since nothing in Fire OS
+unit whose protected volumes are not the default build's, runs `Upgrade`;
+after it the Echo is an ordinary `unlocked-twrp`. Cannoli's and
+Cheesecake's tables list the volumes an upgrade writes, so their Echos are
+the ones that can be `stale-twrp` and be asked about the eFuse; Brownie's
+lists none, so a Brownie is never `stale-twrp`. The bootloader is asked
+about on Cannoli alone, the one route that writes one. A rooted Echo on its
+way back to stock is started in its loader again, since nothing in Fire OS
 selects slot B.
 
 ## The steps

@@ -243,14 +243,16 @@ commands for the Echo Dot (5th Generation):
 
 commands for the Echo Dot with Clock (5th Generation):
   stock [BUILD]
-      Amazon's Fire OS BUILD, 8888 when left out, put back on both slots,
-      TWRP gone, keeping userdata, as Cannoli's route does; needs the
-      soldered USB connection.
+      Amazon's Fire OS BUILD, 8888 when left out, put back on both slots
+      with its TEE, SCP and MCUPM where they differ, TWRP gone, keeping
+      userdata; needs the soldered USB connection.
   unlock [TARGET], where TARGET is one of:
     fireos6, the default
         root adb on the Fire OS 6 an Echo holds, in place where firebreak
         lists it, keeping its setup; firebreak makes the rooted system image
-        itself, with TWRP in slot B, as it does for Cannoli.
+        itself, with TWRP in slot B, and an Echo on firmware no listed build
+        ships is upgraded to 8888 first, which may burn the anti-rollback
+        eFuse.
   community supported
       kept by its author, not by firebreak's maintainer, who has not
       tested it. It has run on one Cheesecake, on 8349. It needs a

@@ -33,7 +33,7 @@ SHOWN = {
     State.AMONET_FIREOS5_TWRP: "TWRP",
     State.AMONET_TWRP_BOOT_MOVED: "TWRP",
     State.LOADER: "USB loader",
-    State.STALE_TWRP: "TWRP on firmware before 8349",
+    State.STALE_TWRP: "TWRP on older firmware",
     State.STOCK_FASTBOOT: "stock fastboot",
     State.STOCK_FIREOS5_FASTBOOT: "stock fastboot",
     State.UNLOCKED_BOOTED: "rooted Fire OS 6",

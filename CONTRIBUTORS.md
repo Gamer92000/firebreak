@@ -46,7 +46,8 @@ These people reported, tested or changed firebreak. The README's
   ([#9](https://github.com/Gamer92000/gamer-firebreak/pull/9)). Found CRLF
   scripts in a Cannoli recovery built on Windows
   ([#14](https://github.com/Gamer92000/gamer-firebreak/pull/14)), and
-  reported that a layer's mirror script found no `sh` on Windows
+  reported in #12 a Cheesecake on the launch firmware whose light ring
+  stays dark, and that a layer's mirror script found no `sh` on Windows
   ([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)).
 - [Julian Imhof](https://github.com/Gamer92000) asked for root adb that any
   computer can use, over USB and Wi-Fi

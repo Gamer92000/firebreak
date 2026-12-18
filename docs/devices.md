@@ -1307,11 +1307,13 @@ it treats cannoli's.
   image. Read from each OTA's images with firebreak's own readers on
   2026-12-14. So no listed build refuses another after it has run, and none
   raises the eFuse over another.
-- The route writes no TEE and no bootloader on a cheesecake. `stock` and
-  `unlock` read the version the Echo's two U-Boot volumes declare before
-  they write, and refuse a build whose U-Boot declares less
-  ([cheesecake.md](cheesecake.md#the-efuse)). This has run against the six
-  OTAs' images on a computer, and on no Echo.
+- The route writes no bootloader on a cheesecake. `stock` and `unlock` read
+  the version each of the Echo's volumes of every kind declares before they
+  write any, and refuse a build whose image of a kind declares less
+  ([cheesecake.md](cheesecake.md#the-efuse)). A unit whose TEE, SCP or MCU
+  firmware is not 8888's is brought up to it first
+  ([cheesecake.md](cheesecake.md#a-unit-on-older-firmware)). This has run
+  against the six OTAs' images on a computer, and on no Echo.
 
 ### Partition hashes
 

@@ -5,7 +5,7 @@ import pathlib
 
 from firebreak.cache import CACHE, Download
 from firebreak.devices.authors import GAMER92000
-from firebreak.devices.cannoli import SOLDERED_USB, Backup, LoadRam, Repack
+from firebreak.devices.cannoli import SOLDERED_USB, Backup, LoadRam, Repack, Upgrade
 from firebreak.plugin import (
     Device,
     DeviceConfig,
@@ -98,10 +98,63 @@ CHEESECAKE = Device(
     twrp_models=frozenset({"Cheesecake-TWRP", "omni_cheesecake"}),
     unlock_keeps_misc=True,
 )
+# What `unlock` and `stock` ask before they upgrade firmware no listed build ships.
+EFUSE = (
+    "upgrade nine Cheesecake volumes to stock 8888, which may be one-way: the first"
+    " 8888 TEE boot burns the anti-rollback eFuse where this Echo's TEE declares a"
+    " lower anti-rollback version"
+)
+# What the firmware volumes hold in the OTA of every build, which all six ship alike:
+# the size and the SHA-256 of each image, read from 8888's payload with firebreak's own
+# reader on 2026-12-18 and equal to the survey in cheesecake-partitions.csv.
+FIRMWARE = {
+    "mcupm_a": (
+        122880,
+        "5e64b982dcf3f9bcbcd85092d522866afb09271e8bf507afb18a396590852f46",
+    ),
+    "scp_a": (
+        1028096,
+        "963103885f72eb6e3938f2726adb12aa54e0a085273d78268ce5e977c812937c",
+    ),
+    "tee1": (
+        647168,
+        "bbf5c171464eed2f8ed2639f4c562a3c6bf9151a70bf4cc83240baddb7e114a5",
+    ),
+    "tee2": (
+        647168,
+        "bbf5c171464eed2f8ed2639f4c562a3c6bf9151a70bf4cc83240baddb7e114a5",
+    ),
+}
+# The images the route reads out of the OTA, by the volume each is written to: the
+# slots' own, and the firmware that both slots take alike.
+IMAGES = {
+    "boot_a": "boot.img",
+    "mcupm_a": "mcupm.img",
+    "mcupm_b": "mcupm.img",
+    "scp_a": "scp.img",
+    "scp_b": "scp.img",
+    "system_a": "system.img",
+    "tee1": "tee1.img",
+    "tee2": "tee2.img",
+    "uboot_a": "uboot.img",
+}
 # What the access loader will report for slot B, which stops a run before anything is
 # flashed where it differs: Cannoli's, which the one Cheesecake that has run the
 # unlock reported, on 2026-12-16.
 LIMITS = {"boot_b": 0xD0B000, "uboot_b": 0xFC000}
+# The volumes the upgrade writes once slot A is stock: the co-processors, and the TEE
+# pair last.
+ORDER = (
+    "system_a",
+    "boot_a",
+    "uboot_a",
+    "mcupm_a",
+    "mcupm_b",
+    "scp_a",
+    "scp_b",
+    "tee1",
+    "tee2",
+)
 # The sha256 of the U-Boot payload inside every OTA's uboot.img, which each patch table
 # under assets/cheesecake names as the stock it was made for.
 PAYLOAD = "ea6cec642de027f0b6e6fce7d5c609825ddedfb2aa00426194c930f35d327bb6"
@@ -109,9 +162,15 @@ RELEASE = "recovery-2026-12-14/"
 # What the bootloader checks against the eFuse before it starts an image, by what holds
 # it: the volumes of each kind on the Echo. It refuses an image whose version is below
 # the eFuse's, and raises the eFuse's to any image's that is higher, so an image of a
-# kind is written only where the Echo's declares no higher version. Cheesecake's checks
-# its TEE and its U-Boot; the route writes no TEE and no bootloader.
-ROLLBACK = {"U-Boot": ("uboot_a", "uboot_b")}
+# kind is written only where the Echo's declares no higher version. Cheesecake's
+# bootloader carries Cannoli's checks, for all four kinds; the route writes no
+# bootloader.
+ROLLBACK = {
+    "MCUPM": ("mcupm_a", "mcupm_b"),
+    "SCP": ("scp_a", "scp_b"),
+    "TEE": ("tee1", "tee2"),
+    "U-Boot": ("uboot_a", "uboot_b"),
+}
 # The system image of each build's OTA, as its volume takes it: the size and the SHA-256
 # of each.
 ROOTFS = {
@@ -153,16 +212,16 @@ TABLES = {
     "uboot_b": "recovery-b",
 }
 # What the route needs of the OTAs, read from each payload with firebreak's own reader.
-# All six builds ship one bootloader, one U-Boot and one TEE.
+# All six builds ship one bootloader, one U-Boot, one TEE, one SCP and one MCU firmware.
 NAND = Nand(
     assets=pathlib.Path(__file__).resolve().parents[1] / "assets" / "cheesecake",
     boot=BOOT,
     boot_limit=0xD0B000,
     bootloader=(),
     bootloader_ask="",
-    efuse_ask="",
+    efuse_ask=EFUSE,
     fstab="fstab.mt8519",
-    images={"boot_a": "boot.img", "system_a": "system.img", "uboot_a": "uboot.img"},
+    images=IMAGES,
     key=(
         int(
             "af0b1ad3cddf6b1ba1cb5282280c9e0867c8445394ac5a5ae9976b8fcad107c4"
@@ -182,9 +241,9 @@ NAND = Nand(
     # firebreak to fill in, as Cannoli's does.
     load=b"ubi read 41000000 boot_b cb6000;",
     made=CACHE / "cheesecake-made",
-    order=(),
+    order=ORDER,
     parts=CACHE / f"cheesecake-parts-{BUILD}",
-    prerequisites={},
+    prerequisites=FIRMWARE,
     product="cheesecake",
     ramdisk_rc="init.recovery.mt8519.rc",
     recipes=TABLES,
@@ -192,6 +251,7 @@ NAND = Nand(
     recovery_config=b"cheesecake-pvt-recovery\0",
     rollback=ROLLBACK,
     stock={
+        **FIRMWARE,
         "boot_a": BOOT[BUILD],
         "system_a": ROOTFS[BUILD],
         "uboot_a": (
@@ -252,6 +312,7 @@ BL2_CHEESECAKE_V1_0_0 = Unlock(
         ),
         LoadRam(image="select-b", label="select slot B", product=BCB),
         Reboot(label="restart into slot B's TWRP"),
+        Upgrade(label="bring the TEE, SCP and MCUPM up to 8888"),
         Backup(),
         Repack(),
         Write(image="system_a", label="write the rooted system", target="system_a"),
@@ -280,8 +341,8 @@ CONFIG = DeviceConfig(
             installs=FireOs6(build=None),
             name=STOCK,
             summary=f"Amazon's Fire OS BUILD, {BUILD} when left out, put back on both"
-            " slots, TWRP gone, keeping userdata, as Cannoli's route does; needs the"
-            " soldered USB connection.",
+            " slots with its TEE, SCP and MCUPM where they differ, TWRP gone, keeping"
+            " userdata; needs the soldered USB connection.",
             unlock=None,
         ),
         Target(
@@ -291,7 +352,9 @@ CONFIG = DeviceConfig(
             name=FIREOS6,
             summary="root adb on the Fire OS 6 an Echo holds, in place where firebreak"
             " lists it, keeping its setup; firebreak makes the rooted system image"
-            " itself, with TWRP in slot B, as it does for Cannoli.",
+            " itself, with TWRP in slot B, and an Echo on firmware no listed build"
+            f" ships is upgraded to {BUILD} first, which may burn the anti-rollback"
+            " eFuse.",
             unlock=BL2_CHEESECAKE_V1_0_0,
         ),
     ),
@@ -303,7 +366,7 @@ def nand(*, build: str = BUILD) -> Nand:
 
     Returns:
         The default build's table itself, or a copy of it with another build's boot
-        image, system and directory of images, as the six ship one U-Boot.
+        image, system and directory of images, as the six ship one firmware.
 
     """
     if build == BUILD:

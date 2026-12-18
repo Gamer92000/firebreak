@@ -242,6 +242,9 @@ its boot image against the builds the survey read. Then:
 - **Any other build**: firebreak stops, and nothing is written to slot A.
   TWRP is in slot B; [Restore stock](#restore-stock) puts a stock build
   back.
+- **Firmware no listed build ships**, as the 2022 launch firmware:
+  [brought up to 8888 first](#a-unit-on-older-firmware), whatever build
+  slot A holds, and then rooted on 8888.
 
 TWRP, and the loaders that run in the Echo's RAM, are made from the 8888 OTA
 whatever the Echo holds: firebreak's patches were made for the U-Boot all six
@@ -266,19 +269,59 @@ Every one of the six builds declares the same versions, TEE 2, U-Boot 2, SCP
 0 and MCUPM 0, with 1 for the bootloader, read from each OTA with
 firebreak's own readers on 2026-12-14; [the devices doc](devices.md#cheesecake)
 has it in full. So no listed build is refused after another has run. The
-route writes no TEE, no SCP, no MCU firmware and no bootloader, and the two
-U-Boot images it writes declare what stock's does. Before `stock` writes
-anything, and before the unlock writes slot A, firebreak reads in TWRP the
-version each of the Echo's two U-Boot volumes declares, and stops where the
-build's declares less:
+route writes no bootloader, and the two U-Boot images it writes declare
+what stock's does. Before `stock` writes anything, and before the unlock
+writes slot A, firebreak reads in TWRP the version each of the Echo's
+volumes declares, of every kind, and stops where the build's declares
+less:
 
-> Fire OS 8888's U-Boot declares anti-rollback version 1, below the 2 this
+> Fire OS 8888's U-Boot declares anti-rollback version 2, below the 3 this
 > Echo's firmware already runs, so its eFuse would refuse it. Nothing was
 > written
 
 No raw partition is read for it. It is there for firmware firebreak has not
-read, should its U-Boot declare more: running it raises the eFuse, and the
-bootloader would then refuse every listed build.
+read, should a TEE or a U-Boot declare more: running it raises the eFuse,
+and the bootloader would then refuse every listed build.
+
+## A unit on older firmware
+
+An Echo on any of the six builds is rooted or restored where it stands, as
+[above](#which-build-gets-rooted): all six ship one firmware, so no run of
+`unlock` or `stock` writes to its TEE, SCP or MCU firmware, and it is never
+brought to another build's. Older firmware here means firmware no listed
+build ships, the 2022 launch firmware being the one known.
+
+The LED manager is in the SCP the six builds ship. A unit that left the
+factory on the 2022 launch firmware, `NS6555/4302N`, holds an SCP without
+it, and `stock` and `unlock` as they were left it there, so its light ring
+stayed dark. Jonas Wolf reported one on 2026-12-17
+([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)), after
+`stock` had put 8888 on both slots and `unlock` had rooted it.
+
+Where one of `mcupm_a`, `scp_a`, `tee1` or `tee2` is not 8888's, TWRP on the
+Echo is the state `stale-twrp`, and `unlock` and `stock` both bring it up
+before anything else, as Cannoli's route does a Dot on firmware before
+8349. From TWRP, after one question, firebreak writes stock 8888's system,
+boot image and U-Boot to slot A, then `mcupm_a`, `mcupm_b`, `scp_a`,
+`scp_b`, `tee1` and `tee2`, nine volumes, each read back. No bootloader is
+written. The run goes on in the same recovery: for `unlock`, the backup,
+the rooted image and slot A; for `stock`, both slots.
+
+Before the question, firebreak reads in TWRP the version each of the Echo's
+volumes of every kind declares, and stops with nothing written where
+8888's image of a kind declares less, as [the eFuse](#the-efuse) says.
+Then it asks:
+
+> upgrade nine Cheesecake volumes to stock 8888, which may be one-way: the
+> first 8888 TEE boot burns the anti-rollback eFuse where this Echo's TEE
+> declares a lower anti-rollback version
+
+The launch firmware has been read by no run of firebreak, so its volumes
+are not named, as Cannoli's launch firmware is by one factory unit's
+reading. Whether 8888's TEE and SCP need the 2022 bootloader replaced is
+not known, and the route writes no bootloader. None of this has run on a
+Cheesecake. Treat a first run of it as a test, on a unit whose data is
+nothing to you: the eFuse, once burned, does not come back.
 
 ## If a run stops
 
@@ -343,7 +386,8 @@ uv run firebreak stock --device cheesecake
 ```
 
 This puts the stock 8888 system, boot image and U-Boot back on both slots
-from the OTA, read back and compared, and selects slot A. It works from
+from the OTA, read back and compared, with its TEE, SCP and MCUPM where the
+Echo's differ, and selects slot A. It works from
 TWRP, from rooted Fire OS and from an Echo that shows nothing on USB. TWRP
 and the rooted bootloaders go with it: afterwards the Echo is Amazon's own
 on both slots, and the only way back in is the bootloader's USB loader.
@@ -359,8 +403,8 @@ uv run firebreak stock --device cheesecake 8349
 
 `firebreak builds` lists the six, newest first: 8888, 8349, 8344, 8338,
 8149 and 6562. Each is put back from its own OTA, with its own system and
-boot image. All six ship one U-Boot, so with one of them `stock` writes what
-it writes with no build, under another system and boot image. All six
+boot image. All six ship one firmware, so with one of them `stock` writes
+what it writes with no build, under another system and boot image. All six
 declare the same anti-rollback versions, so [the eFuse](#the-efuse) refuses
 none of them after another has run, and firebreak reads the Echo's own
 versions before it writes to be sure of it. Each build asks first, since no
@@ -423,7 +467,8 @@ bootloader 1, which is what every OTA declares.
 
 **Not yet run on a Cheesecake:**
 
-- `stock`, with any build;
+- `stock`, with any build, and its write of a TEE, SCP or MCU firmware;
+- the upgrade of [a unit on older firmware](#a-unit-on-older-firmware);
 - rooted 6562, 8149, 8338, 8344 or 8888;
 - a layer, with `--overlay`;
 - the command again on a rooted Cheesecake, and `--insecure-adb`;
@@ -439,6 +484,10 @@ Read on a computer, on 2026-12-14, with firebreak's own readers:
   MCU firmware.
 - **The anti-rollback versions** all six declare: TEE 2, U-Boot 2, SCP 0,
   MCUPM 0, and 1 for the bootloader.
+- **The four firmware images of the 8888 OTA**, `scp`, `mcupm`, `tee1` and
+  `tee2`, read from its payload with firebreak's own reader on 2026-12-18:
+  each is the survey's row and the same in all six builds, and 8888's SCP
+  carries the LED manager.
 - **Cheesecake's U-Boot against Cannoli's.** Over the first 640 KiB of each
   payload, 154036 instructions are the same bytes, 7164 differ only in the
   address or the immediate each names, and one reads a field of a structure
