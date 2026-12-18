@@ -86,6 +86,9 @@ class Echo:
         self.parts = pathlib.Path("parts")
         self.serial = serial
 
+    def carries(self) -> None:
+        self.actions.append("carries")
+
     def check(self) -> None:
         self.actions.append("check")
 
@@ -1257,6 +1260,39 @@ def test_recovery_names_nothing_mounted_over_a_target(
     other.unmounted({"system_a": volume})
 
 
+def test_recovery_probes_this_computer_s_adb_with_1_kib_holding_0x1a_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    echo = laser.Recovery(SERIAL)
+    asked: list[object] = []
+    held: list[bytes] = []
+
+    def stream(**options: object) -> subprocess.CompletedProcess[str]:
+        asked.append(options)
+        held.append(pathlib.Path(options["pieces"][0]).read_bytes())
+        return subprocess.CompletedProcess(options["arguments"], 0, stdout="")
+
+    def shell(command: str) -> str:
+        asked.append(command)
+        return f"{laser.PROBE_BYTES}\n{hashlib.sha256(held[0]).hexdigest()}  x\n"
+
+    monkeypatch.setattr(laser, "stream", stream)
+    monkeypatch.setattr(echo, "shell", shell)
+    echo.carries()
+    echo.carries()
+    sent = asked[0]
+    assert isinstance(sent, dict)
+    assert sent["arguments"] == ["adb", "-s", SERIAL, "shell", "cat > " + laser.PROBE]
+    assert sent["timeout"] == laser.PROBE_SECONDS
+    assert len(held[0]) == laser.PROBE_BYTES
+    assert held[0][:16] == b"\x1a" * 16
+    assert not pathlib.Path(sent["pieces"][0]).exists()
+    assert asked[1:] == [
+        f"wc -c < {laser.PROBE}; sha256sum {laser.PROBE}; rm -f {laser.PROBE}"
+    ]
+    assert laser.SESSION.carries is True
+
+
 def test_recovery_reads_the_written_files_through_its_kernel(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1369,6 +1405,40 @@ def test_recovery_stops_when_the_stream_or_the_readback_is_not_what_was_sent(
     echo.shell = mounted.shell
     with pytest.raises(FatalError, match="A target partition is mounted: boot_a"):
         echo.write(volume, image)
+
+
+@pytest.mark.parametrize(
+    ("status", "said", "times_out", "stopped"),
+    [
+        (0, f"0\n{hashlib.sha256(b'').hexdigest()}  x\n", False, "cuts what it sends"),
+        (1, "", False, "did not carry a 1 KiB probe"),
+        (0, "", True, "did not carry a 1 KiB probe"),
+    ],
+)
+def test_recovery_stops_where_the_adb_cuts_the_probe_or_carries_none(
+    monkeypatch: pytest.MonkeyPatch,
+    status: int,
+    said: str,
+    times_out: bool,
+    stopped: str,
+) -> None:
+    echo = laser.Recovery(SERIAL)
+    asked: list[object] = []
+
+    def stream(**options: object) -> subprocess.CompletedProcess[str]:
+        asked.append(options["arguments"])
+        if times_out:
+            raise subprocess.TimeoutExpired(options["arguments"], laser.PROBE_SECONDS)
+        return subprocess.CompletedProcess(options["arguments"], status, stdout="")
+
+    monkeypatch.setattr(laser, "stream", stream)
+    monkeypatch.setattr(echo, "shell", lambda command: asked.append(command) or said)
+    with pytest.raises(FatalError, match=stopped) as cut:
+        echo.carries()
+    assert "nothing is written" in cut.value.message
+    assert asked[0] == ["adb", "-s", SERIAL, "shell", "cat > " + laser.PROBE]
+    assert len(asked) == (1 if times_out or status else 2)
+    assert laser.SESSION.carries is None
 
 
 def test_recovery_streams_an_image_to_its_partition_and_reads_it_back(
@@ -1735,6 +1805,23 @@ def test_the_recovery_image_carries_laser_s_usb_file_and_the_bind_script() -> No
     )
 
 
+@pytest.mark.parametrize("stage", [laser.stage_restore, laser.stage_root])
+def test_the_restore_and_root_stages_stop_at_a_cutting_adb_before_any_write(
+    rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch, stage: Callable[[], None]
+) -> None:
+    echo, _ = rig
+
+    def cut() -> None:
+        raise FatalError(message=laser.CUT)
+
+    monkeypatch.setattr(echo, "carries", cut)
+    with pytest.raises(FatalError, match="cuts what it sends"):
+        stage()
+    assert laser.asked == []
+    assert echo.written() == []
+    assert echo.actions == ["check"]
+
+
 def test_the_restore_stage_puts_stock_back_on_both_slots_and_selects_slot_a(
     rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1742,7 +1829,7 @@ def test_the_restore_stage_puts_stock_back_on_both_slots_and_selects_slot_a(
     aimed(monkeypatch, TARGETS[declaration.LASER]["stock"])
     laser.stage_restore()
     assert laser.asked == [cannoli.stock_write(build="8349")]
-    assert echo.actions[0] == "check"
+    assert echo.actions[:2] == ["check", "carries"]
     assert echo.written() == [
         "system_a",
         "boot_a",
@@ -1767,7 +1854,7 @@ def test_the_root_stage_backs_up_repacks_and_writes_slot_a(
     calls = repacking(monkeypatch)
     pinned(monkeypatch)
     laser.stage_root()
-    assert echo.actions[:2] == ["check", "backed up"]
+    assert echo.actions[:3] == ["check", "carries", "backed up"]
     assert calls[0]["key"] == b"the key"
     assert calls[0]["overlays"] == ()
     assert calls[0]["daemon"] is not calls[0]["tools"]

@@ -37,8 +37,18 @@
   image in Python, with no loop mount, so `unlock --device laser` runs
   natively on Windows as a Cannoli's does. The bundle route it replaces had
   to be built in WSL2 and flashed from native Windows, and that split rooted
-  a Laser on 2026-12-15; the route as it stands has run on no Windows
-  machine. Laser's preloader, `0e8d:2000`, opens as a COM port the same way.
+  a Laser on 2026-12-15. Of the route as it stands, the preloader's window,
+  the writes to slot B and TWRP's start have run on one Windows computer, on
+  2026-12-18, and no write to slot A has. Laser's preloader, `0e8d:2000`,
+  opens as a COM port the same way.
+- An adb that reads its stdin as text ends what it sends the Echo at its
+  first 0x1a byte, and nothing reports it. Laser's `stock` and `unlock`
+  stream an image over adb's stdin, so both send a 1 KiB probe first and
+  stop before writing where it comes back cut: `This computer's adb cuts
+  what it sends at a 0x1a byte`. Install the current Android platform-tools
+  and run again. Before the probe, that showed as
+  `Readback mismatch: system_a` on a write that ended early, and the Echo
+  kept coming up in TWRP.
 - Laser's RAM loader enumerates its fastboot as `USB\VID_1949&PID_02C0`, a
   "USB download gadget", not `1949:0660` as on Cannoli. It needs Google's
   "Android Bootloader Interface" driver (AndroidUsbDeviceClass), which Device

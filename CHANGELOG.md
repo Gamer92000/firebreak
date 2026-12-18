@@ -558,6 +558,17 @@ This project adheres to [Semantic Versioning](https://semver.org).
   `contrib/73-brownie.rules` now set
   `ENV{ID_MM_DEVICE_IGNORE}="1"` on `0e8d:2000` so ModemManager does not probe
   the preloader serial port during its brief download window.
+- `stock --device laser` and `unlock --device laser`, in TWRP, send 1 KiB that
+  begins with sixteen 0x1a through adb's stdin and read it back before the
+  first write is asked about, and stop with nothing written where the adb
+  cuts it or carries nothing. Laser's route streamed an image over adb's
+  stdin without the probe the Fire OS 5 routes make, and an adb that reads
+  its stdin as text ends a stream at the first 0x1a: on one Windows
+  computer, on 2026-12-18, the first of this route there, that left
+  `write stock 8349 to slot A` stopping after 40 s with
+  `Readback mismatch: system_a`, by its tester's screenshot.
+  The Echo kept coming up in TWRP. The message says to install the current
+  platform-tools, and the probe has run on no Windows computer.
 
 ## 1.11.1 - 2026-12-13
 

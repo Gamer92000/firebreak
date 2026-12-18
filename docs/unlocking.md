@@ -5251,6 +5251,26 @@ for the rooted system it is mounted read-only and the Echo's own kernel
 reads back every file firebreak and the layers wrote. A partition that is
 mounted is not written, and a write that fails says not to reboot.
 
+**The probe before the first write.** The other loader routes push each
+image to the Echo as a file; of them, Laser's alone streams it, so Laser's
+alone meets an adb that reads its own stdin as text, which ends a stream at
+the first 0x1a: [What adb shell carries](#what-adb-shell-carries) read that
+on a Dot, where nothing reported it either. So `stock` and `unlock`, in
+TWRP, check that adb before the write is asked about: `Recovery.carries`
+sends 1 KiB that begins with sixteen 0x1a through `cat` to
+`/tmp/firebreak-probe`, reads its length and sha256 back in one shell
+command that removes the file, and ends the run where either differs, with
+`CUT`, or where adb carried nothing, with `UNCARRIED`. Each says that
+nothing is written. `CUT` says to install the current platform-tools: their
+adb sets its stdin to binary for a raw shell, as read in LineageOS 22.2's
+adb, and not on a Windows computer. `SESSION.carries` keeps the answer, as
+the Dot routes' own probe does, so a run asks once. What it looked like
+before, on one Windows computer on 2026-12-18: `stock` from TWRP stopped at
+its first write with `Readback mismatch: system_a` after 40 s, where the
+1 GB alone takes 77 s to 89 s on Linux, so the stream had been cut. `misc`
+is the seventh write, so the Echo kept coming up in TWRP. The probe has run
+on no Windows computer.
+
 **The backup and the build.** The backup is Cannoli's: `system_a`, `boot_a`,
 `uboot_a` and `misc` go to `firebreak-backups/laser-<serial>` with the same
 manifest, and `rooted_build()` reads slot A's boot image as it does for a

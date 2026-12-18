@@ -47,6 +47,11 @@ if TYPE_CHECKING:
     Trace = Callable[[str], None]
 
 BACKUP = ("system_a", "boot_a", "uboot_a", "misc")
+CUT = (
+    "This computer's adb cuts what it sends at a 0x1a byte, as one that reads its"
+    " stdin as text does on Windows, so an image would reach the Echo cut short:"
+    " nothing is written. Install the current Android platform-tools and run again"
+)
 DOWNLOAD_LIMIT = 0x1E00000
 LOADER_WAY = (
     "Its TWRP is started through the preloader's USB window: firebreak asks you to"
@@ -77,6 +82,9 @@ PARTITIONS = {
     "uboot_b": 0x100000,
 }
 POWER_ON = 0.25
+PROBE = "/tmp/firebreak-probe"  # ruff: ignore[hardcoded-temp-file]
+PROBE_BYTES = 1024
+PROBE_SECONDS = 60
 PRODUCT = "laser"
 REBOOT_SECONDS = 60
 RESCUE_SECONDS = 600
@@ -89,6 +97,11 @@ SLOT_BLOCK = 0x368
 SLOT_MAGIC = 0x42424100
 STOCK_STREAM = "6bd574cae11bf258f12cd2bf2f463fd55732077daf2e45fae1fcc7a9a3e7f55c"
 STREAM = "FIREBREAK-DD"
+UNCARRIED = (
+    "This computer's adb did not carry a 1 KiB probe to the Echo, so an image would"
+    " not reach it whole: nothing is written. Check that `adb devices` lists the"
+    " Echo as recovery, and run again"
+)
 WINDOW_SECONDS = 120
 WRITABLE = frozenset({"boot_b", "misc"})
 WRITE_SECONDS = 1800
@@ -189,6 +202,27 @@ class Recovery(Adb):
 
     def __init__(self, serial: str | None) -> None:
         super().__init__(serial, product=PRODUCT)
+
+    def carries(self) -> None:
+        if SESSION.carries is not None:
+            return
+        data = b"\x1a" * 16 + os.urandom(PROBE_BYTES - 16)
+        try:
+            with staged(data) as path:
+                sent = stream(
+                    arguments=[*self.adb, "shell", "cat > " + PROBE],
+                    pieces=[path],
+                    timeout=PROBE_SECONDS,
+                )
+            require(sent.returncode == 0, UNCARRIED)
+            found = self.shell(f"wc -c < {PROBE}; sha256sum {PROBE}; rm -f {PROBE}")
+        except subprocess.TimeoutExpired:
+            raise FatalError(message=UNCARRIED) from None
+        require(
+            found.split()[:2] == [str(PROBE_BYTES), hashlib.sha256(data).hexdigest()],
+            CUT,
+        )
+        SESSION.carries = True
 
     def readable(self, volume: Volume, files: dict[str, bytes]) -> None:
         self.shell(f"mkdir -p {MOUNT}; mount -o ro {volume.node} {MOUNT}")
@@ -687,6 +721,7 @@ def stage_restore() -> None:
     build = ARGUMENTS.build
     recovery = Recovery(usb_serial())
     recovery.check()
+    recovery.carries()
     parts = cannoli.extracted(build=build)
     confirm(force=SESSION.no_wait, what=cannoli.stock_write(build=build))
     Carrying(
@@ -723,6 +758,7 @@ def stage_root() -> None:
     key = fireos.lock_key()
     recovery = Recovery(usb_serial())
     recovery.check()
+    recovery.carries()
     build = cannoli.rooted_build(recovery, given)
     parts = cannoli.extracted(build=build)
     cannoli.save(cannoli.loaders_of(parts, 0))

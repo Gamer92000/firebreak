@@ -132,9 +132,13 @@ says. The loader's fastboot comes up as `USB\VID_1949&PID_02C0` and needs
 Google's "Android Bootloader Interface" driver, which Device Manager files
 under the manufacturer **TP-LINK**: assign it by hand where the run says the
 loader's fastboot did not appear. [The troubleshooting
-guide](troubleshooting.md#windows) has both. The route as it stands has run
-on no Windows machine; what has, by the route it replaces, is the preloader
-as a COM port and that fastboot, on 2026-12-15.
+guide](troubleshooting.md#windows) has both. Of this route, the preloader's
+window, the writes to slot B and TWRP's start have run on one Windows
+computer, on 2026-12-18, and no write to slot A has: [the sixth
+Laser](#what-has-run-on-a-laser) says what stopped it, an adb that cut the
+image it sent. So before the first write from TWRP, firebreak sends a 1 KiB
+probe through adb's stdin and stops, with nothing written, where the adb
+cuts it. Install the current Android platform-tools and run again.
 
 TWRP does not come up as an Amazon or a MediaTek device: it is Google's
 `18d1:d001`, named `Laser-TWRP`, as on every Echo here. [If TWRP does not
@@ -280,6 +284,12 @@ after a write: from a RAM loader it hangs, and the watchdog reset that follows
 is no way to start a first boot. The run asks for the power to be cut and
 connected again instead. `--force` skips the questions. With another adb
 device plugged in too, name this Echo with `ANDROID_SERIAL`.
+
+Before the first write from TWRP, in `stock` as in `unlock`, firebreak sends
+1 KiB through adb's stdin and reads it back. A Windows adb that reads its
+stdin as text cuts an image at its first 0x1a byte, and where the probe comes
+back cut the run stops there, with nothing written, and says to install the
+current Android platform-tools.
 
 Where the access loader is already in the Echo's RAM and in fastboot, as
 `--check` leaves it, firebreak asks it the same questions and goes straight
@@ -681,6 +691,31 @@ first to take the loader; and it is the first never rooted before to run
 either command. The day is not said, only that the runs were made from
 `26a9024`, of 2026-12-17. What the tester saw of `exec-in` in TWRP is
 [above](#if-a-run-stops).
+
+**On a sixth Laser, reported on 2026-12-18**, by its tester, from PowerShell
+on Windows: the first of this route on Windows. As the screenshot of one
+run and the tester's messages give it:
+
+- `unlock --device laser` wrote TWRP to slot B and selected it, the Echo came
+  up in TWRP, and the run stopped at `boot_a`: a build firebreak does not
+  know, as on the fourth Laser. Nothing was written to slot A. By the
+  tester's account, adb then listed TWRP on that computer by turns as
+  `recovery` and as `offline` with no serial; in the second case firebreak
+  saw no Echo and went through the preloader, where one window did not take
+  the loader.
+- A later `stock --device laser`, begun with TWRP not listed, caught the
+  preloader's window: the loader answered `identify`, TWRP went to slot B
+  again, the Echo restarted into TWRP and its adb answered inside the wait,
+  47 s in all. Its first write, `write stock 8349 to slot A`, stopped after
+  40 s with `Readback mismatch: system_a`, and nothing else was written. The
+  1 GB alone takes 77 s to 89 s to go over on Linux, so the stream had not
+  carried the image: taken to be an adb that reads its stdin as text and
+  ends a stream at the first 0x1a, as [What adb shell
+  carries](unlocking.md#what-adb-shell-carries) says a Windows adb does, by
+  the timing alone, since no probe was made. `misc` is the seventh write, so
+  the Echo kept coming up in TWRP. Since then both stages from TWRP probe adb
+  first and stop before writing where it cuts, which has run on no Windows
+  computer.
 
 **Before it, on one unit on build 8349, on 2026-11-26**, by the route this
 one replaces, which wrote slot B from a bundle laser-os-builder made:
