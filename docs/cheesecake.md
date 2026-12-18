@@ -12,7 +12,9 @@ has no Cheesecake.
 
 > [!IMPORTANT]
 > **This route has run on one Cheesecake**, on 2026-12-16: `unlock` from end
-> to end, on 8349. `stock` has run on none, nor has any other build. The
+> to end, on 8349. `stock` has run on none, nor has any other build, nor has
+> the read of the bootloader's four partitions that every run makes before
+> it writes. The
 > route is Cannoli's, over Cheesecake's own images; what was assumed rather
 > than read, and what that run showed of each, is listed under
 > [What has run on a Cheesecake](#what-has-run-on-a-cheesecake). Keep the
@@ -116,7 +118,7 @@ size before anything is written. None of it is Amazon's except the OTA.
 
 | Piece | Where from | What it is |
 | --- | --- | --- |
-| The 8888 OTA | Amazon's own server, as for every device | the stock system, boot and U-Boot images; downloaded whatever build `stock` puts back, since TWRP and the loaders are made from it |
+| The 8888 OTA | Amazon's own server, as for every device | the stock system, boot, U-Boot, TEE, SCP, MCUPM and bootloader images; downloaded whatever build `stock` puts back, since TWRP and the loaders are made from it |
 | Another build's OTA, where `stock` is given the build | the same | that build's own stock images |
 | `twrp-cheesecake-<version>-<date>.zip` | [the recovery's release][recovery] | the TWRP ramdisk and its headless graphics library; firebreak packs the recovery image around Amazon's stock kernel |
 | `cheesecake-adbd-<hash>.zip` | [the recovery tree's release][recovery] | the daemon that gives rooted Fire OS its root adb shell; built from AOSP |
@@ -268,20 +270,38 @@ into the eFuse first.
 Every one of the six builds declares the same versions, TEE 2, U-Boot 2, SCP
 0 and MCUPM 0, with 1 for the bootloader, read from each OTA with
 firebreak's own readers on 2026-12-14; [the devices doc](devices.md#cheesecake)
-has it in full. So no listed build is refused after another has run. The
-route writes no bootloader, and the two U-Boot images it writes declare
-what stock's does. Before `stock` writes anything, and before the unlock
-writes slot A, firebreak reads in TWRP the version each of the Echo's
-volumes declares, of every kind, and stops where the build's declares
-less:
+has it in full. So no listed build is refused after another has run. The two
+U-Boot images the route writes declare what stock's does. Before the
+upgrade, `stock` or the unlock writes anything, firebreak reads in TWRP the
+version each of the Echo's volumes declares, of every kind, and the version
+its bootloader declares in each of its four `brhgptlk` partitions, and stops
+where the build's declares less:
 
 > Fire OS 8888's U-Boot declares anti-rollback version 2, below the 3 this
 > Echo's firmware already runs, so its eFuse would refuse it. Nothing was
 > written
 
-No raw partition is read for it. It is there for firmware firebreak has not
-read, should a TEE or a U-Boot declare more: running it raises the eFuse,
-and the bootloader would then refuse every listed build.
+The bootloader's own version is burned upward only, so nothing is written
+over a bootloader that declares more than the build's either. The check is
+there for firmware firebreak has not read, should a TEE, a U-Boot or a
+bootloader declare more: running it raises the eFuse, and the bootloader
+would then refuse every listed build.
+
+The bootloader itself is written as on a Cannoli. `stock` and the unlock
+write the build's image to the four raw partitions where the Echo's differ
+from it, asked on their own, and say the write may be one-way where the
+Echo's bootloader declares a lower version than the build's, or nothing
+firebreak can read:
+
+> write the 8888 bootloader, four volumes
+
+A launch Cannoli's bootloader does not start the 8349 SCP, which leaves its
+light ring dark until the bootloader is written, and that is why Cannoli's
+route writes it. Whether a Cheesecake's 2022 bootloader starts 8888's SCP
+is not read: the route treats it as Cannoli's and writes it too, and the
+question claims only the write. No Cheesecake has had a raw partition read
+or written by firebreak, on any build. Where recovery cannot find the
+partitions, a run stops at the first read, before anything is written.
 
 ## A unit on older firmware
 
@@ -303,14 +323,16 @@ Echo is the state `stale-twrp`, and `unlock` and `stock` both bring it up
 before anything else, as Cannoli's route does a Dot on firmware before
 8349. From TWRP, after one question, firebreak writes stock 8888's system,
 boot image and U-Boot to slot A, then `mcupm_a`, `mcupm_b`, `scp_a`,
-`scp_b`, `tee1` and `tee2`, nine volumes, each read back. No bootloader is
-written. The run goes on in the same recovery: for `unlock`, the backup,
-the rooted image and slot A; for `stock`, both slots.
+`scp_b`, `tee1` and `tee2`, nine volumes, each read back, and then the
+bootloader's four raw partitions, where the Echo's differ from 8888's, with
+nothing more asked, as a Cannoli's upgrade does. The run goes on in the
+same recovery: for `unlock`, the backup, the rooted image and slot A; for
+`stock`, both slots.
 
 Before the question, firebreak reads in TWRP the version each of the Echo's
-volumes of every kind declares, and stops with nothing written where
-8888's image of a kind declares less, as [the eFuse](#the-efuse) says.
-Then it asks:
+volumes of every kind declares, and its bootloader's, and stops with nothing
+written where 8888's image of a kind declares less, as
+[the eFuse](#the-efuse) says. Then it asks:
 
 > upgrade nine Cheesecake volumes to stock 8888, which may be one-way: the
 > first 8888 TEE boot burns the anti-rollback eFuse where this Echo's TEE
@@ -318,10 +340,11 @@ Then it asks:
 
 The launch firmware has been read by no run of firebreak, so its volumes
 are not named, as Cannoli's launch firmware is by one factory unit's
-reading. Whether 8888's TEE and SCP need the 2022 bootloader replaced is
-not known, and the route writes no bootloader. None of this has run on a
-Cheesecake. Treat a first run of it as a test, on a unit whose data is
-nothing to you: the eFuse, once burned, does not come back.
+reading, and whether its bootloader starts 8888's TEE and SCP is not read:
+the bootloader is written rather than left, as [the eFuse](#the-efuse)
+says. None of this has run on a Cheesecake. Treat a first run of it as a
+test, on a unit whose data is nothing to you: the eFuse, once burned, does
+not come back.
 
 ## If a run stops
 
@@ -385,9 +408,11 @@ Those operations have not been validated for Cheesecake's NAND layout.
 uv run firebreak stock --device cheesecake
 ```
 
-This puts the stock 8888 system, boot image and U-Boot back on both slots
-from the OTA, read back and compared, with its TEE, SCP and MCUPM where the
-Echo's differ, and selects slot A. It works from
+This puts the stock 8888 bootloader where the Echo's differs, and its
+system, boot image and U-Boot back on both slots from the OTA, read back and
+compared, with its TEE, SCP and MCUPM where the Echo's differ, and selects
+slot A. The bootloader and the firmware are each asked about first, and only
+where the Echo's differ. It works from
 TWRP, from rooted Fire OS and from an Echo that shows nothing on USB. TWRP
 and the rooted bootloaders go with it: afterwards the Echo is Amazon's own
 on both slots, and the only way back in is the bootloader's USB loader.
@@ -403,8 +428,9 @@ uv run firebreak stock --device cheesecake 8349
 
 `firebreak builds` lists the six, newest first: 8888, 8349, 8344, 8338,
 8149 and 6562. Each is put back from its own OTA, with its own system and
-boot image. All six ship one firmware, so with one of them `stock` writes
-what it writes with no build, under another system and boot image. All six
+boot image. All six ship one bootloader and one firmware, so with one of
+them `stock` writes what it writes with no build, under another system and
+boot image. All six
 declare the same anti-rollback versions, so [the eFuse](#the-efuse) refuses
 none of them after another has run, and firebreak reads the Echo's own
 versions before it writes to be sure of it. Each build asks first, since no
@@ -467,7 +493,10 @@ bootloader 1, which is what every OTA declares.
 
 **Not yet run on a Cheesecake:**
 
-- `stock`, with any build, and its write of a TEE, SCP or MCU firmware;
+- `stock`, with any build, and its write of a bootloader, a TEE, an SCP or
+  an MCU firmware;
+- the read of the bootloader's four raw partitions, which every `unlock`
+  and `stock` makes before it writes, on a unit on any build;
 - the upgrade of [a unit on older firmware](#a-unit-on-older-firmware);
 - rooted 6562, 8149, 8338, 8344 or 8888;
 - a layer, with `--overlay`;
@@ -477,7 +506,8 @@ bootloader 1, which is what every OTA declares.
 - a second Cheesecake, which may find its pads elsewhere or boot another
   board revision.
 
-Read on a computer, on 2026-12-14, with firebreak's own readers:
+Read on a computer, on 2026-12-14 and on 2026-12-18, with firebreak's own
+readers:
 
 - **The six OTAs**, each whole: every image matches its manifest and the
   partition table, and all six ship one bootloader, U-Boot, TEE, SCP and
@@ -488,6 +518,10 @@ Read on a computer, on 2026-12-14, with firebreak's own readers:
   `tee2`, read from its payload with firebreak's own reader on 2026-12-18:
   each is the survey's row and the same in all six builds, and 8888's SCP
   carries the LED manager.
+- **The four `brhgptlk` images of the 8888 OTA**, read the same day: one
+  image of 245760 bytes under four names, the survey's row and the same in
+  all six builds. It opens `NANDCFG!` as Cannoli's does, and declares
+  version 1.
 - **Cheesecake's U-Boot against Cannoli's.** Over the first 640 KiB of each
   payload, 154036 instructions are the same bytes, 7164 differ only in the
   address or the immediate each names, and one reads a field of a structure

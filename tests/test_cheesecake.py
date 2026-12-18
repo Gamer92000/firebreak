@@ -147,6 +147,10 @@ class Echo:
         self.actions.append(("dump_image", partition))
         return self.holds.get(partition, b"") == image.read_bytes()
 
+    def raw_head(self, partition: str, size: int) -> bytes:
+        self.actions.append(("raw_head", partition, size))
+        return self.holds.get(partition, b"")[:size]
+
     def remote_digest(self, volume: ubi.Volume, size: int | None = None) -> str:
         data = self.holds.get(volume.name, volume.name.encode())
         return hashlib.sha256(data[:size] if size is not None else data).hexdigest()
@@ -231,18 +235,27 @@ def rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Echo, 
         (made / f"{name}.img").write_bytes(name.encode())
     parts = tmp_path / "parts"
     parts.mkdir()
-    for image in dict.fromkeys(declaration.NAND.images.values()):
+    # The OTA's images, and the one bootloader image its four raw partitions take
+    for image in (
+        *dict.fromkeys(declaration.NAND.images.values()),
+        *(f"{name}.img" for name in declaration.BRHGPTLK),
+    ):
+        one = "brhgptlk.img" if image.startswith("brhgptlk") else image
         (parts / image).write_bytes(
-            (b"hsqs" if image == "system.img" else FIT) + image.encode()
+            (b"hsqs" if one == "system.img" else FIT) + one.encode()
         )
     # The Echo holds the default build in slot A, which the survey names by its boot
-    # image, and the firmware every build ships in each protected volume
+    # image, the firmware every build ships in each protected volume, and 8888's
+    # bootloader in each of its partitions
     echo.holds["boot_a"] = (parts / "boot.img").read_bytes()
     boot = {declaration.BUILD: pinned(parts, "boot.img")}
     monkeypatch.setattr(declaration, "BOOT", boot)
     pins = {
         name: pinned(parts, image) for name, image in declaration.NAND.images.items()
     }
+    pins["brhgptlk"] = pinned(parts, "brhgptlk_0.img")
+    for name in declaration.BRHGPTLK:
+        echo.holds[name] = (parts / f"{name}.img").read_bytes()
     for volume in declaration.ORDER[3:]:
         echo.holds[volume] = (parts / declaration.NAND.images[volume]).read_bytes()
     monkeypatch.setattr(
@@ -257,9 +270,10 @@ def rig(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Echo, 
             stock=pins,
         ),
     )
-    # What an image of this world declares to the anti-rollback check; the real reader
-    # has its own tests
+    # What an image of this world declares to the anti-rollback check; the real readers
+    # have their own tests
     monkeypatch.setattr(cannoli, "fit_version", declares)
+    monkeypatch.setattr(cannoli, "loader_version", declares)
     monkeypatch.setattr(cannoli, "made", lambda **_: cannoli.Made(made))
     monkeypatch.setattr(
         cannoli,
@@ -352,6 +366,9 @@ def beside(
                 },
             )
         (directory / image).write_bytes(data)
+    # The bootloader is every build's, as the firmware is
+    for name in declaration.BRHGPTLK:
+        (directory / f"{name}.img").write_bytes((parts / f"{name}.img").read_bytes())
     # The table the route reads carries the survey, which has grown by a build
     monkeypatch.setattr(
         declaration,
@@ -408,9 +425,10 @@ def boot_image(compression: bytes = b"gzip") -> bytes:
 # What an image of the fakes' world declares to the anti-rollback check: the digit
 # after its magic where there is one, and otherwise what every surveyed image declares.
 def declares(data: bytes) -> int | None:
-    if data.startswith(FIT):
-        first = data[len(FIT) : len(FIT) + 1]
-        return int(first) if first.isdigit() else 1
+    for magic, surveyed in ((FIT, 1), (b"NANDCFG!", 1)):
+        if data.startswith(magic):
+            first = data[len(magic) : len(magic) + 1]
+            return int(first) if first.isdigit() else surveyed
     return None
 
 
@@ -613,6 +631,65 @@ def test_a_backup_names_cheesecake_and_suits_no_other_echo(
     }
 
 
+@pytest.mark.usefixtures("rig")
+def test_a_bootloader_declaring_more_than_the_build_s_stops_stock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The bootloader burns its own version upward, and whether BL2 refuses a lower one
+    # is not read, so the build's is not written over one that declares more
+    echo = cannoli.Recovery()
+    echo.holds["brhgptlk_2"] = b"NANDCFG!2 a bootloader no survey has read"
+    aimed(cannoli, monkeypatch, "stock")
+    with pytest.raises(
+        FatalError,
+        match=(
+            r"Fire OS 8888's bootloader declares anti-rollback version 1, below the 2"
+            r" this Echo's firmware already runs, so its eFuse would refuse it. Nothing"
+            r" was written"
+        ),
+    ):
+        cannoli.stage_restore()
+    assert cannoli.asked == []
+    assert not echo.written()
+
+
+@pytest.mark.usefixtures("rig")
+def test_a_bootloader_that_is_8888_s_already_is_neither_asked_about_nor_written(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repacking(monkeypatch, tmp_path)
+    echo = cannoli.Recovery()
+    cannoli.stage_root()
+    assert cannoli.asked == [FIRST.format("8888")]
+    assert echo.written() == ["system_a", "boot_a", "uboot_a"]
+
+
+@pytest.mark.usefixtures("rig")
+@pytest.mark.parametrize("held", [b"NANDCFG!0 an older bootloader", b"unreadable"])
+def test_a_bootloader_write_that_may_raise_the_efuse_says_so(
+    held: bytes, monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    # The bootloader burns its own version upward when it starts, and whether BL2
+    # refuses a lower one is not read: over one that declares less, or nothing
+    # firebreak can read, the unlock's question says the write may be one-way
+    repacking(monkeypatch, tmp_path)
+    echo = cannoli.Recovery()
+    for name in declaration.BRHGPTLK:
+        echo.holds[name] = held
+    cannoli.stage_root()
+    # The build is asked about first, then the bootloader
+    assert cannoli.asked == [
+        FIRST.format("8888"),
+        (
+            "write the 8888 bootloader, four volumes, which may be one-way: this Echo's"
+            " bootloader declares a lower anti-rollback version than the build's, or"
+            " none firebreak can read, and the build's burns the eFuse up to its own"
+            " when it first starts"
+        ),
+    ]
+    assert echo.written()[:4] == list(declaration.BRHGPTLK)
+
+
 def test_a_build_firebreak_does_not_know_stops_before_slot_a_is_written(
     rig: tuple[Echo, Loader],
 ) -> None:
@@ -791,6 +868,21 @@ def test_a_unit_on_the_build_s_firmware_is_never_stale_so_nothing_is_upgraded(
     assert echo.written() == []
 
 
+@pytest.mark.usefixtures("rig")
+def test_a_unit_upgraded_by_an_older_tool_gets_its_bootloader_during_the_install(
+    tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The firmware is 8888's, as an earlier `stock` left a launch unit, and one of the
+    # four partitions holds another bootloader: the unlock writes it, asked on its own
+    repacking(monkeypatch, tmp_path)
+    echo = cannoli.Recovery()
+    del echo.holds["brhgptlk_2"]
+    cannoli.stage_root()
+    assert cannoli.asked == [FIRST.format("8888"), declaration.BOOTLOADER]
+    assert "eFuse" not in cannoli.asked[1]
+    assert echo.written() == ["brhgptlk_2", "system_a", "boot_a", "uboot_a"]
+
+
 @pytest.mark.usefixtures("rig", "other")
 def test_an_older_listed_build_is_rooted_in_place_asking_first(
     monkeypatch: pytest.MonkeyPatch, rig: tuple[Echo, Loader], tmp_path: pathlib.Path
@@ -826,7 +918,20 @@ def test_an_ota_part_of_another_build_is_refused_by_the_build_s_own_pins() -> No
 
 @pytest.mark.usefixtures("rig")
 @pytest.mark.parametrize(
-    "name", ["boot", "mcupm", "scp", "system", "tee1", "tee2", "uboot"]
+    "name",
+    [
+        "boot",
+        "mcupm",
+        "scp",
+        "system",
+        "tee1",
+        "tee2",
+        "uboot",
+        "brhgptlk_0",
+        "brhgptlk_1",
+        "brhgptlk_2",
+        "brhgptlk_3",
+    ],
 )
 def test_an_ota_part_that_is_not_the_pinned_8888_one_is_refused(name: str) -> None:
     (declaration.NAND.parts / f"{name}.img").write_bytes(FIT + b"another image")
@@ -870,21 +975,38 @@ def test_declared_reads_the_highest_version_of_each_kind_off_the_echo() -> None:
         "uboot_b": FIT + b"3 a U-Boot no survey has read",
     }
     volumes = echo.volumes()
-    # The co-processors hold 8888's images, which declare 1 in this world
-    assert cannoli.declared(echo) == {"MCUPM": 1, "SCP": 1, "TEE": 3, "U-Boot": 3}
-    # Each volume as far as it is used
+    # The co-processors hold 8888's images, which declare 1 in this world, and so does
+    # the bootloader
+    assert cannoli.declared(echo) == {
+        "MCUPM": 1,
+        "SCP": 1,
+        "TEE": 3,
+        "U-Boot": 3,
+        "bootloader": 1,
+    }
+    # Each volume as far as it is used, and the first erase block of each raw partition
     assert ("head", "uboot_a", volumes["uboot_a"].used) in echo.actions
     assert ("head", "uboot_b", volumes["uboot_b"].used) in echo.actions
     assert ("head", "tee2", volumes["tee2"].used) in echo.actions
-    # A volume being updated, or holding nothing firebreak can read, is not compared,
-    # and no raw partition is read: the route writes no bootloader
+    assert [action for action in echo.actions if action[:1] == ("raw_head",)] == [
+        ("raw_head", name, cannoli.BOOTLOADER_BYTES) for name in declaration.BRHGPTLK
+    ]
+    # A volume being updated, or holding nothing firebreak can read, is not compared
     echo.actions.clear()
     echo.holds["uboot_b"] = b"erased"
     volumes["uboot_a"] = dataclasses.replace(volumes["uboot_a"], updating=1)
     echo.volumes = lambda: volumes
-    assert cannoli.declared(echo) == {"MCUPM": 1, "SCP": 1, "TEE": 3}
+    echo.holds["brhgptlk_2"] = b"NANDCFG!0 an older bootloader"
+    echo.holds["brhgptlk_3"] = b"erased"
+    assert cannoli.declared(echo) == {
+        "MCUPM": 1,
+        "SCP": 1,
+        "TEE": 3,
+        "bootloader": 1,
+    }
     assert not any(action[:2] == ("head", "uboot_a") for action in echo.actions)
-    assert not any(action[:1] == ("raw_head",) for action in echo.actions)
+    # The highest of a kind is taken over the bootloader's partitions too
+    assert ("raw_head", "brhgptlk_3", cannoli.BOOTLOADER_BYTES) in echo.actions
 
 
 def test_every_build_ships_the_firmware_the_route_writes_only_where_it_differs() -> (
@@ -1001,8 +1123,10 @@ def test_extracted_reads_every_image_out_of_the_ota(
     def extract(*, wanted: tuple[str, ...], work: pathlib.Path, **_: object) -> None:
         seen.append(wanted)
         for name in wanted:
+            # The bootloader is one image, under each of its partitions' names
+            one = "brhgptlk" if name.startswith("brhgptlk") else name
             (work / f"{name}.img").write_bytes(
-                (b"hsqs" if name == "system" else FIT) + name.encode() + b".img"
+                (b"hsqs" if one == "system" else FIT) + one.encode() + b".img"
             )
 
     monkeypatch.setattr(cannoli, "extract", extract)
@@ -1012,7 +1136,20 @@ def test_extracted_reads_every_image_out_of_the_ota(
     found = cannoli.extracted()
     assert found.image("scp_a") == declaration.NAND.parts / "scp.img"
     assert found.image("scp_b") == declaration.NAND.parts / "scp.img"
-    assert seen == [("boot", "mcupm", "scp", "system", "tee1", "tee2", "uboot")]
+    # The bootloader's four partitions take one image, read out under each name
+    assert found.image("brhgptlk_3") == declaration.NAND.parts / "brhgptlk_3.img"
+    assert seen == [
+        (
+            "boot",
+            "mcupm",
+            "scp",
+            "system",
+            "tee1",
+            "tee2",
+            "uboot",
+            *declaration.BRHGPTLK,
+        )
+    ]
 
 
 @pytest.mark.usefixtures("rig")
@@ -1146,6 +1283,31 @@ def test_stock_refuses_a_build_whose_firmware_declares_less_than_the_echo_s(
 
 
 @pytest.mark.usefixtures("rig")
+def test_stock_s_bootloader_question_says_a_write_may_raise_the_efuse(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    echo = cannoli.Recovery()
+    for name in declaration.BRHGPTLK:
+        echo.holds[name] = b"NANDCFG!0 an older bootloader"
+    aimed(cannoli, monkeypatch, "stock")
+    cannoli.stage_restore()
+    # The bootloader is asked about on its own, after the slots' question, and its
+    # partitions are written before the slots
+    assert cannoli.asked == [
+        cannoli.stock_write(build=declaration.BUILD),
+        (
+            "write the 8888 bootloader, four volumes, which may be one-way: this Echo's"
+            " bootloader declares a lower anti-rollback version than the build's, or"
+            " none firebreak can read, and the build's burns the eFuse up to its own"
+            " when it first starts"
+        ),
+    ]
+    assert echo.written()[:4] == list(declaration.BRHGPTLK)
+    for name in declaration.BRHGPTLK:
+        assert echo.holds[name] == (declaration.NAND.parts / f"{name}.img").read_bytes()
+
+
+@pytest.mark.usefixtures("rig")
 def test_stock_writes_the_firmware_volumes_where_the_echo_s_differs(
     rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1199,6 +1361,17 @@ def test_the_asset_names_are_cheesecake_s() -> None:
     text = bind.read_text()
     assert "cheesecake-usb.log" in text
     assert "cannoli" not in text.lower()
+
+
+def test_the_bootloader_of_another_build_is_asked_for_by_its_build(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    aimed(cannoli, monkeypatch, "stock")
+    assert cannoli.bootloader_write(build=declaration.BUILD) == declaration.BOOTLOADER
+    assert (
+        cannoli.bootloader_write(build="8349")
+        == "write the 8349 bootloader, four volumes"
+    )
 
 
 def test_the_button_hook_assembles_from_its_source() -> None:
@@ -1660,7 +1833,7 @@ def test_the_repack_image_may_not_exceed_cheesecake_s_stock_system(
         )
 
 
-def test_the_restore_puts_the_otas_stock_images_back_on_both_slots_and_no_bootloader(
+def test_the_restore_puts_the_otas_stock_images_back_on_both_slots(
     rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     aimed(cannoli, monkeypatch, "stock")
@@ -1683,8 +1856,11 @@ def test_the_restore_puts_the_otas_stock_images_back_on_both_slots_and_no_bootlo
                 echo.holds[f"{kind}_{slot}"]
                 == (declaration.NAND.parts / f"{kind}.img").read_bytes()
             )
-    # No raw partition is read of, and no bootloader image is written
-    assert not any(action[:1] == ("dump_image",) for action in echo.actions)
+    # The Echo already carries the build's bootloader in each of its four partitions:
+    # each is dumped and compared, and none is written or asked about
+    assert [action for action in echo.actions if action[:1] == ("dump_image",)] == [
+        ("dump_image", name) for name in declaration.BRHGPTLK
+    ]
     # The eFuse check reads every volume the bootloader checks, as far as it is used,
     # before anything is written: what each holds declares no more than the build's
     # image of its kind does
@@ -1710,8 +1886,8 @@ def test_the_root_stage_backs_up_repacks_writes_slot_a_and_selects_it(
     echo, loader = rig
     echo.holds["boot_b"] = b"twrp"
     cannoli.stage_root()
-    # Nothing is one-way on Cheesecake, and there is no bootloader to write; the
-    # build is asked about first, as no Cheesecake has run it
+    # The Echo carries the build's bootloader already, so there is nothing one-way and
+    # nothing to ask of it; the build is asked about first, as no Cheesecake has run it
     assert cannoli.asked == [FIRST.format("8888")]
     assert echo.named == ["cheesecake"]
     assert repacked == [
@@ -1731,7 +1907,11 @@ def test_the_root_stage_backs_up_repacks_writes_slot_a_and_selects_it(
     assert ("write", "boot_a", "boot.img", None) in echo.actions
     assert ("write", "uboot_a", "uboot_a.img", None) in echo.actions
     assert ("helper", "ubivol.img") in echo.actions
-    assert not any(action[:1] == ("dump_image",) for action in echo.actions)
+    # The bootloader is compared first and written nowhere, as the Echo carries the
+    # build's
+    assert [action for action in echo.actions if action[:1] == ("dump_image",)] == [
+        ("dump_image", name) for name in declaration.BRHGPTLK
+    ]
     label = "bl2-cheesecake-v1.0.0 " + declaration.RECOVERY.sha256[:12]
     assert ("backup", f"cheesecake-{SERIAL}", label) in echo.actions
     assert loader.actions == [
@@ -1875,14 +2055,15 @@ def test_the_route_tables_cheesecake_with_a_stale_state_to_upgrade_from() -> Non
         assert table[State.UNLOCKED_BOOTED] is table[State.NONE]
         assert table[State.NONE].passes == route.INTO_TWRP
         assert table[State.NONE].needs == (declaration.RECOVERY, route.ota_build)
-        # TWRP on a unit on older firmware runs the upgrade first: nine volumes, as
-        # no bootloader is written, and then the root stage in the same recovery
+        # TWRP on a unit on older firmware runs the upgrade first: nine volumes and the
+        # bootloader's four partitions, as Cannoli's thirteen, and then the root stage
+        # in the same recovery
         assert table[State.STALE_TWRP].needs == (
             route.ota_build,
             unlock.files["ubivol"],
         )
         assert table[State.STALE_TWRP].run is cannoli.stage_upgrade
-        assert table[State.STALE_TWRP].steps == 9
+        assert table[State.STALE_TWRP].steps == 13
         assert table[State.STALE_TWRP].then == State.UNLOCKED_TWRP
         assert table[State.UNLOCKED_TWRP].needs == (
             route.ota_build,
@@ -2039,6 +2220,10 @@ def test_the_stock_pins_are_the_hashes_of_the_otas_partitions() -> None:
         for volume, image in declaration.NAND.images.items():
             held = stock[volume] if volume in stock else stock[volume[:-2] + "_a"]
             assert held == surveyed[image.removesuffix(".img")], build
+        # One bootloader image in the build, which each of its four partitions takes
+        for name in declaration.BRHGPTLK:
+            assert stock["brhgptlk"] == surveyed[name], build
+    assert declaration.NAND.bootloader == declaration.BRHGPTLK
     newest = {
         row[3]: (int(row[4]), row[5]) for row in rows[1:] if row[2] == "Fire OS 6 8888"
     }
@@ -2081,7 +2266,8 @@ def test_the_tables_differ_from_cannoli_s_and_brownie_s_where_the_echos_do() -> 
     assert mine.recovery_config == b"cheesecake-pvt-recovery\0"
     assert cannolis.recovery_config != mine.recovery_config
     # An upgrade, as Cannoli's, from the same four volumes: a unit on older firmware is
-    # brought up to the build's. No bootloader is written, so there is none to ask of
+    # brought up to the build's, and the bootloader's four partitions are written where
+    # they differ, after a question of the table's own
     assert set(mine.prerequisites) == set(cannolis.prerequisites)
     assert mine.prerequisites != cannolis.prerequisites
     assert mine.order == (
@@ -2096,9 +2282,8 @@ def test_the_tables_differ_from_cannoli_s_and_brownie_s_where_the_echos_do() -> 
         "tee2",
     )
     assert set(cannolis.order) - set(mine.order) == set()
-    assert mine.bootloader == ()
-    assert cannolis.bootloader
-    assert mine.bootloader_ask == ""
+    assert mine.bootloader == cannolis.bootloader
+    assert mine.bootloader_ask == declaration.BOOTLOADER != cannolis.bootloader_ask
     assert mine.efuse_ask == declaration.EFUSE != ""
     # The launch firmware of no Cheesecake has been read, so none is named
     assert mine.launch == {}
@@ -2219,6 +2404,22 @@ def test_the_upgrade_asks_about_the_efuse_before_it_writes(
 
 
 @pytest.mark.usefixtures("rig")
+def test_the_upgrade_refuses_a_bootloader_declaring_more_before_it_asks() -> None:
+    # The bootloader burns its own version upward, so 8888's is not written over one
+    # that declares more: nothing is written and nothing is asked
+    echo = cannoli.Recovery()
+    echo.holds["scp_a"] = b"the 2022 SCP"
+    echo.holds["brhgptlk_0"] = b"NANDCFG!2 a bootloader no survey has read"
+    with pytest.raises(
+        FatalError,
+        match="Fire OS 8888's bootloader declares anti-rollback version 1, below the 2",
+    ):
+        cannoli.stage_upgrade()
+    assert cannoli.asked == []
+    assert not echo.written()
+
+
+@pytest.mark.usefixtures("rig")
 def test_the_upgrade_refuses_a_unit_missing_a_volume_before_it_asks(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -2263,15 +2464,17 @@ def test_the_upgrade_says_nothing_of_the_efuse_where_nothing_would_burn(
 
 
 @pytest.mark.usefixtures("rig")
-def test_the_upgrade_writes_nine_volumes_in_order_and_no_bootloader(
+def test_the_upgrade_writes_nine_volumes_in_order_then_only_the_bootloader_that_differs(
     rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # A unit on the launch firmware, with stock aimed at another build however: the
-    # upgrade brings it to the default build, firmware and all. None of what it held
-    # declares a version firebreak can read, so the first boot may burn the eFuse
+    # upgrade brings it to the default build, firmware and bootloader. None of what it
+    # held declares a version firebreak can read, so the first boot may burn the eFuse
     echo, _ = rig
     firmware = declaration.ORDER[3:]
     echo.holds.update({name: b"the 2022 " + name.encode() for name in firmware})
+    echo.holds.update(dict.fromkeys(declaration.BRHGPTLK, b"the 2022 bootloader"))
+    echo.holds["brhgptlk_1"] = (declaration.NAND.parts / "brhgptlk_1.img").read_bytes()
     said: list[str] = []
     monkeypatch.setattr(cannoli, "passed", lambda *, message: said.append(message))
     aimed(cannoli, monkeypatch, "stock")
@@ -2279,15 +2482,25 @@ def test_the_upgrade_writes_nine_volumes_in_order_and_no_bootloader(
     cannoli.STALE[SERIAL] = True
     cannoli.stage_upgrade()
     assert cannoli.asked == [declaration.EFUSE]
-    assert echo.written() == list(declaration.ORDER)
-    for name in declaration.ORDER:
-        assert (
-            echo.holds[name]
-            == (declaration.NAND.parts / declaration.NAND.images[name]).read_bytes()
-        )
+    # Nothing more is asked of the bootloader, as on Cannoli: the eFuse question
+    # covers it
+    assert echo.written() == [
+        *declaration.ORDER,
+        "brhgptlk_0",
+        "brhgptlk_2",
+        "brhgptlk_3",
+    ]
+    for name in (*declaration.ORDER, *declaration.BRHGPTLK):
+        image = declaration.NAND.images.get(name, name + ".img")
+        assert echo.holds[name] == (declaration.NAND.parts / image).read_bytes()
     assert said == ["Firmware upgraded to 8888; the eFuse burns on the first boot"]
-    # No bootloader is written: no raw partition is read or written
-    assert not any(action[:1] == ("dump_image",) for action in echo.actions)
+    # Each raw partition is dumped and compared before any of them is written, after
+    # the volumes
+    dumps = [action for action in echo.actions if action[:1] == ("dump_image",)]
+    assert dumps == [("dump_image", name) for name in declaration.BRHGPTLK]
+    last = echo.actions.index(("write", "tee2", "tee2.img", None))
+    assert all(echo.actions.index(dump) > last for dump in dumps)
+    assert ("raw_head", "brhgptlk_3", cannoli.BOOTLOADER_BYTES) in echo.actions
     assert ("helper", "ubivol.img") in echo.actions
     assert ("unmounted", frozenset(declaration.ORDER)) in echo.actions
     assert SERIAL not in cannoli.STALE

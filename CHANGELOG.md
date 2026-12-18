@@ -15,13 +15,19 @@ This project adheres to [Semantic Versioning](https://semver.org).
   through both commands, so its light ring stayed dark. In TWRP, where one
   of `mcupm_a`, `scp_a`, `tee1` or `tee2` is not 8888's, the state is
   `stale-twrp`: after one question, stock 8888's system, boot image and
-  U-Boot go to slot A and the six firmware volumes follow, each read back.
-  No bootloader is written. Before the question firebreak reads the
-  version each of the Echo's volumes declares and stops where 8888's image
-  of a kind declares less, as it did for the U-Boot alone. The four images
-  are read out of the 8888 OTA and pinned to the survey. The launch
-  firmware's own volumes have been read by no run of firebreak, and none of
-  this has run on a Cheesecake.
+  U-Boot go to slot A and the six firmware volumes follow, each read back,
+  then the bootloader's four raw partitions, where the Echo's differ. The
+  upgrade, `stock` and the unlock write those as Cannoli's route does,
+  `stock` and the unlock after a question of their own that says the write
+  may be one-way. Before any of it firebreak reads the version each of the
+  Echo's volumes declares, and its bootloader's, and stops where 8888's
+  image of a kind declares less, as it did for the U-Boot alone. So every
+  run on a Cheesecake now reads four raw partitions before it writes, which
+  has run on none: where recovery cannot find them, the run stops there,
+  with nothing written. The four firmware images and the bootloader's are
+  read out of the 8888 OTA and pinned to the survey. The launch firmware's
+  own volumes and bootloader have been read by no run of firebreak, and none
+  of this has run on a Cheesecake.
   Reported by [Jonas Wolf](https://github.com/jwtue)
   ([#12](https://github.com/Gamer92000/gamer-firebreak/issues/12)).
 - `unlock --device cheesecake` and its `stock` declare cannoli's route for

@@ -4756,9 +4756,10 @@ The eFuse holds at least the highest version the Echo's own images declare,
 and no image of a build is written that declares less than that.
 `Nand.rollback` names the volumes of each kind (`cannoli.ROLLBACK`) and
 `Nand.bootloader` the raw partitions; where both are empty, nothing is read
-and nothing is compared, and [Brownie](#brownie) and
-[Cheesecake](#cheesecake) name their two U-Boot
-volumes alone. Before `stock` and the upgrade write
+and nothing is compared, and [Brownie](#brownie) names its two U-Boot
+volumes alone and no raw partition, as
+[Cheesecake](#cheesecake) names all four kinds and its bootloader's four.
+Before `stock` and the upgrade write
 anything, and before the unlock writes the build's bootloader and slot A,
 `cannoli.declared` reads in TWRP the whole of each firmware volume
 (`Recovery.head`) and the first 256 KiB of each `brhgptlk` partition
@@ -4905,8 +4906,9 @@ slot A selected and the restart into rooted Fire OS. The six builds ship one
 firmware, so a unit on any of them is never `stale-twrp` and is rooted where
 it stands. Where one of `mcupm_a`, `scp_a`, `tee1` or `tee2` is not 8888's,
 as on a unit that left the factory on the 2022 launch firmware, TWRP on the
-Echo is that state, and the upgrade runs nine volumes, and no bootloader,
-before the route goes on: [the guide](cheesecake.md#a-unit-on-older-firmware)
+Echo is that state, and the upgrade runs nine volumes and the bootloader's
+four partitions, as Cannoli's does, before the route goes on:
+[the guide](cheesecake.md#a-unit-on-older-firmware)
 says what it asks and writes. `Nand.recipes` names the five
 images Cannoli's does, `access`, `select-a`, `select-b`, `uboot_a` and
 `uboot_b`, each by a table of Cheesecake's own under
@@ -4947,15 +4949,17 @@ U-Boot, the SCP, the MCUPM and its own version; its code is not read, and the
 route treats it as it treats Cannoli's. Every one of the six builds declares
 TEE 2, U-Boot 2, SCP 0 and MCUPM 0, and 1 for the bootloader, read from each
 OTA's images with firebreak's own readers on 2026-12-14, and the five
-patched U-Boots declare what stock's does. The route writes no bootloader,
-so `Nand.bootloader` stays empty. It writes the TEE, SCP and MCU firmware
-only where the Echo's differs from the build's, and brings a unit on the
-2022 launch firmware, which no listed build ships, up to 8888's before it
-roots, as Cannoli's route does a Dot on earlier firmware, since the LED
-manager is in the SCP the six builds ship and a unit on the 2022 launch
-firmware keeps its own without it. So `Nand.rollback` names the
-volumes of all four kinds, as Cannoli's does, and `cannoli.admitted`
-compares each.
+patched U-Boots declare what stock's does. As Cannoli's route does, the
+route writes the bootloader where the Echo's differs from the build's, and
+the TEE, SCP and MCU firmware only where the Echo's differs, and brings a
+unit on the 2022 launch firmware, which no listed build ships, up to 8888's
+before it roots: a launch Cannoli's bootloader does not start the 8349 SCP,
+which leaves its light ring dark, and a Cheesecake's 2022 bootloader is not
+read, so it is treated the same. The LED manager is in the SCP the six
+builds ship, and a unit on the 2022 launch firmware kept its own without
+it. So `Nand.rollback` names the volumes of all four kinds and
+`Nand.bootloader` the four raw partitions, as Cannoli's do, and
+`cannoli.admitted` compares each, the bootloader's version among them.
 
 **The recovery is Cannoli's tree over Cheesecake's stock boot image.**
 [twrp_device_amazon_cheesecake][twrp-cheesecake] is Cannoli's tree carried

@@ -1307,11 +1307,18 @@ it treats cannoli's.
   image. Read from each OTA's images with firebreak's own readers on
   2026-12-14. So no listed build refuses another after it has run, and none
   raises the eFuse over another.
-- The route writes no bootloader on a cheesecake. `stock` and `unlock` read
-  the version each of the Echo's volumes of every kind declares before they
-  write any, and refuse a build whose image of a kind declares less
-  ([cheesecake.md](cheesecake.md#the-efuse)). A unit whose TEE, SCP or MCU
-  firmware is not 8888's is brought up to it first
+- `brhgptlk_0` to `brhgptlk_3` are one image in each of the 6 builds, 245760
+  bytes, opening `NANDCFG!` and declaring 1, read from 8888's payload with
+  firebreak's own readers on 2026-12-18. Each of the two partition-entry
+  arrays it carries names the four between the same first and last blocks as
+  cannoli's 8349 image does.
+- `stock`, the upgrade and `unlock` read, before they write any, the version
+  each of the Echo's volumes of every kind declares and its bootloader's in
+  each `brhgptlk` partition, and refuse a build whose image of a kind
+  declares less ([cheesecake.md](cheesecake.md#the-efuse)). They write the
+  build's bootloader to the four raw partitions where the Echo's differs, as
+  cannoli's route does. A unit whose TEE, SCP or MCU firmware is not 8888's
+  is brought up to it first
   ([cheesecake.md](cheesecake.md#a-unit-on-older-firmware)). This has run
   against the six OTAs' images on a computer, and on no Echo.
 

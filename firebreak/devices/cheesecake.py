@@ -52,6 +52,11 @@ BOOT = {
         "10c7ecc41d6bbfab97417253a309b8ae69117df6104a6a45425532dfe2bbcfca",
     ),
 }
+# What `stock` and the unlock ask before they write the bootloader where the Echo's
+# differs from the build's.
+BOOTLOADER = "write the 8888 bootloader, four volumes"
+# The four raw MTD partitions that take one bootloader image, as Cannoli's do.
+BRHGPTLK = ("brhgptlk_0", "brhgptlk_1", "brhgptlk_2", "brhgptlk_3")
 BUILD = "8888"
 # No build is marked verified, though the unlock rooted 8349 on one Cheesecake on
 # 2026-12-16: the mark also silences the question before `stock` writes a build, and
@@ -163,8 +168,7 @@ RELEASE = "recovery-2026-12-14/"
 # it: the volumes of each kind on the Echo. It refuses an image whose version is below
 # the eFuse's, and raises the eFuse's to any image's that is higher, so an image of a
 # kind is written only where the Echo's declares no higher version. Cheesecake's
-# bootloader carries Cannoli's checks, for all four kinds; the route writes no
-# bootloader.
+# bootloader carries Cannoli's checks, for all four kinds and for its own version.
 ROLLBACK = {
     "MCUPM": ("mcupm_a", "mcupm_b"),
     "SCP": ("scp_a", "scp_b"),
@@ -217,8 +221,8 @@ NAND = Nand(
     assets=pathlib.Path(__file__).resolve().parents[1] / "assets" / "cheesecake",
     boot=BOOT,
     boot_limit=0xD0B000,
-    bootloader=(),
-    bootloader_ask="",
+    bootloader=BRHGPTLK,
+    bootloader_ask=BOOTLOADER,
     efuse_ask=EFUSE,
     fstab="fstab.mt8519",
     images=IMAGES,
@@ -252,7 +256,14 @@ NAND = Nand(
     rollback=ROLLBACK,
     stock={
         **FIRMWARE,
+        # One image in the OTA of every build, which opens NANDCFG! and declares
+        # anti-rollback version 1, read from 8888's payload with firebreak's own readers
+        # on 2026-12-18 and equal to the survey in cheesecake-partitions.csv.
         "boot_a": BOOT[BUILD],
+        "brhgptlk": (
+            245760,
+            "8185fe001317a7504d7afcdbf5ddb12b236c6eaec50a0d7717bd66c0b6320af6",
+        ),
         "system_a": ROOTFS[BUILD],
         "uboot_a": (
             995328,
