@@ -43,12 +43,13 @@
   opens as a COM port the same way.
 - An adb that reads its stdin as text ends what it sends the Echo at its
   first 0x1a byte, and nothing reports it. Laser's `stock` and `unlock`
-  stream an image over adb's stdin, so both send a 1 KiB probe first and
-  stop before writing where it comes back cut: `This computer's adb cuts
-  what it sends at a 0x1a byte`. Install the current Android platform-tools
-  and run again. Before the probe, that showed as
-  `Readback mismatch: system_a` on a write that ended early, and the Echo
-  kept coming up in TWRP.
+  stream an image over adb's stdin, so both send a 1 KiB probe first, and
+  where it comes back cut each image goes to the Echo as a file, in
+  pieces, which takes a little longer and needs no other adb: firebreak says
+  so in `This computer's adb cuts what it sends at 0x1a`. Where adb carries
+  nothing at all, the run stops with nothing written. Before the probe, a
+  cut stream showed as `Readback mismatch: system_a` on a write that ended
+  early, and the Echo kept coming up in TWRP.
 - Laser's RAM loader enumerates its fastboot as `USB\VID_1949&PID_02C0`, a
   "USB download gadget", not `1949:0660` as on Cannoli. It needs Google's
   "Android Bootloader Interface" driver (AndroidUsbDeviceClass), which Device

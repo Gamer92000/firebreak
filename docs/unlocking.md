@@ -5252,24 +5252,43 @@ reads back every file firebreak and the layers wrote. A partition that is
 mounted is not written, and a write that fails says not to reboot.
 
 **The probe before the first write.** The other loader routes push each
-image to the Echo as a file; of them, Laser's alone streams it, so Laser's
-alone meets an adb that reads its own stdin as text, which ends a stream at
+image to the Echo as a file; of them, Laser's alone streamed it, so Laser's
+alone met an adb that reads its own stdin as text, which ends a stream at
 the first 0x1a: [What adb shell carries](#what-adb-shell-carries) read that
 on a Dot, where nothing reported it either. So `stock` and `unlock`, in
-TWRP, check that adb before the write is asked about: `Recovery.carries`
-sends 1 KiB that begins with sixteen 0x1a through `cat` to
-`/tmp/firebreak-probe`, reads its length and sha256 back in one shell
-command that removes the file, and ends the run where either differs, with
-`CUT`, or where adb carried nothing, with `UNCARRIED`. Each says that
-nothing is written. `CUT` says to install the current platform-tools: their
-adb sets its stdin to binary for a raw shell, as read in LineageOS 22.2's
-adb, and not on a Windows computer. `SESSION.carries` keeps the answer, as
-the Dot routes' own probe does, so a run asks once. What it looked like
-before, on one Windows computer on 2026-12-18: `stock` from TWRP stopped at
-its first write with `Readback mismatch: system_a` after 40 s, where the
-1 GB alone takes 77 s to 89 s on Linux, so the stream had been cut. `misc`
-is the seventh write, so the Echo kept coming up in TWRP. The probe has run
-on no Windows computer.
+TWRP, check that adb before the write is asked about, and `Recovery.write`
+once more before it writes: `Recovery.carries` sends 1 KiB that begins with
+sixteen 0x1a through `cat` to `/tmp/firebreak-probe`, reads its length and
+sha256 back in one shell command that removes the file, and keeps the answer
+in `SESSION.carries`, as the Dot routes' own probe does, so a run asks once.
+An adb that carried nothing ends the run there with `UNCARRIED`, which says
+to look at `adb devices`. One that cut the probe says `CUT`, that each image
+now goes to the Echo as a file, in pieces, and from then on
+`Recovery.pushed` writes where `Recovery.streamed` would have.
+
+**The pieces.** `pushed` reads the room TWRP has under `/tmp`, the fourth
+field of `df -Pk`, and takes for a piece the lesser of `PIECE`, 64 MiB, and
+half of that room in whole MiB, so that a piece always fits with room to
+spare: the 1 GB goes as 16 pieces on an Echo with the room. Under
+`MINIMUM_PIECE`, 8 MiB, it ends the run with `NO_ROOM`, with nothing
+written. Each piece is cut from the image on the computer, staged as a file,
+and pushed to `/tmp/firebreak-piece`, which `Recovery.push` reads back as a
+sha256 on the Echo: adb's sync service carries a file whole where the shell's
+stdin does not. `dd` then writes the piece at its place, `seek` counted in
+MiB from the start of the partition and `conv=notrunc` on, the piece is
+removed, and the next follows. A piece that arrives otherwise, or that `dd`
+cannot write, ends the run naming the byte its piece began at, with nothing
+after it written: the pieces before it stay on the partition, and the Echo
+comes back into TWRP, where the next run writes again from the start. The
+partition is read back whole at the end, as after a stream. Against a
+stand-in adb that cuts at 0x1a, with `PIECE` at 8 MiB, a 20 MiB image went
+over in three pieces and read back whole; on an Echo this has run on none.
+
+What the probe replaced, on one Windows computer on 2026-12-18: `stock` from
+TWRP stopped at its first write with `Readback mismatch: system_a` after
+40 s, where the 1 GB alone takes 77 s to 89 s on Linux, so the stream had
+been cut. `misc` is the seventh write, so the Echo kept coming up in TWRP.
+The probe has run on no Windows computer.
 
 **The backup and the build.** The backup is Cannoli's: `system_a`, `boot_a`,
 `uboot_a` and `misc` go to `firebreak-backups/laser-<serial>` with the same

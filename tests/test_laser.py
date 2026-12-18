@@ -127,6 +127,61 @@ class Echo:
         return [action[1] for action in self.actions if action[:1] == ("write",)]
 
 
+# The Echo's eMMC and TWRP's /tmp, as Laser's recovery is answered while it writes in
+# pieces: what a partition holds, what /tmp holds, and what it was asked. `spoils`
+# names pieces, by their ordinal, that arrive otherwise than they were pushed, and
+# `fails` names them by where they begin, in MiB, whose `dd` fails.
+class Flash:
+    def __init__(self, free: int | None = 1 << 30) -> None:
+        self.asked: list[object] = []
+        self.fails: set[int] = set()
+        self.flash: dict[str, bytearray] = {}
+        self.free = free
+        self.held: dict[str, bytes] = {}
+        self.pushes = 0
+        self.spoils: set[int] = set()
+
+    def command(self, *arguments: str, **_options: object) -> bytes:
+        self.asked.append(arguments)
+        if arguments[0] == "push":
+            block = pathlib.Path(arguments[1]).read_bytes()
+            if self.pushes in self.spoils:
+                block = block[:-1] + bytes([block[-1] ^ 0xFF])
+            self.pushes += 1
+            self.held[arguments[2]] = block
+        return b""
+
+    def digest(self, volume: Volume, size: int | None = None) -> str:
+        return hashlib.sha256(self.flash[volume.node][:size]).hexdigest()
+
+    def shell(self, command: str) -> str:
+        self.asked.append(command)
+        piece = laser.REMOTE_PIECE
+        if command == "cat /proc/mounts":
+            return ""
+        if command == "df -Pk /tmp | tail -n 1":
+            return (
+                "" if self.free is None else f"tmpfs 0 0 {self.free // 1024} 0 /tmp\n"
+            )
+        if command == f"sha256sum {piece}":
+            return f"{hashlib.sha256(self.held[piece]).hexdigest()}  x\n"
+        if command == f"rm -f {piece}":
+            self.held.clear()
+            return ""
+        if command == "sync":
+            return ""
+        head, at, tail = command.partition(f"dd if={piece} of=")
+        assert at
+        assert head == ""
+        node, _, rest = tail.partition(f" bs={laser.MIB} seek=")
+        seek = int(rest.removesuffix(" conv=notrunc"))
+        if seek in self.fails:
+            raise FatalError(message="Recovery command failed: dd: write error")
+        block = self.held[piece]
+        self.flash[node][seek * laser.MIB : seek * laser.MIB + len(block)] = block
+        return ""
+
+
 # The Echo's preloader window, holding whatever image firebreak started in its RAM.
 class Loader:
     def __init__(self) -> None:
@@ -1366,9 +1421,41 @@ def test_recovery_refuses_a_partition_table_that_is_not_the_surveyed_one(
         echo.volumes()
 
 
+def test_recovery_stops_a_pushed_write_where_a_piece_is_spoiled_or_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.setattr(laser, "PIECE", 3 << 20)
+    laser.SESSION.carries = False
+    image = tmp_path / "boot.img"
+    image.write_bytes(b"boot" * (10 * laser.MIB // 4))
+    volume = Volume("boot_a", "/dev/block/mmcblk0p1", 0x1000000, 0x1000000, 0)
+    for spoiled, refused, written, told in (
+        ({1}, set(), 1, "ADB staging checksum mismatch"),
+        (set(), {6}, 2, "Recovery command failed: dd: write error"),
+    ):
+        flash = Flash()
+        flash.spoils, flash.fails = spoiled, refused
+        flash.flash[volume.node] = bytearray(b"\xff" * volume.capacity)
+        echo = laser.Recovery(SERIAL)
+        monkeypatch.setattr(echo, "shell", flash.shell)
+        monkeypatch.setattr(echo, "command", flash.command)
+        with pytest.raises(FatalError) as stopped:
+            echo.pushed(volume, image)
+        at = written * 3 << 20
+        assert stopped.value.message == (
+            f"Writing boot_a failed in its piece at byte {at}; do not reboot: {told}"
+        )
+        held = flash.flash[volume.node]
+        assert held[:at] == image.read_bytes()[:at]
+        assert set(held[at:]) == {0xFF}
+        assert flash.held == {}
+        assert flash.asked[-1] == f"rm -f {laser.REMOTE_PIECE}"
+
+
 def test_recovery_stops_when_the_stream_or_the_readback_is_not_what_was_sent(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
+    laser.SESSION.carries = True
     image = tmp_path / "boot.img"
     image.write_bytes(b"boot" * 100)
     echo = answered(monkeypatch)
@@ -1407,20 +1494,9 @@ def test_recovery_stops_when_the_stream_or_the_readback_is_not_what_was_sent(
         echo.write(volume, image)
 
 
-@pytest.mark.parametrize(
-    ("status", "said", "times_out", "stopped"),
-    [
-        (0, f"0\n{hashlib.sha256(b'').hexdigest()}  x\n", False, "cuts what it sends"),
-        (1, "", False, "did not carry a 1 KiB probe"),
-        (0, "", True, "did not carry a 1 KiB probe"),
-    ],
-)
-def test_recovery_stops_where_the_adb_cuts_the_probe_or_carries_none(
-    monkeypatch: pytest.MonkeyPatch,
-    status: int,
-    said: str,
-    times_out: bool,
-    stopped: str,
+@pytest.mark.parametrize(("status", "times_out"), [(1, False), (0, True)])
+def test_recovery_stops_where_the_adb_carries_no_probe(
+    monkeypatch: pytest.MonkeyPatch, status: int, times_out: bool
 ) -> None:
     echo = laser.Recovery(SERIAL)
     asked: list[object] = []
@@ -1432,18 +1508,20 @@ def test_recovery_stops_where_the_adb_cuts_the_probe_or_carries_none(
         return subprocess.CompletedProcess(options["arguments"], status, stdout="")
 
     monkeypatch.setattr(laser, "stream", stream)
-    monkeypatch.setattr(echo, "shell", lambda command: asked.append(command) or said)
-    with pytest.raises(FatalError, match=stopped) as cut:
+    monkeypatch.setattr(echo, "shell", lambda command: asked.append(command) or "")
+    with pytest.raises(
+        FatalError, match=r"did not carry a 1 KiB probe.*nothing is written"
+    ):
         echo.carries()
-    assert "nothing is written" in cut.value.message
     assert asked[0] == ["adb", "-s", SERIAL, "shell", "cat > " + laser.PROBE]
-    assert len(asked) == (1 if times_out or status else 2)
+    assert len(asked) == 1
     assert laser.SESSION.carries is None
 
 
 def test_recovery_streams_an_image_to_its_partition_and_reads_it_back(
     monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
 ) -> None:
+    laser.SESSION.carries = True
     image = tmp_path / "system.img"
     image.write_bytes(b"the rooted system image" * 1000)
     echo = answered(monkeypatch)
@@ -1486,6 +1564,102 @@ def test_recovery_streams_an_image_to_its_partition_and_reads_it_back(
     monkeypatch.setattr(echo, "readable", lambda _volume, files: reads.append(files))
     echo.write(volume, image, files=CHECKS)
     assert reads == [CHECKS]
+
+
+def test_recovery_takes_a_cutting_adb_as_one_to_push_by_and_says_so(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    echo = laser.Recovery(SERIAL)
+    said: list[str] = []
+    monkeypatch.setattr(laser, "say", lambda **words: said.append(words["text"]))
+    monkeypatch.setattr(
+        laser,
+        "stream",
+        lambda **_options: subprocess.CompletedProcess([], 0, stdout=""),
+    )
+    monkeypatch.setattr(
+        echo,
+        "shell",
+        lambda _command: f"0\n{hashlib.sha256(b'').hexdigest()}  x\n",
+    )
+    echo.carries()
+    echo.carries()
+    assert said == [laser.CUT]
+    assert laser.SESSION.carries is False
+
+
+def test_recovery_writes_an_image_in_pushed_pieces_where_the_adb_cuts_its_stdin(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: pathlib.Path
+) -> None:
+    monkeypatch.setattr(laser, "PIECE", 3 << 20)
+    laser.SESSION.carries = False
+    flash = Flash()
+    echo = laser.Recovery(SERIAL)
+    monkeypatch.setattr(echo, "shell", flash.shell)
+    monkeypatch.setattr(echo, "command", flash.command)
+    monkeypatch.setattr(echo, "remote_digest", flash.digest)
+    monkeypatch.setattr(laser, "stream", lambda **_options: pytest.fail("streamed"))
+    image = tmp_path / "boot.img"
+    image.write_bytes((bytes(range(256)) * 30000)[: 7 * laser.MIB + 12345])
+    volume = Volume("boot_a", "/dev/block/mmcblk0p1", 0x1000000, 0x1000000, 0)
+    flash.flash[volume.node] = bytearray(b"\xff" * volume.capacity)
+    echo.write(volume, image)
+    size = image.stat().st_size
+    assert flash.flash[volume.node][:size] == image.read_bytes()
+    assert set(flash.flash[volume.node][size:]) == {0xFF}
+    assert flash.held == {}
+    asked = flash.asked
+    pushes = [each for each in asked if isinstance(each, tuple)]
+    assert [each[2] for each in pushes] == [laser.REMOTE_PIECE] * 3
+    assert not any(pathlib.Path(each[1]).exists() for each in pushes)
+    assert asked[1] == "df -Pk /tmp | tail -n 1"
+    assert [each for each in asked if str(each).startswith("dd if=")] == [
+        f"dd if={laser.REMOTE_PIECE} of={volume.node} bs={laser.MIB} seek={seek}"
+        " conv=notrunc"
+        for seek in (0, 3, 6)
+    ]
+    assert asked[-2:] == [f"rm -f {laser.REMOTE_PIECE}", "sync"]
+
+
+@pytest.mark.parametrize(
+    ("free", "megabytes", "pieces"),
+    [
+        (100 << 20, 60, [0, 50]),
+        (20 << 20, 25, [0, 10, 20]),
+        (9 << 20, None, "TWRP has 9 MiB free under /tmp"),
+        (None, None, "Recovery gave no free space under /tmp"),
+    ],
+)
+def test_recovery_writes_in_pieces_sized_to_the_room_under_tmp_or_stops(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: pathlib.Path,
+    free: int | None,
+    megabytes: int | None,
+    pieces: list[int] | str,
+) -> None:
+    laser.SESSION.carries = False
+    flash = Flash(free)
+    echo = laser.Recovery(SERIAL)
+    monkeypatch.setattr(echo, "shell", flash.shell)
+    monkeypatch.setattr(echo, "command", flash.command)
+    monkeypatch.setattr(echo, "remote_digest", flash.digest)
+    volume = Volume("system_a", "/dev/block/mmcblk0p3", 0x3E800000, 0x3E800000, 0)
+    image = tmp_path / "system.img"
+    image.write_bytes(bytes((megabytes or 1) << 20))
+    flash.flash[volume.node] = bytearray(b"\xff" * ((megabytes or 1) << 20))
+    if megabytes is None:
+        with pytest.raises(FatalError, match=pieces):
+            echo.pushed(volume, image)
+        assert flash.pushes == 0
+        return
+    echo.write(volume, image)
+    assert [
+        int(str(each).rsplit("seek=", 1)[1].split()[0])
+        for each in flash.asked
+        if str(each).startswith("dd if=")
+    ] == pieces
+    assert flash.flash[volume.node] == image.read_bytes()
+    assert flash.held == {}
 
 
 def test_rehearse_catches_before_it_reboots(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1806,16 +1980,16 @@ def test_the_recovery_image_carries_laser_s_usb_file_and_the_bind_script() -> No
 
 
 @pytest.mark.parametrize("stage", [laser.stage_restore, laser.stage_root])
-def test_the_restore_and_root_stages_stop_at_a_cutting_adb_before_any_write(
+def test_the_restore_and_root_stages_stop_at_an_adb_that_carries_nothing(
     rig: tuple[Echo, Loader], monkeypatch: pytest.MonkeyPatch, stage: Callable[[], None]
 ) -> None:
     echo, _ = rig
 
-    def cut() -> None:
-        raise FatalError(message=laser.CUT)
+    def nothing() -> None:
+        raise FatalError(message=laser.UNCARRIED)
 
-    monkeypatch.setattr(echo, "carries", cut)
-    with pytest.raises(FatalError, match="cuts what it sends"):
+    monkeypatch.setattr(echo, "carries", nothing)
+    with pytest.raises(FatalError, match="did not carry a 1 KiB probe"):
         stage()
     assert laser.asked == []
     assert echo.written() == []

@@ -577,15 +577,19 @@ This project adheres to [Semantic Versioning](https://semver.org).
   the preloader serial port during its brief download window.
 - `stock --device laser` and `unlock --device laser`, in TWRP, send 1 KiB that
   begins with sixteen 0x1a through adb's stdin and read it back before the
-  first write is asked about, and stop with nothing written where the adb
-  cuts it or carries nothing. Laser's route streamed an image over adb's
-  stdin without the probe the Fire OS 5 routes make, and an adb that reads
-  its stdin as text ends a stream at the first 0x1a: on one Windows
-  computer, on 2026-12-18, the first of this route there, that left
-  `write stock 8349 to slot A` stopping after 40 s with
-  `Readback mismatch: system_a`, by its tester's screenshot.
-  The Echo kept coming up in TWRP. The message says to install the current
-  platform-tools, and the probe has run on no Windows computer.
+  first write is asked about. Where the adb cut it, every image now goes to
+  the Echo as a file, in pieces: each of at most 64 MiB, sized to half the
+  room TWRP has under `/tmp`, is pushed, read back as a sha256 there, and
+  written at its place with `dd`, and the partition is read back whole at
+  the end. Where the adb carried nothing at all, the run stops with nothing
+  written. Laser's route streamed an image over adb's stdin without the
+  probe the Fire OS 5 routes make, and an adb that reads its stdin as text
+  ends a stream at the first 0x1a: on one Windows computer, on 2026-12-18,
+  the first of this route there, that left `write stock 8349 to slot A`
+  stopping after 40 s with `Readback mismatch: system_a`, by its tester's
+  screenshot. The Echo kept coming up in TWRP. Against a stand-in adb that
+  cuts at 0x1a a 20 MiB image went over in three pieces; the probe and the
+  pieces have run on no Echo.
 
 ## 1.11.1 - 2026-12-13
 

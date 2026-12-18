@@ -48,11 +48,11 @@ if TYPE_CHECKING:
 
 BACKUP = ("system_a", "boot_a", "uboot_a", "misc")
 CUT = (
-    "This computer's adb cuts what it sends at a 0x1a byte, as one that reads its"
-    " stdin as text does on Windows, so an image would reach the Echo cut short:"
-    " nothing is written. Install the current Android platform-tools and run again"
+    "This computer's adb cuts what it sends at 0x1a, as a Windows adb that reads its"
+    " stdin as text does, so each image goes to the Echo as a file, in pieces"
 )
 DOWNLOAD_LIMIT = 0x1E00000
+FREE = 3
 LOADER_WAY = (
     "Its TWRP is started through the preloader's USB window: firebreak asks you to"
     " disconnect the Echo's power and connect it again, with the USB cable left"
@@ -65,11 +65,18 @@ LOADERS = {
     "access": "d7fe66dcc2718488a7adb8bb9b3b0bc6ed765bd7f90cdee3e55ac4964eb77646",
     "uboot_a": "48222d2cb19baafd613d1f632acdd8e3a72f070f6eb10ab58b5ca323f031acaa",
 }
+MIB = 1048576
+MINIMUM_PIECE = 8 << 20
 MISC_SIZE = 0x80000
 NOT_THE_LOADER = (
     "An Echo is on USB in fastboot, but not under the access loader's name: it may"
     " be the stock fastboot, which this route never writes through. firebreak"
     " uploads the loader through the preloader's window instead"
+)
+NO_ROOM = (
+    "TWRP has {free} MiB free under /tmp, where an image goes over in pieces of"
+    " {least} MiB at least: nothing is written. Restart the Echo into TWRP and run"
+    " again"
 )
 OPEN_GRACE = 0.9
 PARTITIONS = {
@@ -81,13 +88,16 @@ PARTITIONS = {
     "uboot_a": 0x100000,
     "uboot_b": 0x100000,
 }
+PIECE = 64 << 20
 POWER_ON = 0.25
 PROBE = "/tmp/firebreak-probe"  # ruff: ignore[hardcoded-temp-file]
 PROBE_BYTES = 1024
 PROBE_SECONDS = 60
 PRODUCT = "laser"
 REBOOT_SECONDS = 60
+REMOTE_PIECE = "/tmp/firebreak-piece"  # ruff: ignore[hardcoded-temp-file]
 RESCUE_SECONDS = 600
+ROOM = 2
 SAID = {
     "boot_b": "TWRP is in slot B's boot image",
     "misc": "Slot B is selected, and its recovery asked for",
@@ -218,11 +228,45 @@ class Recovery(Adb):
             found = self.shell(f"wc -c < {PROBE}; sha256sum {PROBE}; rm -f {PROBE}")
         except subprocess.TimeoutExpired:
             raise FatalError(message=UNCARRIED) from None
+        SESSION.carries = found.split()[:2] == [
+            str(PROBE_BYTES),
+            hashlib.sha256(data).hexdigest(),
+        ]
+        if not SESSION.carries:
+            say(text=CUT)
+
+    def pushed(self, volume: Volume, image: pathlib.Path) -> None:
+        line = self.shell("df -Pk /tmp | tail -n 1").split()
         require(
-            found.split()[:2] == [str(PROBE_BYTES), hashlib.sha256(data).hexdigest()],
-            CUT,
+            len(line) > FREE and line[FREE].isdigit(),
+            "Recovery gave no free space under /tmp",
         )
-        SESSION.carries = True
+        room = int(line[FREE]) * 1024 // ROOM // MIB * MIB
+        require(
+            room >= MINIMUM_PIECE,
+            NO_ROOM.format(free=int(line[FREE]) // 1024, least=MINIMUM_PIECE // MIB),
+        )
+        piece = min(PIECE, room)
+        at = 0
+        with image.open("rb") as source:
+            while block := source.read(piece):
+                try:
+                    with staged(block) as path:
+                        self.push(path, REMOTE_PIECE)
+                    self.shell(
+                        f"dd if={REMOTE_PIECE} of={volume.node} bs={MIB}"
+                        f" seek={at // MIB} conv=notrunc"
+                    )
+                except FatalError as error:
+                    raise FatalError(
+                        message=f"Writing {volume.name} failed in its piece at byte"
+                        f" {at}; do not reboot: " + error.message
+                    ) from error
+                finally:
+                    with contextlib.suppress(FatalError):
+                        self.shell(f"rm -f {REMOTE_PIECE}")
+                at += len(block)
+        self.shell("sync")
 
     def readable(self, volume: Volume, files: dict[str, bytes]) -> None:
         self.shell(f"mkdir -p {MOUNT}; mount -o ro {volume.node} {MOUNT}")
@@ -236,6 +280,21 @@ class Recovery(Adb):
     def reboot(self) -> None:
         with contextlib.suppress(FatalError, subprocess.SubprocessError, OSError):
             self.command("reboot", timeout=30)
+
+    def streamed(self, volume: Volume, image: pathlib.Path) -> None:
+        said = stream(
+            arguments=[
+                *self.adb,
+                "shell",
+                f"dd of={volume.node} bs={MIB} 2>/dev/null; echo {STREAM}:$?; sync",
+            ],
+            pieces=[image],
+            timeout=WRITE_SECONDS,
+        ).stdout.strip()
+        require(
+            said.splitlines()[-1:] == [STREAM + ":0"],
+            f"Writing {volume.name} failed; do not reboot:\n{said}",
+        )
 
     def unmounted(self, volumes: dict[str, Volume]) -> None:
         sources = [
@@ -293,30 +352,24 @@ class Recovery(Adb):
     def write(
         self, volume: Volume, image: pathlib.Path, files: dict[str, bytes] | None = None
     ) -> None:
-        """Write an image to an eMMC partition over adb's stdin, and read it back.
+        """Write an image to an eMMC partition, and read it back.
 
-        The stock system image is too large for the Echo's memory to hold a copy, so the
-        image goes straight to the partition. With `files`, the partition is mounted
-        read-only afterwards, and the Echo's kernel reads them back.
+        Over adb's stdin where this computer's adb carries it whole, otherwise as
+        pieces pushed to the Echo's memory. The stock system image is too large for
+        that memory to hold a copy, so it goes to the partition a piece at a time
+        either way. With `files`, the partition is mounted read-only afterwards, and
+        the Echo's kernel reads them back.
         """
         size = image.stat().st_size
         require(
             0 < size <= volume.capacity, "Image exceeds its partition: " + volume.name
         )
+        self.carries()
         self.unmounted({volume.name: volume})
-        said = stream(
-            arguments=[
-                *self.adb,
-                "shell",
-                f"dd of={volume.node} bs=1048576 2>/dev/null; echo {STREAM}:$?; sync",
-            ],
-            pieces=[image],
-            timeout=WRITE_SECONDS,
-        ).stdout.strip()
-        require(
-            said.splitlines()[-1:] == [STREAM + ":0"],
-            f"Writing {volume.name} failed; do not reboot:\n{said}",
-        )
+        if SESSION.carries:
+            self.streamed(volume, image)
+        else:
+            self.pushed(volume, image)
         require(
             self.remote_digest(volume, size) == digest(image),
             "Readback mismatch: " + volume.name,

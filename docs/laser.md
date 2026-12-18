@@ -137,8 +137,8 @@ window, the writes to slot B and TWRP's start have run on one Windows
 computer, on 2026-12-18, and no write to slot A has: [the sixth
 Laser](#what-has-run-on-a-laser) says what stopped it, an adb that cut the
 image it sent. So before the first write from TWRP, firebreak sends a 1 KiB
-probe through adb's stdin and stops, with nothing written, where the adb
-cuts it. Install the current Android platform-tools and run again.
+probe through adb's stdin, and where the adb cuts it, each image goes to the
+Echo as a file, in pieces, instead.
 
 TWRP does not come up as an Amazon or a MediaTek device: it is Google's
 `18d1:d001`, named `Laser-TWRP`, as on every Echo here. [If TWRP does not
@@ -290,9 +290,11 @@ device plugged in too, name this Echo with `ANDROID_SERIAL`.
 
 Before the first write from TWRP, in `stock` as in `unlock`, firebreak sends
 1 KiB through adb's stdin and reads it back. A Windows adb that reads its
-stdin as text cuts an image at its first 0x1a byte, and where the probe comes
-back cut the run stops there, with nothing written, and says to install the
-current Android platform-tools.
+stdin as text cuts an image at its first 0x1a byte, and where the probe
+comes back cut, every image goes to the Echo as a file, in 64 MiB pieces,
+instead of through its stdin, and takes a little longer. Where adb carries
+nothing at all, the run stops there, with nothing written, and says to look
+at `adb devices`.
 
 Where the access loader is already in the Echo's RAM and in fastboot, as
 `--check` leaves it, firebreak asks it the same questions and goes straight
@@ -747,8 +749,8 @@ run and the tester's messages give it:
   carries](unlocking.md#what-adb-shell-carries) says a Windows adb does, by
   the timing alone, since no probe was made. `misc` is the seventh write, so
   the Echo kept coming up in TWRP. Since then both stages from TWRP probe adb
-  first and stop before writing where it cuts, which has run on no Windows
-  computer.
+  first, and where it cuts, write in pieces pushed as files, which has run on
+  no Windows computer.
 
 **Before it, on one unit on build 8349, on 2026-11-26**, by the route this
 one replaces, which wrote slot B from a bundle laser-os-builder made:
