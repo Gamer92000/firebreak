@@ -63,7 +63,7 @@ LIMITS = {
 # The sha256 of the U-Boot payload inside the OTA's uboot.img, which each patch table
 # under assets/laser names as the stock it was made for.
 PAYLOAD = "356d6a46cf0c96bf60577f2da624bed80a1fd4eeddca77802ba10ccd1122cf3e"
-RELEASE = "recovery-2026-12-17/"
+RELEASE = "recovery-2026-12-18/"
 # The system image of the OTA, as its partition takes it: the size and the SHA-256.
 ROOTFS = {
     "8349": (
@@ -143,9 +143,11 @@ NAND = Nand(
 # again by Laser's tree under names of its own. They are built and pinned here. One
 # Laser ran on 2026-12-17 with the daemon and the tool and the tree's recovery of the
 # day before, which had no script for the light ring, and a second run on it started
-# the recovery pinned, the tree's build of 2026-12-17, which carries its own. The
-# release is published, as `recovery-2026-12-17`; those runs took the three from a
-# computer's cache, before it was.
+# the tree's build of 2026-12-17, which carries its own and whose fstab named
+# partitions a Laser does not give. The recovery pinned is the tree's build of
+# 2026-12-18, which names them, and it ran on that Laser on 2026-12-18, by this route
+# from end to end, from a computer's cache. The release `recovery-2026-12-18` holds the
+# three, and its files hash to their pins.
 TREE = "https://github.com/Gamer92000/twrp_device_amazon_laser/releases/download/"
 ADBD = Download(
     directory="laser-adbd-8c38b2eb",
@@ -156,12 +158,12 @@ ADBD = Download(
     url=TREE + RELEASE + "laser-adbd-8c38b2eb.zip",
 )
 RECOVERY = Download(
-    directory="twrp-laser-3.7.0_9-0-2026-12-17",
-    name="twrp-laser-3.7.0_9-0-2026-12-17.zip",
+    directory="twrp-laser-3.7.0_9-0-2026-12-18",
+    name="twrp-laser-3.7.0_9-0-2026-12-18.zip",
     root="",
-    sha256="f3fbb360f5f4c211b8e2fb83865784d2790c2d9a5d6a6114351cc4dd24ce2bf2",
-    size=8381305,
-    url=TREE + RELEASE + "twrp-laser-3.7.0_9-0-2026-12-17.zip",
+    sha256="1a2d73f3cbf32bb9312e418b60cad65edc7bf149a8782ea8d981ab7f1d9f19aa",
+    size=8394223,
+    url=TREE + RELEASE + "twrp-laser-3.7.0_9-0-2026-12-18.zip",
 )
 TOOLS = Download(
     directory="laser-tools-0ff82b74",

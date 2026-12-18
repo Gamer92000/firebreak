@@ -20,7 +20,7 @@ firebreak on PyPI has no Laser.
 > What each run showed of the pieces the route assumed, and what has run
 > nowhere, is listed under [What has run on a
 > Laser](#what-has-run-on-a-laser). Its TWRP release is published, as
-> `recovery-2026-12-17`, and pinned by hash. Keep the Echo's power within
+> `recovery-2026-12-18`, and pinned by hash. Keep the Echo's power within
 > reach: the preloader's window is the
 > way back in, and a run that stops is finished by running the command
 > again. Read the next section first: the wrong loader image can brick the
@@ -170,20 +170,23 @@ roots an Echo needs that repository.
 
 ### The release
 
-The three archives are published as the release `recovery-2026-12-17` of
+The three archives are published as the release `recovery-2026-12-18` of
 [Laser's recovery tree][recovery] and are pinned in
 `firebreak/devices/laser.py`: `RECOVERY`, `ADBD` and `TOOLS` name each by
 its SHA-256 and size, so a file that differs from its pin is refused. The
-recovery archive is a build of 2026-12-17, and the daemon and the tool
-were built on 2026-12-16. A run takes a piece from the cache where the
+recovery archive is a build of 2026-12-18, whose fstab names the
+partitions a Laser gives, and the daemon and the tool were built on
+2026-12-16 and are the archives of `recovery-2026-12-17`, byte for byte.
+A run takes a piece from the cache where the
 cache holds a file of that name whose SHA-256 is its pin, and downloads
 it only where it does not. The runs of 2026-12-17 took all three from the
 cache of the computer they ran on, copied there by hand before the
 release existed: the first took the tree's recovery archive of 2026-12-16,
-which had no script for the light ring, the later ones the archive pinned
-now. After the release went up, its three files were downloaded again
-from their URLs and hashed to the pins. `--check` needs none of the
-three.
+which had no script for the light ring, the later ones the archive of
+2026-12-17. The run of 2026-12-18 took the recovery archive of that day
+the same way, before its release existed. After each release went up, its
+three files were downloaded again from their URLs and hashed to the pins.
+`--check` needs none of the three.
 
 ## How the Echo is started in TWRP
 
@@ -613,10 +616,40 @@ it roots the Echo again with the layer given, and:
   answered adb again 65 s later: the first restart of a rooted system on
   a Laser.
 
-**Not yet**: `--check`; `--select-a` and `--select-b`; and any build but
-8349. `stock` has run on two Lasers, the fourth and the fifth below, by
-their testers' accounts, and the route on a Laser never rooted before, on
-the fifth.
+**A fifth run, on that Laser, on 2026-12-18**, with the tree's recovery of
+that day, whose fstab names the partitions a Laser gives, and with no
+layer. It went past the question before slot A is written, and what
+follows was read on the Echo and on the computer afterwards, not in the
+run's own output:
+
+- The run said it roots the Echo again and replaced slot A's system, so
+  the layer of the fourth run is gone from the image; its data stays
+  under `/data`.
+- The image firebreak made for `boot_b`, from the recovery archive of
+  2026-12-18 taken from the computer's cache, is in the partition, byte
+  for byte over its 12091392 bytes. TWRP started, answered adb inside the
+  wait, and the route went on from the first run's backup to rooted Fire
+  OS.
+- TWRP's own log, which it copies gzipped to `/cache/recovery/log.gz` in
+  its fourth second, says `AB_OTA_UPDATER := true`,
+  `ro.boot.slot_suffix=_b` and `Setting active slot B`, and lists
+  `/system_root` on `system_b`, 952 MB, data on `userdata`, 4966 MB,
+  cache, 27 MB, and persist, 11 MB, each mounted with its size read. The
+  recovery of 2026-12-17 showed 0 MB for all four, as
+  [the tree's issue #1](https://github.com/Gamer92000/twrp_device_amazon_laser/issues/1)
+  reported. The route uses none of that: it mounts and writes by its own
+  commands.
+- On the rooted system's first boot the ring stood in a dim teal, and
+  Fire OS's `uxeventd` failed about every twenty seconds, `AIPC can't
+  Connect to Led Controller`, and was started again. A reboot from rooted
+  Fire OS cleared it. No earlier run looked at the ring in the rooted
+  system, so whether they left the same is not known.
+
+**Not yet**: `--check`; `--select-a` and `--select-b`; any build but 8349;
+and TWRP's own commands on the partitions its fstab now mounts, a mount on
+request, a backup or a wipe. `stock` has run on two Lasers, the fourth and
+the fifth below, by their testers' accounts, and the route on a Laser
+never rooted before, on the fifth.
 
 That Echo is left with rooted Fire OS in slot A and TWRP in slot B's boot
 image. Its `uboot_b` and `system_b` still hold what the bundle route wrote

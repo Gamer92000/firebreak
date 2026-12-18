@@ -1120,7 +1120,7 @@ def test_laser_s_release_is_pinned_under_the_names_its_tree_gives() -> None:
         assert download.size > 0
         assert download.url.endswith("/" + download.name)
         assert download.directory == download.name.removesuffix(".zip")
-    assert unlock.source.name == "twrp-laser-3.7.0_9-0-2026-12-17.zip"
+    assert unlock.source.name == "twrp-laser-3.7.0_9-0-2026-12-18.zip"
 
 
 def test_laser_s_tables_say_what_the_route_needs_of_it() -> None:

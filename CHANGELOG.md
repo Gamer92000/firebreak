@@ -373,6 +373,23 @@ This project adheres to [Semantic Versioning](https://semver.org).
 
 ### Changed
 
+- Laser's recovery is the tree's build of 2026-12-18, published as
+  `recovery-2026-12-18` and pinned in `RECOVERY`, with the daemon and the
+  tool of the release before, byte for byte. That recovery's fstab names
+  the partitions under the controller's own by-name directory and mounts
+  the system of the slot it started from; the build of 2026-12-17 named
+  `/dev/block/platform/bootdevice/by-name/`, which nothing in the
+  recovery's ramdisk makes, and `system` without a slot, so in TWRP
+  system, data, cache and persist showed 0 MB and mounted not. The route
+  did not depend on it, since it mounts and writes by its own commands,
+  and the runs above went through that recovery. The tree has it as
+  [its issue #1](https://github.com/Gamer92000/twrp_device_amazon_laser/issues/1).
+  The recovery pinned ran on the first Laser on 2026-12-18, by this route
+  from end to end, from a computer's cache before its release existed:
+  TWRP's own log, read on the Echo afterwards, shows the slot read as
+  `_b` and all four partitions mounted with their sizes. On the rooted
+  system's first boot after it the ring stood in a dim teal until a
+  reboot, which the guide records. The release's files hash to their pins.
 - A layer's mirror script runs in the Echo's recovery, where `magiskpolicy`
   runs, and on no computer. It was run on the computer with `sh`, which a
   Windows desktop has none of on its PATH, so an `unlock` given a layer whose
