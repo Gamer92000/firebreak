@@ -174,7 +174,7 @@ class Flash:
         assert at
         assert head == ""
         node, _, rest = tail.partition(f" bs={laser.MIB} seek=")
-        seek = int(rest.removesuffix(" conv=notrunc"))
+        seek = int(rest)
         if seek in self.fails:
             raise FatalError(message="Recovery command failed: dd: write error")
         block = self.held[piece]
@@ -1615,7 +1615,6 @@ def test_recovery_writes_an_image_in_pushed_pieces_where_the_adb_cuts_its_stdin(
     assert asked[1] == "df -Pk /tmp | tail -n 1"
     assert [each for each in asked if str(each).startswith("dd if=")] == [
         f"dd if={laser.REMOTE_PIECE} of={volume.node} bs={laser.MIB} seek={seek}"
-        " conv=notrunc"
         for seek in (0, 3, 6)
     ]
     assert asked[-2:] == [f"rm -f {laser.REMOTE_PIECE}", "sync"]

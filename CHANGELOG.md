@@ -588,8 +588,11 @@ This project adheres to [Semantic Versioning](https://semver.org).
   the first of this route there, that left `write stock 8349 to slot A`
   stopping after 40 s with `Readback mismatch: system_a`, by its tester's
   screenshot. The Echo kept coming up in TWRP. Against a stand-in adb that
-  cuts at 0x1a a 20 MiB image went over in three pieces; the probe and the
-  pieces have run on no Echo.
+  cuts at 0x1a a 20 MiB image went over in three pieces. On one Windows
+  computer the probe found the cut and a first piece went over by push and
+  read back whole, where `dd` refused `conv=notrunc` with
+  `dd: conv option disabled`, so none is given; no piece has been written on
+  an Echo yet.
 
 ## 1.11.1 - 2026-12-13
 

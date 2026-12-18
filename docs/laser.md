@@ -744,13 +744,20 @@ run and the tester's messages give it:
   47 s in all. Its first write, `write stock 8349 to slot A`, stopped after
   40 s with `Readback mismatch: system_a`, and nothing else was written. The
   1 GB alone takes 77 s to 89 s to go over on Linux, so the stream had not
-  carried the image: taken to be an adb that reads its stdin as text and
-  ends a stream at the first 0x1a, as [What adb shell
-  carries](unlocking.md#what-adb-shell-carries) says a Windows adb does, by
-  the timing alone, since no probe was made. `misc` is the seventh write, so
+  carried the image. The tester measured why afterwards, by hand: on adb
+  37.0.3, `adb shell` and `adb shell -T` both stop at the first 0x1a the
+  Echo is sent, and `adb exec-in` brings nothing back. So no newer adb
+  carries a stream from Windows, where `adb shell` never sets its stdin to
+  binary, as [What adb shell carries](unlocking.md#what-adb-shell-carries)
+  says. `misc` is the seventh write, so
   the Echo kept coming up in TWRP. Since then both stages from TWRP probe adb
-  first, and where it cuts, write in pieces pushed as files, which has run on
-  no Windows computer.
+  first, and where it cuts, write in pieces pushed as files.
+- With the probe and the pieces, reported by its tester on 2026-12-19, in
+  TWRP: the probe found the cut, and the run said so. `/tmp` had the room,
+  the first piece went over by push and read back as the same sha256 on the
+  Echo, and `dd` refused `conv=notrunc` with `dd: conv option disabled`,
+  writing nothing. So none is given now. No piece has been written on an
+  Echo yet.
 
 **Before it, on one unit on build 8349, on 2026-11-26**, by the route this
 one replaces, which wrote slot B from a bundle laser-os-builder made:

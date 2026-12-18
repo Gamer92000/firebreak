@@ -255,7 +255,7 @@ class Recovery(Adb):
                         self.push(path, REMOTE_PIECE)
                     self.shell(
                         f"dd if={REMOTE_PIECE} of={volume.node} bs={MIB}"
-                        f" seek={at // MIB} conv=notrunc"
+                        f" seek={at // MIB}"
                     )
                 except FatalError as error:
                     raise FatalError(

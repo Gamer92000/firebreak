@@ -1419,8 +1419,11 @@ unlock's, not the stock bytes.
   shell`'s stdin where a probe has shown that this host's adb carries 1 KiB
   holding 0x1a unchanged, and pushes it in pieces where it has not.
 - A Windows adb reads its own stdin in text mode, where 0x1a ends the file, so
-  `adb shell` truncates a stream there. Every other byte survives: NUL, CR, LF
-  and EOT all arrive. Fire OS 5's system image holds 1,421,626 of them and the
+  `adb shell` truncates a stream there, whatever its version: `adb shell`
+  never sets its stdin to binary on Windows, where `exec-in` and `exec-out`
+  do, as read in LineageOS 22.2's adb, and adb 37.0.3 cut a Laser's stream at
+  0x1a, by its tester's account. Every other byte survives: NUL, CR, LF and
+  EOT all arrive. Fire OS 5's system image holds 1,421,626 of them and the
   first is at offset 238, so 238 of 385,745,930 bytes reach the Dot and
   `gunzip` writes 12.
 - Nothing reports it. A pipeline carries its last command's status, so `gunzip`
@@ -5275,14 +5278,18 @@ written. Each piece is cut from the image on the computer, staged as a file,
 and pushed to `/tmp/firebreak-piece`, which `Recovery.push` reads back as a
 sha256 on the Echo: adb's sync service carries a file whole where the shell's
 stdin does not. `dd` then writes the piece at its place, `seek` counted in
-MiB from the start of the partition and `conv=notrunc` on, the piece is
-removed, and the next follows. A piece that arrives otherwise, or that `dd`
-cannot write, ends the run naming the byte its piece began at, with nothing
-after it written: the pieces before it stay on the partition, and the Echo
-comes back into TWRP, where the next run writes again from the start. The
-partition is read back whole at the end, as after a stream. Against a
-stand-in adb that cuts at 0x1a, with `PIECE` at 8 MiB, a 20 MiB image went
-over in three pieces and read back whole; on an Echo this has run on none.
+MiB from the start of the partition, with no `conv`: Laser's TWRP builds
+toybox's `dd` without that option, which `conv=notrunc` answers with
+`dd: conv option disabled` and nothing written, as amonet's TWRPs do on a
+Dot. The piece is then removed, and the next follows. A piece that arrives
+otherwise, or that `dd` cannot write, ends the run naming the byte its
+piece began at, with nothing after it written: the pieces before it stay on
+the partition, and the Echo comes back into TWRP, where the next run writes
+again from the start. The partition is read back whole at the end, as after
+a stream. Against a stand-in adb that cuts at 0x1a, with `PIECE` at 8 MiB,
+a 20 MiB image went over in three pieces and read back whole. On the one
+Windows computer the probe has found the cut, and its `dd` has written no
+piece yet.
 
 What the probe replaced, on one Windows computer on 2026-12-18: `stock` from
 TWRP stopped at its first write with `Readback mismatch: system_a` after

@@ -41,8 +41,9 @@
   the writes to slot B and TWRP's start have run on one Windows computer, on
   2026-12-18, and no write to slot A has. Laser's preloader, `0e8d:2000`,
   opens as a COM port the same way.
-- An adb that reads its stdin as text ends what it sends the Echo at its
-  first 0x1a byte, and nothing reports it. Laser's `stock` and `unlock`
+- On Windows `adb shell` reads its stdin as text, whatever adb's version,
+  and ends what it sends the Echo at its first 0x1a byte; nothing reports
+  it. Laser's `stock` and `unlock`
   stream an image over adb's stdin, so both send a 1 KiB probe first, and
   where it comes back cut each image goes to the Echo as a file, in
   pieces, which takes a little longer and needs no other adb: firebreak says
