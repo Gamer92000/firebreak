@@ -35,9 +35,9 @@ Generation), Cheesecake; see the
 kept by their author, not tested by firebreak's maintainer. The three Dots
 are reached over USB wires soldered to test pads, and Laser through the
 preloader's USB window, over the USB it already has. Of Cheesecake's route,
-`unlock` has run on one Cheesecake, on 8349; of Laser's, on two Lasers, on
-2026-12-17, the second by its tester's account, and its `stock` on one of
-them. The bundle route Laser's replaces rooted three.
+`unlock` has run on one Cheesecake, on 8349; of Laser's, on three Lasers,
+the second and third by their testers' accounts, and its `stock` on both.
+The bundle route Laser's replaces rooted three.
 
 > [!NOTE]
 > The biscuit, radar, and donut unlocks build on Rortiz2's work.
@@ -291,10 +291,10 @@ commands for the Amazon Echo (4th Generation):
         itself, with TWRP in slot B, as it does for Cannoli.
   community supported
       kept by its author, not by firebreak's maintainer, who has not
-      tested it. Its loader route, with TWRP, has run on two Lasers, on
-      8349, the second by its tester's account: the bundle it took before
-      rooted three. Its TWRP takes adb from any computer, with no key. See
-      docs/laser.md.
+      tested it. Its loader route, with TWRP, has run on three Lasers, on
+      8349, the second and third by their testers' accounts: the bundle it
+      took before rooted three. Its TWRP takes adb from any computer, with
+      no key. See docs/laser.md.
 
 commands for the Echo (2nd Generation):
   stock [BUILD]

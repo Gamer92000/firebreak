@@ -254,9 +254,13 @@ This project adheres to [Semantic Versioning](https://semver.org).
   an Echo the bundle route had rooted. On a fourth Laser that day, by its
   tester's account, an unlock stopped at a `boot_a` no survey has read,
   `stock` put 8349 back on both slots with every write read back, and an
-  unlock with a layer rooted it: the first `stock` on a Laser. No build is
-  marked verified: the guide says what each run showed, on how many, and by
-  what. Laser's TWRP release, `recovery-2026-12-17`, is published and
+  unlock with a layer rooted it: the first `stock` on a Laser. On a fifth,
+  reported on 2026-12-18 and never rooted before by its tester's account,
+  `stock` and an unlock with a layer ran from `26a9024`: the first Laser on
+  its factory build to take the loader, and the first on which stock 8349
+  was seen to start on a TEE that is not what the six builds ship. No build
+  is marked verified: the guide says what each run showed, on how many, and
+  by what. Laser's TWRP release, `recovery-2026-12-17`, is published and
   pinned: the runs above took its three files from a computer's cache,
   before it was, and the release's files hash to their pins. The bundle
   route it replaces rooted three, on 8349.
